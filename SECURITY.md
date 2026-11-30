@@ -782,8 +782,8 @@ Petalock defends.
   settings that are cheaper than intended, but never below the minimum (64 MiB, 3 passes). A password change after a
   password unlock keeps the vault's existing settings rather than calibrating again: the slot that opened the vault
   vouches for them. After a recovery unlock the password slot was never opened, so its settings could have been rewritten
-  by anyone who can write the vault's files; that change calibrates afresh, as creating a vault does, and takes about a
-  second longer. *Accepted:* the floor is the guarantee; the target is a goal.
+  by anyone who can write the vault's files; that change calibrates afresh, as creating a vault does, and takes a few
+  seconds longer. *Accepted:* the floor is the guarantee; the target is a goal.
 
 ### Smaller shortcuts
 
