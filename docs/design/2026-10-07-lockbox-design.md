@@ -1,5 +1,7 @@
 # Lockbox — Design Spec
 
+> 2026-11-25: the product is now Petalock; decisions below keep their original wording. The vault and backup format labels (`lockbox/header` and the others) keep the old name on purpose, so every existing vault and backup still opens.
+
 **Date:** 2026-10-07 · **Author:** Ariel Maningas · **Status:** revision 7 (2026-11-05, the [user interface design](2026-11-05-user-interface-design.md); revision 6 was Plan 3's decisions, 2026-10-27). What revision 7 adds is designed, and comes with Plan 4's build; 7.2 and 7.3 carry the results of Plan 4's first checks (2026-11-06). 5.2 shows the recovery secret as 24 words (2026-11-06, Ariel; the derivation and the vault format are unchanged).
 
 ## 1. Purpose
@@ -410,8 +412,9 @@ can't lose both copies. The order is: unlock before extracting, so a wrong passw
    manifest MAC. The app asks for this credential on the first screen, with the backup picked, and opens the backup
    read-only without unpacking it (to say the vault's name and the day it was made); the credential that worked then waits
    in Rust, never on the page, and the copy unlocks again with it (7.4). The copy opens the file again, so it compares
-   the vault ID it finds with the one the first look saw, and refuses before writing anything if the file was replaced by
-   another vault's backup in between.
+   the vault ID and the manifest MAC it finds with the ones the first look saw, and refuses before writing anything if
+   the file was replaced in between, by another vault's backup or by another backup of the same vault (amended
+   2026-11-30, Plan 5 Task 13e).
 3. **Choose the destination** in the chosen parent folder:
    - The folder of the vault with the same ID: replace it (**several such folders → refuse**). The user may instead open
      the backup read-only (6.9).
