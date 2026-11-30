@@ -767,3 +767,78 @@ test("end_hold_the_last_done_stays_on_screen_before_the_receipt", () => {
   for (const [what, mutant] of Object.entries(mutants)) assert.ok(finalHoldProblems(mutant).length >= 1, `must be refused: ${what}`);
   assert.ok(finalHoldProblems("").length >= 1, "an empty file is refused, not passed");
 });
+
+// Task 13d (Greptile on #12, second review): .onInstFailed also fires when Setup ends before it copied anything (a refused folder
+// in a quiet run, a failed WebView2 download), so the cleanup of a fresh attempt must remove nothing until Section Install has
+// passed its own check and is about to make the folder. The flag is set once, there, and the rollback returns before any removal
+// unless it is set (so all three callers are covered).
+export function freshRollbackFlagProblems(text) {
+  const lines = code(text).join("\n");
+  const problems = [];
+  const sets = [...lines.matchAll(/StrCpy \$PetalockWroteFiles \S+/g)].map((m) => m[0]);
+  if (sets.length !== 1 || sets[0] !== "StrCpy $PetalockWroteFiles 1") return [`the flag is set ${sets.length} time(s) (${sets.join(" | ")}); it must be set exactly once, to 1`];
+  const install = lines.match(/Section Install\n([\s\S]*?)\nSectionEnd/)?.[1];
+  if (!install) return ["no Section Install"];
+  const flag = install.indexOf("StrCpy $PetalockWroteFiles 1");
+  if (flag < 0) return ["the flag is not set inside Section Install"];
+  const preflight = install.match(/Call PetalockPreflight\n\s*\$\{If\} \$PetalockFailStep != ""\n\s*Return\n\s*\$\{EndIf\}\n/);
+  if (!preflight) return ["Section Install has no preflight check with its failure return"];
+  if (flag < preflight.index + preflight[0].length) problems.push("the flag is set before the preflight check has passed");
+  if (!/^StrCpy \$PetalockWroteFiles 1\n\s*(?:ClearErrors\n\s*)?SetOutPath \$INSTDIR\n/.test(install.slice(flag))) problems.push("the flag is not set immediately before SetOutPath $INSTDIR");
+  const early = install.slice(0, flag).match(/^\s*(?:SetOutPath|File|CreateDirectory|WriteUninstaller|WriteReg\w*|Delete|RMDir)\b.*$/m);
+  if (early) problems.push(`something is written before the flag is set: ${early[0].trim()}`);
+  const roll = fn(text, "PetalockRollBackFreshFiles");
+  if (!roll) return [...problems, "no PetalockRollBackFreshFiles"];
+  const guard = roll.match(/\$\{If\} \$PetalockWroteFiles != 1\n\s*Return\n\s*\$\{EndIf\}/);
+  if (!guard) return [...problems, "the rollback does not return unless the flag is 1"];
+  const firstRemoval = roll.search(/^\s*(?:Delete|RMDir)\b/m);
+  if (firstRemoval < 0) problems.push("the rollback removes nothing (the check found no Delete to guard)");
+  else if (guard.index > firstRemoval) problems.push("the rollback's return on the flag comes after its first removal");
+  const claim = roll.indexOf("StrCpy $PetalockRolledBack 0");
+  if (claim < 0 || claim > guard.index) problems.push("the rollback does not clear $PetalockRolledBack before it returns on the flag");
+  return problems;
+}
+
+test("fix_13d_a_fresh_attempt_removes_nothing_until_install_passed_its_check_and_is_about_to_write", () => {
+  const text = template();
+  assert.deepEqual(freshRollbackFlagProblems(text), []);
+  // The variable is declared once, with the others (a name used without a Var is an NSIS error).
+  assert.equal([...code([template(), hooks(), ui()].join("\n")).join("\n").matchAll(/^Var PetalockWroteFiles\b/gm)].length, 1);
+  // The two callers after the files (a file failure, a refused entry) and .onInstFailed are unchanged: the flag is in the function.
+  assert.equal([...code(text).join("\n").matchAll(/Call PetalockRollBackFreshFiles/g)].length, 3);
+  assert.match(code(text).join("\n"), /Function \.onInstFailed\n\s*Call PetalockRollBackFreshFiles\nFunctionEnd/);
+  // The check counts what it looks for and fires: on each wrong shape, on nothing at all, and on an unrelated file.
+  const unset = mutate(text, "  StrCpy $PetalockWroteFiles 1\n", ""); // the real flag line taken out, for the mutants that put it elsewhere
+  const mutants = {
+    "set after SetOutPath": mutate(unset, "  SetOutPath $INSTDIR\n", "  SetOutPath $INSTDIR\n  StrCpy $PetalockWroteFiles 1\n"),
+    "set before the preflight check": mutate(unset, "  Call PetalockPreflight\n  ${If} $PetalockFailStep != \"\"\n    Return\n  ${EndIf}\n  !insertmacro PETALOCK_BEGIN files", "  StrCpy $PetalockWroteFiles 1\n  Call PetalockPreflight\n  ${If} $PetalockFailStep != \"\"\n    Return\n  ${EndIf}\n  !insertmacro PETALOCK_BEGIN files"),
+    "set far from SetOutPath": mutate(unset, "  !insertmacro NSIS_HOOK_PREINSTALL\n", "  !insertmacro NSIS_HOOK_PREINSTALL\n  StrCpy $PetalockWroteFiles 1\n"),
+    "set a second time": mutate(text, "Function .onInstFailed\n", "Function .onInstFailed\n  StrCpy $PetalockWroteFiles 1\n"),
+    "set to something else": mutate(text, "StrCpy $PetalockWroteFiles 1", "StrCpy $PetalockWroteFiles 0"),
+    "no return on the flag": mutate(text, "  ${If} $PetalockWroteFiles != 1\n    Return\n  ${EndIf}\n", ""),
+    "the return on the flag after the first removal": mutate(text, "  ${If} $PetalockWroteFiles != 1\n    Return\n  ${EndIf}\n  Delete \"$INSTDIR\\${MAINBINARYNAME}.exe\"\n", "  Delete \"$INSTDIR\\${MAINBINARYNAME}.exe\"\n  ${If} $PetalockWroteFiles != 1\n    Return\n  ${EndIf}\n"),
+    "the return on the wrong value": mutate(text, "${If} $PetalockWroteFiles != 1\n    Return", "${If} $PetalockWroteFiles == 1\n    Return"),
+    "a file written before the flag": mutate(text, "  !insertmacro PETALOCK_BEGIN files\n", "  !insertmacro PETALOCK_BEGIN files\n  File \"${MAINBINARYSRCPATH}\"\n"),
+  };
+  for (const [what, mutant] of Object.entries(mutants)) assert.ok(freshRollbackFlagProblems(mutant).length >= 1, `must be refused: ${what}`);
+  assert.ok(freshRollbackFlagProblems("").length >= 1, "an empty file is refused, not passed");
+});
+
+test("fix_13d_a_quiet_install_into_a_folder_holding_a_file_named_like_setups_is_refused_and_leaves_it_alone", () => {
+  // The smoke check (it runs only on the runner): in install_refuses_an_unsafe_folder, a quiet install into a folder that holds
+  // only a file with one of Setup's own names ends with exit code 2, leaves that file as it was, adds nothing, writes no entry.
+  const body = check("install_refuses_an_unsafe_folder");
+  assert.ok(body.length > 0, "the check is found");
+  const at = body.indexOf("MU-named");
+  assert.ok(at > 0, "the fixture folders are made");
+  const part = body.slice(at);
+  assert.match(part, /'petalock\.exe'/);
+  assert.match(part, /'uninstall\.exe'/);
+  assert.match(part, /Install-Silent \$Installer \$dir/);
+  assert.match(part, /-ne 2\) \{ throw/, "the exit code must be 2");
+  assert.match(part, /Get-Listing \$dir -Hash/);
+  assert.match(part, /Assert-Unchanged \$namedBefore\[\$dir\] \(Get-Listing \$dir -Hash\)/, "the folder is compared with what it held, nothing added");
+  assert.match(part, /Get-UninstallValue 'DisplayName'/);
+  assert.match(part, /\$checkedNamed -ne \$named\.Count\) \{ throw/, "the number of folders checked is counted");
+  assert.match(part, /\$namedBefore\[\$dir\]\.Count -ne 1\) \{ throw/, "each fixture folder is proved to hold its file");
+});

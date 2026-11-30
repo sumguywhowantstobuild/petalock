@@ -58,6 +58,7 @@ Var PetalockFailStep    ; "" or the step that failed
 Var PetalockDetail      ; the failure's details (shown, and copied by Copy details)
 Var PetalockLocked
 Var PetalockRolledBack  ; 1 when a fresh attempt's files were taken out again after a file failure or a refused entry (installer.nsi)
+Var PetalockWroteFiles  ; 1 once Section Install has passed its check and is about to make the folder and copy the first file: until then the fresh-attempt clean-up removes nothing (installer.nsi)
 Var PetalockOutcome     ; a finished step's words, kept apart from $PetalockA, which the repaint reuses for window handles
 Var PetalockTW          ; a row's words' width, and its state word's column (SW) and left edge (TX), in design pixels (PETALOCK_PAINT)
 Var PetalockSW

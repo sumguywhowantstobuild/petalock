@@ -1443,6 +1443,33 @@ $Checks["install_refuses_an_unsafe_folder"] = {
   }
   if ($count -ne $cases.Count) { throw "only $count of $($cases.Count) refusals were checked" }
 
+  # Task 13d (Greptile on #12): a quiet install into a folder that holds one file named like one of the installer's own, and nothing
+  # else, is refused with exit code 2 (Abort), and what the installer's clean-up may remove is only what it wrote: that file is still
+  # there with the same hash, nothing was added to the folder, and no entry was written. (A quiet run is refused before any section
+  # runs; the clean-up's own flag is proved in installer-fix-round.test.mjs, and this is the refusal end to end.)
+  $namedUninstaller = Join-Path $Work 'MU-named-uninstaller'
+  $namedProgram = Join-Path $Work 'MU-named-program'
+  Write-Utf8 (Join-Path $namedUninstaller 'uninstall.exe') 'MU-not the uninstaller'
+  Write-Utf8 (Join-Path $namedProgram 'petalock.exe') 'MU-not the program'
+  $named = @($namedUninstaller, $namedProgram)
+  $namedBefore = @{}
+  foreach ($dir in $named) {
+    $namedBefore[$dir] = Get-Listing $dir -Hash
+    Assert-Listing $namedBefore[$dir] $dir 'a folder holding one file named like the installer''s'
+    if ($namedBefore[$dir].Count -ne 1) { throw "the fixture folder $([System.IO.Path]::GetFileName($dir)) must hold exactly one file" }
+  }
+  $checkedNamed = 0
+  foreach ($dir in $named) {
+    $code = Install-Silent $Installer $dir
+    if ($code -ne 2) { throw "the silent install into $([System.IO.Path]::GetFileName($dir)) exited $code, not 2" }
+    Assert-Unchanged $namedBefore[$dir] (Get-Listing $dir -Hash) "the folder $([System.IO.Path]::GetFileName($dir)) after the refused silent install"
+    if (Get-UninstallValue 'DisplayName') { throw "the install into $([System.IO.Path]::GetFileName($dir)) left an uninstall entry" }
+    if (Test-Path -LiteralPath 'HKCU:\Software\Petalock') { throw "the install into $([System.IO.Path]::GetFileName($dir)) left a registry key" }
+    Write-Log "  refused: a folder holding only $(@($namedBefore[$dir].Keys)[0]) (exit $code), the file as it was, nothing added"
+    $checkedNamed++
+  }
+  if ($checkedNamed -ne $named.Count) { throw "only $checkedNamed of $($named.Count) named-file folders were checked" }
+
   # An upgrade whose remembered location (the uninstall key's InstallLocation, the only place the installer records it)
   # was replaced by an unsafe one. A recorded folder that holds no uninstaller and is not empty is someone else's.
   $good = Join-Path $Work 'MU-good\Petalock'

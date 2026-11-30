@@ -44,8 +44,8 @@
 ;  14. When a file can't be written (handled, or ended by NSIS's own Abort: .onInstFailed), or Windows refuses the Installed apps
 ;      entry after the files were written, a FRESH attempt (the folder was provably empty
 ;      at its start) removes exactly the files it wrote, by name and never a folder (PetalockRollBackFreshFiles), so running
-;      Setup again is not refused for a folder that holds files and no entry; an update removes nothing. The page's advice never
-;      says to delete a folder.
+;      Setup again is not refused for a folder that holds files and no entry; an update removes nothing, and neither does a
+;      Setup that ended before Section Install began to write ($PetalockWroteFiles). The page's advice never says to delete a folder.
 Unicode true
 ManifestDPIAware true
 ; Add in `dpiAwareness` `PerMonitorV2` to manifest for Windows 10 1607+ (note this should not affect lower versions since they should be able to ignore this and pick up `dpiAware` `true` set by `ManifestDPIAware true`)
@@ -618,6 +618,9 @@ Section Install
   ; the first file: Cancel, Esc and the close button are off (if the WebView2 step did not already turn them off)
   Call PetalockLockCancel
 
+  ; Petalock (Task 13d): the check above has passed, and SetOutPath below is the first line that makes anything in the folder: from
+  ; here a fresh attempt may have written files, so only from here may PetalockRollBackFreshFiles remove any. Set nowhere else.
+  StrCpy $PetalockWroteFiles 1
   ; Petalock: an error in the file stage (the output folder, a payload file, the uninstaller) is caught below, before the files row
   ; can be Done: the flag is cleared here and read after WriteUninstaller.
   ClearErrors
@@ -748,10 +751,15 @@ SectionEnd
 ; uninstaller uses: the program, the bundler's resources and binaries, the uninstaller, and the empty folders made for the
 ; resources. Never a wildcard, never a recursive removal, never the program folder itself, never anything else. An attempt over
 ; the recorded installation (an update) removes nothing. $PetalockRolledBack is 1 only when the program and the uninstaller are
-; both gone afterwards.
+; both gone afterwards. Task 13d (Greptile on #12, second review): and nothing is removed unless Section Install got as far as its first
+; write ($PetalockWroteFiles): Setup also ends before copying anything (a refused folder in a quiet run, a failed WebView2 download),
+; and then the folder's files are not Setup's.
 Function PetalockRollBackFreshFiles
   StrCpy $PetalockRolledBack 0
   ${If} $PetalockMode != "fresh"
+    Return
+  ${EndIf}
+  ${If} $PetalockWroteFiles != 1
     Return
   ${EndIf}
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
@@ -788,7 +796,9 @@ FunctionEnd
 
 ; Petalock (review of Task 13c, finding 1): NSIS's own "can't write this file" box offers Abort, Retry and Ignore; Abort ends the
 ; install section at once, before its own failure handling. A FRESH attempt takes out what it wrote here too, so the folder isn't
-; left holding files with no entry; an update removes nothing (the rollback checks the mode itself).
+; left holding files with no entry; an update removes nothing (the rollback checks the mode itself). It also fires when Setup ended
+; before copying anything (the Abort of a refused folder or of a failed WebView2 step): the rollback checks that too
+; ($PetalockWroteFiles, set only once Section Install is about to write), so files Setup never wrote are never touched.
 Function .onInstFailed
   Call PetalockRollBackFreshFiles
 FunctionEnd
