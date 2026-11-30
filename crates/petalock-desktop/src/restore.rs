@@ -31,9 +31,9 @@ use petalock_core::blob::{CancelToken, NoProgress};
 use petalock_core::fsio::{is_destination_taken, remove_dir_all_retry};
 use petalock_core::ids::VaultId;
 use petalock_core::{
-    CoreError, Credential, JournalStep, JournalView, PreparedRestore, ReadOnlyVault, Recovery,
-    RestoreDestination, dismiss_restore_journal, folder_name, inspect_restore_journal,
-    read_vault_id, read_vault_name, recover_restore,
+    CoreError, Credential, ExpectedBackup, JournalStep, JournalView, PreparedRestore,
+    ReadOnlyVault, Recovery, RestoreDestination, dismiss_restore_journal, folder_name,
+    inspect_restore_journal, read_vault_id, read_vault_name, recover_restore,
 };
 use serde::Serialize;
 use serde::ser::Serializer;
@@ -849,17 +849,23 @@ pub struct RestoreChoice {
     /// The parent's cloud question was answered yes.
     cloud_confirmed: bool,
     asked: Asked,
+    /// The backup the pick's check had seen when the question was parked. The yes is for that backup only: a second
+    /// check of the same pick that finds another one (the file replaced, the check made again) expires the question.
+    expected: ExpectedBackup,
 }
 
 /// What a check of the pick found and keeps in Rust ([`PendingChoice::RestorePick`]): the credential that worked
-/// (shared, wiped when the last holder drops it, never logged or sent), the vault's name and ID and the day the backup
-/// was made, and where the restore goes, the usual folder until the person chooses another. No `Debug`: it holds a
-/// credential and a path.
+/// (shared, wiped when the last holder drops it, never logged or sent), the vault's name and ID, the backup's manifest
+/// MAC (its signed seal, which the copy compares with the ID so that the file is the very backup the check saw) and the
+/// day the backup was made, and where the restore goes, the usual folder until the person chooses another. No `Debug`:
+/// it holds a credential and a path.
 #[derive(Clone)]
 pub struct Checked {
     credential: Arc<Typed>,
     name: String,
     id: VaultId,
+    /// The ID and the manifest MAC the check saw; only handed to the engine, never shown, logged or sent to the page.
+    expected: ExpectedBackup,
     /// The day the backup was made in the PC's own zone, `YYYY-MM-DD`, when the backup says.
     made: Option<String>,
     /// The folder the vault goes in, as the person chose it (checked as a vault location only when the copy asks).
@@ -873,6 +879,7 @@ impl Checked {
         credential: Typed,
         name: String,
         id: VaultId,
+        manifest_mac: [u8; 32],
         made: Option<String>,
         parent: PathBuf,
         usual: bool,
@@ -881,6 +888,7 @@ impl Checked {
             credential: Arc::new(credential),
             name,
             id,
+            expected: ExpectedBackup::new(id, manifest_mac),
             made,
             parent,
             usual,
@@ -1231,10 +1239,19 @@ impl Shell {
                 .backup_created_at()
                 .and_then(dates::parse_utc)
                 .map(|secs| dates::local_date_of(secs, offset));
+            // A backup that unlocked carries a manifest MAC (the unlocking checks it): without one there is nothing to
+            // hold the copy to, so the check does not pass.
+            let Some(manifest_mac) = vault.backup_manifest_mac() else {
+                return Err(CoreError::Damaged {
+                    what: "backup: manifest mac",
+                }
+                .into());
+            };
             let checked = Checked::new(
                 credential,
                 vault.name().to_owned(),
                 vault.id(),
+                manifest_mac,
                 made,
                 parent,
                 usual,
@@ -1353,7 +1370,14 @@ impl Shell {
         request: u32,
     ) -> ShellResult<Outcome<RestorePreparedView>> {
         let epoch = self.sessions.epoch();
-        self.restore_with_pick(choice, RestoreDestination::SameVault, false, epoch, request)
+        self.restore_with_pick(
+            choice,
+            RestoreDestination::SameVault,
+            false,
+            None,
+            epoch,
+            request,
+        )
     }
 
     /// The user's answer to [`Confirm::CloudFolder`] (`name` absent: go on with the destination as first asked) or to
@@ -1376,6 +1400,7 @@ impl Shell {
             destination,
             cloud_confirmed,
             asked,
+            expected,
         } = question;
         let (destination, cloud_confirmed) = match (asked, name) {
             (Asked::Cloud, None) => (destination, true),
@@ -1388,16 +1413,26 @@ impl Shell {
                 });
             }
         };
-        self.restore_with_pick(&pick, destination, cloud_confirmed, epoch, request)
+        self.restore_with_pick(
+            &pick,
+            destination,
+            cloud_confirmed,
+            Some(expected),
+            epoch,
+            request,
+        )
     }
 
     /// The copy for the held pick `pick`, and what becomes of the pick: forgotten when the copy finished or a Stop ended
-    /// it, kept through every other answer.
+    /// it, kept through every other answer. `parked_for` is the backup a question was parked for (the answer to a
+    /// question): if the pick's check now holds another one, the answer is `ChoiceExpired` before anything else, and the
+    /// pick stays as its new check left it.
     fn restore_with_pick(
         &self,
         pick: &Token,
         destination: RestoreDestination,
         cloud_confirmed: bool,
+        parked_for: Option<ExpectedBackup>,
         epoch: u64,
         request: u32,
     ) -> ShellResult<Outcome<RestorePreparedView>> {
@@ -1407,6 +1442,11 @@ impl Shell {
         let pending = self.sessions.pending();
         let now = || self.os.clock.now();
         let held = pending.use_restore_pick(pick, epoch, &now)?;
+        if let Some(parked) = parked_for
+            && held.checked().map(|checked| checked.expected) != Some(parked)
+        {
+            return Err(ShellError::ChoiceExpired);
+        }
         let answer = self.restore_start(&held, pick, destination, cloud_confirmed, epoch, request);
         drop(held);
         if matches!(answer, Ok(Outcome::Done(_)) | Err(ShellError::Cancelled))
@@ -1440,6 +1480,7 @@ impl Shell {
                 destination,
                 cloud_confirmed: false,
                 asked: Asked::Cloud,
+                expected: checked.expected,
             };
             return self.park(question, epoch, move |token| Confirm::CloudFolder {
                 token,
@@ -1464,6 +1505,7 @@ impl Shell {
                     destination,
                     cloud_confirmed,
                     asked: Asked::NewFolder,
+                    expected: checked.expected,
                 };
                 return self.park(question, epoch, |token| Confirm::NewFolder {
                     suggested,
@@ -1566,8 +1608,9 @@ impl Shell {
         // The journal is written in the state folder, which a first-ever restore may find missing.
         fs::create_dir_all(&self.paths.root)?;
 
-        // The engine compares the vault ID of the archive it opens with the one the check saw, before it copies: the
-        // file may have been replaced since, and the screens name the vault the check found.
+        // The engine compares the vault ID and the manifest MAC of the archive it opens with the ones the check saw,
+        // before it copies: the file may have been replaced since (by another vault's backup or an older backup of
+        // this vault), and the screens name the vault the check found.
         let prepared = PreparedRestore::prepare_expecting(
             held.path(),
             &parent,
@@ -1576,7 +1619,7 @@ impl Shell {
             &self.paths.journal,
             &cancel,
             operation.progress(),
-            Some(checked.id),
+            Some(checked.expected),
         );
         let prepared = match prepared {
             Ok(prepared) => prepared,
@@ -1604,6 +1647,7 @@ impl Shell {
                     destination,
                     cloud_confirmed,
                     asked: Asked::NewFolder,
+                    expected: checked.expected,
                 };
                 return self.park(question, epoch, |token| Confirm::NewFolder {
                     suggested,
@@ -2192,6 +2236,7 @@ mod tests {
     use zeroize::Zeroizing;
 
     use super::*;
+    use crate::commands::items::NewKind;
     use crate::jobs::{CloseReason, JobScope, OperationId};
     use crate::os::{Clock, DriveType, KnownFolder, OsSignal};
     use crate::session::{SessionKind, SessionState, VaultRef};
@@ -3845,6 +3890,167 @@ mod tests {
         assert!(names(&cloud).is_empty() && !ts.shell.paths.journal.exists());
         assert!(ts.shell.restore.is_idle());
         assert_eq!(ts.shell.sessions.pending().len(), others, "the pick went");
+    }
+
+    /// Two backups of one vault, the second made after an item was added: the first is the older. Same vault ID, same
+    /// password, another manifest MAC.
+    fn two_backups_of_one_vault(ts: &TestShell, s: SessionId, g: u64) -> (PathBuf, PathBuf) {
+        let older = backup_of(ts, s, g, "family.petalock-backup");
+        ts.shell
+            .new_item(s, g, NewKind::Note, "Added later".into(), None, None)
+            .unwrap();
+        let newer = backup_of(ts, s, g, "family-later.petalock-backup");
+        assert_ne!(
+            fs::read(&older).unwrap(),
+            fs::read(&newer).unwrap(),
+            "the two backups are the same bytes"
+        );
+        (older, newer)
+    }
+
+    /// The file picked is replaced, after the check and before the copy, by a later backup of the same vault: the same
+    /// vault ID, the same password, so only its signed seal (the manifest MAC) tells it from the one the check saw. The
+    /// copy refuses before anything is written, as for another vault's backup, and the pick goes. Its positive control
+    /// comes first: the very backup the check saw, put back over the file as an identical copy, is restored.
+    #[test]
+    fn another_backup_of_the_same_vault_after_the_check_is_refused_before_any_copy() {
+        let ts = TestShell::new();
+        let _cleanup = Cleanup;
+        let (s, g) = ts.open_vault("Family");
+        let (older, newer) = two_backups_of_one_vault(&ts, s, g);
+        let parent = vaults_folder(&ts);
+
+        let control = chosen(&ts, &older, &parent);
+        let identical = ts.folder("Again").join("same.petalock-backup");
+        fs::copy(&older, &identical).unwrap();
+        fs::copy(&identical, &older).unwrap();
+        assert_ne!(fs::read(&older).unwrap(), fs::read(&newer).unwrap());
+        let staged = done(copy(&ts, &control).unwrap());
+        assert_eq!(staged.name, "Family");
+        ts.shell.restore_discard(staged.restore).unwrap();
+        assert!(staging_in(&parent).is_empty() && !ts.shell.paths.journal.exists());
+
+        let before = names(&parent);
+        let others = ts.shell.sessions.pending().len();
+
+        let held = pick(&ts, &older);
+        assert_eq!(check(&ts, &held.choice).name, "Family");
+        fs::copy(&newer, &older).unwrap();
+
+        let refused = copy(&ts, &held.choice).err();
+        assert_eq!(refused, Some(BACKUP_CHANGED));
+        assert_eq!(names(&parent), before, "nothing was written");
+        assert!(staging_in(&parent).is_empty() && !ts.shell.paths.journal.exists());
+        assert!(ts.shell.restore.is_idle());
+        let jobs = restore_jobs(&ts);
+        assert_eq!(
+            jobs.len(),
+            2,
+            "the control's job, then the refusal as its own"
+        );
+        assert_eq!(
+            progress_of(&ts, jobs[1].1).last().unwrap()["finished"],
+            json!(true)
+        );
+        // The pick is forgotten with its credential.
+        assert_eq!(ts.shell.sessions.pending().len(), others);
+        assert_eq!(
+            copy(&ts, &held.choice).err(),
+            Some(ShellError::ChoiceExpired)
+        );
+    }
+
+    /// The same the other way round: the check saw the later backup and an older one of the same vault is in the file
+    /// when the copy asks.
+    #[test]
+    fn an_older_backup_of_the_same_vault_after_the_check_is_refused_before_any_copy() {
+        let ts = TestShell::new();
+        let _cleanup = Cleanup;
+        let (s, g) = ts.open_vault("Family");
+        let (older, newer) = two_backups_of_one_vault(&ts, s, g);
+        let parent = vaults_folder(&ts);
+        let before = names(&parent);
+
+        let held = pick(&ts, &newer);
+        check(&ts, &held.choice);
+        fs::copy(&older, &newer).unwrap();
+
+        assert_eq!(copy(&ts, &held.choice).err(), Some(BACKUP_CHANGED));
+        assert_eq!(names(&parent), before, "nothing was written");
+        assert!(staging_in(&parent).is_empty() && !ts.shell.paths.journal.exists());
+        assert!(ts.shell.restore.is_idle());
+    }
+
+    /// The same, after the cloud question: the yes finds another backup of the same vault in the file and is refused,
+    /// and the pick goes.
+    #[test]
+    fn another_backup_of_the_same_vault_before_the_yes_is_refused_too() {
+        let ts = TestShell::new();
+        let _cleanup = Cleanup;
+        let (s, g) = ts.open_vault("Family");
+        let (older, newer) = two_backups_of_one_vault(&ts, s, g);
+        let cloud = ts.folder("Cloud");
+        ts.volumes.add_sync_root(&cloud);
+        let others = ts.shell.sessions.pending().len();
+
+        let choice = chosen(&ts, &older, &cloud);
+        let Outcome::Confirm(Confirm::CloudFolder { token: asked, .. }) =
+            copy(&ts, &choice).unwrap()
+        else {
+            panic!("not asked");
+        };
+        fs::copy(&newer, &older).unwrap();
+
+        let answer = heavy(|| ts.shell.restore_prepare_confirm(&asked, None, REQUEST));
+        assert_eq!(answer.err(), Some(BACKUP_CHANGED));
+        assert!(names(&cloud).is_empty() && !ts.shell.paths.journal.exists());
+        assert!(ts.shell.restore.is_idle());
+        assert_eq!(ts.shell.sessions.pending().len(), others, "the pick went");
+    }
+
+    /// A cloud question is parked for one check of the pick. While it waits, the file is replaced by a later backup of
+    /// the same vault and the pick is checked again, successfully (overlapping requests on one pick): the answer to the
+    /// first question must not stage the backup of the second check, so it expires, nothing is written, and the pick
+    /// with its new check stays held (it asks its own question).
+    #[test]
+    fn a_question_parked_for_one_check_expires_when_the_pick_is_checked_again() {
+        let ts = TestShell::new();
+        let _cleanup = Cleanup;
+        let (s, g) = ts.open_vault("Family");
+        let (older, newer) = two_backups_of_one_vault(&ts, s, g);
+        let cloud = ts.folder("Cloud");
+        ts.volumes.add_sync_root(&cloud);
+
+        let choice = chosen(&ts, &older, &cloud);
+        let Outcome::Confirm(Confirm::CloudFolder { token: asked, .. }) =
+            copy(&ts, &choice).unwrap()
+        else {
+            panic!("not asked");
+        };
+        let others = ts.shell.sessions.pending().len();
+        fs::copy(&newer, &older).unwrap();
+        assert_eq!(check(&ts, &choice).name, "Family");
+
+        let answer = heavy(|| ts.shell.restore_prepare_confirm(&asked, None, REQUEST));
+        assert_eq!(answer.err(), Some(ShellError::ChoiceExpired));
+        assert!(names(&cloud).is_empty() && !ts.shell.paths.journal.exists());
+        assert!(ts.shell.restore.is_idle());
+        assert_eq!(
+            ts.shell.sessions.pending().len(),
+            others - 1,
+            "the question is used up, the pick is not"
+        );
+
+        // The pick and its second check are still there (a check puts the folder back to the usual one, so the cloud
+        // folder is chosen again): the copy asks its own question about them, and its yes goes on.
+        choose(&ts, &choice, &cloud);
+        let Outcome::Confirm(Confirm::CloudFolder { token: again, .. }) =
+            copy(&ts, &choice).unwrap()
+        else {
+            panic!("not asked again");
+        };
+        let view = done(heavy(|| ts.shell.restore_prepare_confirm(&again, None, REQUEST)).unwrap());
+        assert_eq!(view.name, "Family");
     }
 
     /// The folder picker is open and Windows locks: the credential is gone from memory at that moment, not when the

@@ -412,8 +412,9 @@ can't lose both copies. The order is: unlock before extracting, so a wrong passw
    manifest MAC. The app asks for this credential on the first screen, with the backup picked, and opens the backup
    read-only without unpacking it (to say the vault's name and the day it was made); the credential that worked then waits
    in Rust, never on the page, and the copy unlocks again with it (7.4). The copy opens the file again, so it compares
-   the vault ID it finds with the one the first look saw, and refuses before writing anything if the file was replaced by
-   another vault's backup in between.
+   the vault ID and the manifest MAC it finds with the ones the first look saw, and refuses before writing anything if
+   the file was replaced in between, by another vault's backup or by another backup of the same vault (amended
+   2026-11-30, Plan 5 Task 13e).
 3. **Choose the destination** in the chosen parent folder:
    - The folder of the vault with the same ID: replace it (**several such folders → refuse**). The user may instead open
      the backup read-only (6.9).

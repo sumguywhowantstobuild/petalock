@@ -65,6 +65,24 @@ pub enum RestoreDestination {
     NewFolder(String),
 }
 
+/// The backup a caller looked at before it asked for the copy: its vault ID and its manifest MAC, the seal the
+/// unlocking checks (it covers `created_at` and every entry's hash), so another backup of the same vault is another
+/// value. Kept small on purpose, with no `Debug`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ExpectedBackup {
+    vault_id: VaultId,
+    manifest_mac: [u8; 32],
+}
+
+impl ExpectedBackup {
+    pub fn new(vault_id: VaultId, manifest_mac: [u8; 32]) -> ExpectedBackup {
+        ExpectedBackup {
+            vault_id,
+            manifest_mac,
+        }
+    }
+}
+
 /// A backup that is unlocked, checked and extracted into a hidden staging folder beside its
 /// destination, ready to be swapped in. Dropping it discards the staging folder.
 pub struct PreparedRestore {
@@ -213,10 +231,10 @@ impl PreparedRestore {
     }
 
     /// [`prepare`](Self::prepare) for a caller that looked at the backup before and shows the person what it saw:
-    /// `expected` is the vault ID it saw. The archive this call opens (the file may have been replaced since) is
-    /// compared with it as soon as it is unlocked, and another vault's is refused as `InvalidInput`
-    /// (`backup changed`) before the free-space look, the journal, the staging folder or any copy, so nothing is
-    /// written. `None` asks for no such look.
+    /// `expected` is the vault ID and the manifest MAC it saw. The archive this call opens (the file may have been
+    /// replaced since) is compared with both as soon as it is unlocked, and another vault's, or another backup of the
+    /// same vault, is refused as `InvalidInput` (`backup changed`) before the free-space look, the journal, the
+    /// staging folder or any copy, so nothing is written. `None` asks for no such look.
     #[allow(clippy::too_many_arguments)]
     pub fn prepare_expecting(
         archive: &Path,
@@ -226,7 +244,7 @@ impl PreparedRestore {
         journal: &Path,
         cancel: &CancelToken,
         progress: &dyn Progress,
-        expected: Option<VaultId>,
+        expected: Option<ExpectedBackup>,
     ) -> Result<PreparedRestore> {
         // A bad name is refused before the archive is even opened (unlocking takes a second).
         if let RestoreDestination::NewFolder(chosen) = &destination {
@@ -251,7 +269,12 @@ impl PreparedRestore {
         }
         let src = VaultSource::Archive(BackupArchive::open(archive, cancel)?);
         let opened = unlock_source(&src, &credential, cancel, None)?;
-        if expected.is_some_and(|seen| seen != opened.header.vault_id) {
+        // The unlock has just checked this archive's manifest MAC, so the one read here is the one of the file as it is
+        // now; a vault ID alone would pass an older backup of the same vault copied over the file since.
+        let carried = archive_of(&src).manifest().mac;
+        if expected.is_some_and(|seen| {
+            seen.vault_id != opened.header.vault_id || carried != Some(seen.manifest_mac)
+        }) {
             return Err(CHANGED);
         }
         check_opened(&opened)?;
@@ -1000,25 +1023,111 @@ pub(super) mod tests {
         let other = VaultId([0x5A; 16]);
         assert_ne!(other, f.vault.id());
         let d = Dest::new();
-        let ask = |expected: VaultId| {
-            PreparedRestore::prepare_expecting(
-                &backup,
-                d.parent(),
-                Credential::Password(PW),
-                RestoreDestination::SameVault,
-                &d.journal(),
-                &CancelToken::new(),
-                &NoProgress,
-                Some(expected),
-            )
-        };
+        let mac = manifest_mac_of(&backup);
+        let ask = |expected: ExpectedBackup| ask_expecting(&d, &backup, expected);
 
-        let refused = error(ask(other));
+        let refused = error(ask(ExpectedBackup::new(other, mac)));
         assert_eq!(format!("{refused:?}"), format!("{CHANGED:?}"));
         d.assert_not_written();
 
-        let p = ask(f.vault.id()).unwrap();
+        let p = ask(ExpectedBackup::new(f.vault.id(), mac)).unwrap();
         assert_eq!(p.vault_id(), f.vault.id());
+        drop(p);
+    }
+
+    /// The manifest MAC the backup at `path` carries, as a caller that checked it first would have read it.
+    fn manifest_mac_of(path: &Path) -> [u8; 32] {
+        crate::vault::ReadOnlyVault::open_backup(
+            path,
+            Credential::Password(PW),
+            &CancelToken::new(),
+            &NoProgress,
+        )
+        .unwrap()
+        .backup_manifest_mac()
+        .expect("a backup that unlocked has a manifest MAC")
+    }
+
+    fn ask_expecting(d: &Dest, backup: &Path, expected: ExpectedBackup) -> Result<PreparedRestore> {
+        PreparedRestore::prepare_expecting(
+            backup,
+            d.parent(),
+            Credential::Password(PW),
+            RestoreDestination::SameVault,
+            &d.journal(),
+            &CancelToken::new(),
+            &NoProgress,
+            Some(expected),
+        )
+    }
+
+    /// The check saw one backup of a vault and the file now holds another backup of the same vault (the right ID,
+    /// another manifest MAC, as an older backup copied over the picked file has): refused as `backup changed` once
+    /// unlocked, before the journal, the staging folder or any copy. The right pair, and each backup's own pair, goes on.
+    #[test]
+    fn another_backup_of_the_same_vault_is_refused_before_anything_is_written() {
+        let _reset = Cleanup;
+        let (mut f, older) = backed_up();
+        f.vault.new_item(ItemKind::Note, "later", None).unwrap();
+        let newer = f.backup("b.petalock-backup");
+        let id = f.vault.id();
+        let (older_mac, newer_mac) = (manifest_mac_of(&older), manifest_mac_of(&newer));
+        assert_ne!(
+            older_mac, newer_mac,
+            "two backups of one vault carry one MAC"
+        );
+        let d = Dest::new();
+
+        // On a drive with no room at all the changed backup is still told first: the comparison comes before the
+        // free-space look. The same drive refuses the right pair for space, so the override does bite.
+        set_volume_override(Some(VolumeInfo {
+            free_bytes: Some(0),
+            max_file_bytes: None,
+        }));
+        let full = ask_expecting(&d, &older, ExpectedBackup::new(id, older_mac));
+        assert!(matches!(error(full), CoreError::NotEnoughSpace { .. }));
+        d.assert_not_written();
+        let refused = error(ask_expecting(
+            &d,
+            &older,
+            ExpectedBackup::new(id, newer_mac),
+        ));
+        assert_eq!(format!("{refused:?}"), format!("{CHANGED:?}"));
+        d.assert_not_written();
+        set_volume_override(None);
+
+        // Saw the newer one, the file is the older: the same vault ID, the other MAC.
+        let refused = error(ask_expecting(
+            &d,
+            &older,
+            ExpectedBackup::new(id, newer_mac),
+        ));
+        assert_eq!(format!("{refused:?}"), format!("{CHANGED:?}"));
+        d.assert_not_written();
+        // And the other way round.
+        let refused = error(ask_expecting(
+            &d,
+            &newer,
+            ExpectedBackup::new(id, older_mac),
+        ));
+        assert_eq!(format!("{refused:?}"), format!("{CHANGED:?}"));
+        d.assert_not_written();
+        // A MAC that is nobody's.
+        let refused = error(ask_expecting(
+            &d,
+            &older,
+            ExpectedBackup::new(id, [0x5A; 32]),
+        ));
+        assert_eq!(format!("{refused:?}"), format!("{CHANGED:?}"));
+        d.assert_not_written();
+
+        // The right pair goes on, for either backup.
+        let p = ask_expecting(&d, &older, ExpectedBackup::new(id, older_mac)).unwrap();
+        assert_eq!(p.vault_id(), id);
+        drop(p);
+        d.assert_untouched();
+        let p = ask_expecting(&d, &newer, ExpectedBackup::new(id, newer_mac)).unwrap();
+        assert_eq!(p.vault_id(), id);
         drop(p);
     }
 

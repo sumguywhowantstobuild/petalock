@@ -559,12 +559,16 @@ moves the pick there, the credential kept (in the pending table only: across the
 in and a use guard, `RestorePickUse::release_checked`, and takes the pick again after it, `ChoiceExpired` if it is gone, so
 a lock wipes the credential while the dialog is open). Both answer `RestoreChecked { name, made, folder_shown, usual,
 replaces_existing }`; the folder is shown as text and never accepted back. `restore_prepare` makes the usual folder when it
-is missing, runs `check_location` on the folder (a cloud folder asks first, the question holding the pick's token and no
-credential), then the engine's `prepare` as a launch-scoped job of kind `restore` (`begin_launch_job`: `job-started`, the
-bytes written as progress, a Stop by `cancel_operation`); the engine's own checks (the credential, the vault ID the check
-saw against the archive actually opened, `PreparedRestore::prepare_expecting`, free space, the destination) come first
-inside it, so a refusal is the job's answer. A refusal leaves the pick held (another folder can be chosen), except `backup
-changed` (the file is another vault's now: `InvalidInput`, nothing written, the pick and its credential forgotten); a
+is missing, runs `check_location` on the folder (a cloud folder asks first, the question holding the pick's token, the
+`ExpectedBackup` its check saw and no credential: the answer expires as `ChoiceExpired` if the pick's check holds another
+backup by then), then the engine's `prepare` as a launch-scoped job of kind `restore` (`begin_launch_job`: `job-started`, the
+bytes written as progress, a Stop by `cancel_operation`); the engine's own checks (the credential, the vault ID and the manifest MAC the check
+saw against the archive actually opened, `PreparedRestore::prepare_expecting` with an `ExpectedBackup`, free space, the
+destination) come first inside it, so a refusal is the job's answer. A refusal leaves the pick held (another folder can be
+chosen), except `backup changed` (once the file has unlocked again with the held credential, its vault ID or manifest MAC is not
+the check's: another vault's backup, or another backup of the same vault; `InvalidInput`, no vault, journal or staging folder
+written, the pick and its credential forgotten; a file the credential cannot unlock is refused like a wrong password and the
+pick stays); a
 finished copy, a Stop and a lock drop it, since the staged restore holds all it needs. An existing folder the
 engine cannot tell is the same vault asks for a new name (`Confirm::NewFolder`, suggested from the name and ID the check
 found, with no second unlocking). The answer carries `kept_as`: the name the swap will give the older copy, the first free

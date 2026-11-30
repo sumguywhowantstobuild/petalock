@@ -117,6 +117,16 @@ impl ReadOnlyVault {
         }
     }
 
+    /// The backup's manifest MAC, the seal its maker put on `created_at` and on every entry's hash. Opening has checked
+    /// it, so it is the one of the file as it was read: two backups of one vault differ in it. `None` for a vault
+    /// folder, which has no manifest.
+    pub fn backup_manifest_mac(&self) -> Option<[u8; 32]> {
+        match &self.source {
+            VaultSource::Archive(archive) => archive.manifest().mac,
+            VaultSource::Folder(_) => None,
+        }
+    }
+
     /// Whether the header MAC holds. Always true for a backup, which is refused otherwise.
     pub fn header_mac_ok(&self) -> bool {
         self.header_mac_ok
@@ -639,6 +649,35 @@ mod tests {
         assert_eq!(ro.backup_created_at(), Some(made.as_str()));
         let folder = open_folder(f.vault.dir()).unwrap();
         assert_eq!(folder.backup_created_at(), None);
+    }
+
+    /// A backup gives the manifest MAC it was opened with (the one it carries, which opening has checked), another
+    /// backup of the same vault gives another, and a vault folder has none.
+    #[test]
+    fn a_backup_gives_its_manifest_mac_and_a_folder_gives_none() {
+        let mut f = Fixture::new();
+        let first = f.backup("a.petalock-backup");
+        f.vault.new_item(ItemKind::Note, "later", None).unwrap();
+        let second = f.backup("b.petalock-backup");
+
+        let carried = |path: &Path| {
+            crate::archive::BackupArchive::open(path, &CancelToken::new())
+                .unwrap()
+                .manifest()
+                .mac
+        };
+        let (mac_a, mac_b) = (
+            open_backup(&first).unwrap().backup_manifest_mac(),
+            open_backup(&second).unwrap().backup_manifest_mac(),
+        );
+        assert!(mac_a.is_some() && mac_b.is_some());
+        assert_eq!(mac_a, carried(&first));
+        assert_eq!(mac_b, carried(&second));
+        assert_ne!(mac_a, mac_b);
+        assert_eq!(
+            open_folder(f.vault.dir()).unwrap().backup_manifest_mac(),
+            None
+        );
     }
 
     #[test]

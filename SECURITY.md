@@ -265,10 +265,17 @@ trusted than Rust.
   While the folder dialog is open (it may stay open as long as the person likes) nothing outside the pending table holds
   the credential: only the folder the dialog starts in and a use guard are kept, and the pick is taken again when the dialog
   returns, so a lock that comes meanwhile wipes the credential at once, and a pick forgotten or drained meanwhile answers
-  "choice expired". The copy opens the file again by its path, so it compares the vault ID of the archive it actually opened
-  with the one the check saw, before it writes anything: if the file was replaced in between (even by another backup made
-  with the same password), the answer is "backup changed", nothing is written, and the pick, credential included, is
-  forgotten. Every name the screens show after the copy is the prepared restore's own, never the check's.
+  "choice expired". The copy opens the file again by its path, so it compares the vault ID and the signed seal (the
+  manifest MAC, which covers when the backup was made and every file in it) of the archive it actually opened with the
+  ones the check saw, before it copies anything: if the file was replaced in between by a backup the held credential
+  still unlocks (even another backup made with the same password, or an older backup of the same vault), a different
+  vault ID or manifest MAC after that second unlock gives the answer "backup changed", nothing of the backup and no
+  vault, journal or staging folder is written (the app's own state folder and the usual vaults folder may have been made
+  first), and the pick, credential included, is forgotten. A replacement the credential cannot unlock (an older backup
+  from before a password change, say) is refused as a wrong password or a damaged backup is, and the checked pick is
+  kept. A cloud or new-folder question is parked for the backup its check saw: if the pick is checked again and finds
+  another one before the answer, the question expires ("choice expired") and writes nothing. Every name the screens show
+  after the copy is the prepared restore's own, never the check's.
 - **A finished restore waits through an idle lock, and nothing else.** Once the copy has finished, the restore waits for
   your answer (Replace, or Cancel) however long you take. The idle lock does not end it, because a finished restore holds
   no password and no key and has no unlocked vault: its staging folder is encrypted exactly as the backup is, and you

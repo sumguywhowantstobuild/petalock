@@ -1757,6 +1757,7 @@ mod tests {
             crate::commands::backup::Typed::Password(Zeroizing::new("made-up".to_owned())),
             "Family".to_owned(),
             VaultId::random(),
+            [0x5A; 32],
             Some("2026-11-16".to_owned()),
             PathBuf::from(parent),
             true,

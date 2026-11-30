@@ -43,8 +43,8 @@ pub use naming::folder_name;
 pub use naming::is_reserved_device_name;
 pub use readonly::{CopiedItem, ReadOnlyVault};
 pub use restore::{
-    PreparedRestore, Recovery, RestoreDestination, RestoreOutcome, dismiss_restore_journal,
-    recover_restore,
+    ExpectedBackup, PreparedRestore, Recovery, RestoreDestination, RestoreOutcome,
+    dismiss_restore_journal, recover_restore,
 };
 pub use source::{BackupSummary, verify_backup};
 pub use unlock::{Credential, header_is_damaged, read_vault_id, read_vault_name};
