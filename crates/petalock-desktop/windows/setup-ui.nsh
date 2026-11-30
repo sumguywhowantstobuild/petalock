@@ -9,8 +9,11 @@
 ; Rules this file keeps (each is pinned by a test in scripts/installer-ui.test.mjs):
 ;   - The decisions (which case this is, whether the folder, the free space, the write access and a running Petalock allow a
 ;     start) are made by PetalockDecide and PetalockCheckAll, which touch no page control and show no box, so a silent or
-;     passive run uses them exactly as the window does. The folder guard of Task 1 (PetalockGuardFolder) is one of them, and
-;     the sections of the template run PetalockPreflight again before each operation.
+;     passive run uses them exactly as the window does. The destination rule and the folder guard of Task 1 are one of them
+;     (PetalockCheckDestination), and the sections of the template ask them again before each operation (PETALOCK_SECTION_CHECK).
+;     Setup has one destination, the standard folder (Plan 5, Task 13f, amended): the page offers no folder to choose, and a
+;     refusal that has no way on (another folder asked for, an entry that names another folder or is damaged, a folder that
+;     cannot be used) shows Close.
 ;   - The three lines come from one table (PetalockRowOf and the words below); a row is marked Done only by the step that
 ;     finished it (PETALOCK_DONE), after the operation, and the receipt is built from what really happened.
 ;   - Cancel, Esc and the title-bar close stay available through the checks and go off together (PetalockLockCancel) before
@@ -40,11 +43,10 @@ Var PetalockName
 Var PetalockNoDown     ; 1 when the build forbids a downgrade in place
 Var PetalockRemoveFirst ; 1: the old uninstaller runs first (only a person's choice, in a window)
 Var PetalockLayout      ; 1 normal; 2 remove-first
-Var PetalockOptionsOpen
 Var PetalockOtherOpen
 
-; The checks (PetalockCheckAll)
-Var PetalockProblem     ; "" | folder | running | space | write
+; The checks (PetalockCheckDestination, PetalockCheckAll)
+Var PetalockProblem     ; "" | dest | elsewhere | damaged | folder | running | added | space | write (the first four have no way on but Close)
 Var PetalockDrive
 Var PetalockNeed
 Var PetalockFree
@@ -59,6 +61,8 @@ Var PetalockDetail      ; the failure's details (shown, and copied by Copy detai
 Var PetalockLocked
 Var PetalockRolledBack  ; 1 when a fresh attempt's files were taken out again after a file failure or a refused entry (installer.nsi)
 Var PetalockWroteFiles  ; 1 once Section Install has passed its check and is about to make the folder and copy the first file: until then the fresh-attempt clean-up removes nothing (installer.nsi)
+Var PetalockRefused     ; 1 when the destination rule or the folder guard refused after Setup began (PetalockSectionCheck): the failure page says so, with what was already changed
+Var PetalockRemoved     ; 1 once the earlier version was removed first and the state after it was proved (PetalockAfterRemoval)
 Var PetalockOutcome     ; a finished step's words, kept apart from $PetalockA, which the repaint reuses for window handles
 Var PetalockTW          ; a row's words' width, and its state word's column (SW) and left edge (TX), in design pixels (PETALOCK_PAINT)
 Var PetalockSW
@@ -93,10 +97,7 @@ Var PetalockHSent
 Var PetalockHLab
 Var PetalockHSlot1
 Var PetalockHSlot2
-Var PetalockHFLab
-Var PetalockHOptions
 Var PetalockHField
-Var PetalockHBrowse
 Var PetalockHOther
 Var PetalockHUninst
 Var PetalockHCheck
@@ -286,6 +287,19 @@ Function PetalockDecide
   StrCpy $PetalockRemoveFirst 0
   ReadRegStr $0 SHCTX "${UNINSTKEY}" ""
   ReadRegStr $1 SHCTX "${UNINSTKEY}" "UninstallString"
+  ; Task 13f (amended): no version decision is made for an entry that is refused (another folder, damaged) or for a /D that is
+  ; refused: what was read is dropped, the case stays "new", and the page shows the refusal.
+  ${If} $PetalockRefusal != ""
+    StrCpy $0 ""
+    StrCpy $1 ""
+  ${ElseIf} $PetalockRecState == "std"
+  ${AndIf} "$0$1" == ""
+    ; Review finding 10: an installation is there when the entry has its default value or an uninstall string, OR when the one read of
+    ; InstallLocation named the standard folder (the folder guard takes that for maintenance, so the page must too: an interrupted
+    ; registration that wrote InstallLocation first is shown as the installation it is, with the unknown-version case below when
+    ; no version was written).
+    StrCpy $0 "installed"
+  ${EndIf}
   ${If} "$0$1" != ""
     ReadRegStr $PetalockOldVer SHCTX "${UNINSTKEY}" "DisplayVersion"
     ${If} $PetalockOldVer == ""
@@ -367,6 +381,27 @@ Function PetalockQuietChecks
   ${EndIf}
 FunctionEnd
 
+Function PetalockQuietRefusal
+  ; Task 13f (amended): what .onInit's settling found (PetalockSettleDestination) is refused FIRST in a silent or passive run: before any
+  ; version decision, the shared preflight or any change, with exit code 2 and one fixed, path-free console line when a console is
+  ; attached. A window shows the same refusal on its first page (PetalockCheckDestination, through PetalockCheckAll).
+  ${If} $PetalockRefusal == ""
+    Return
+  ${EndIf}
+  ${If} ${Silent}
+  ${OrIf} $PassiveMode = 1
+    SetErrorLevel 2
+    ${If} $PetalockRefusal == "dest"
+      !insertmacro PETALOCK_CONSOLE "Petalock installs only in its standard folder for your account. Nothing was changed."
+    ${ElseIf} $PetalockRefusal == "elsewhere"
+      !insertmacro PETALOCK_CONSOLE "A copy of Petalock is registered in another folder and must be removed before this one can be installed. Nothing was changed."
+    ${Else}
+      !insertmacro PETALOCK_CONSOLE "Setup found a damaged Petalock entry for this account and stopped. Nothing was changed."
+    ${EndIf}
+    Abort
+  ${EndIf}
+FunctionEnd
+
 Function PetalockCanWrite
   ; In: $PetalockA, the folder Setup would use. Out: $PetalockR is 1 when the nearest folder that exists on its way can be
   ; added to (files and folders), asked of Windows without writing anything; 0 when not.
@@ -407,19 +442,47 @@ Function PetalockCanWrite
   Pop $0
 FunctionEnd
 
-Function PetalockCheckAll
-  ; The folder's rules, a running Petalock, the free space and the write access, in that order, for the folder in $INSTDIR.
-  ; Out: $PetalockProblem ("" when all is well), and for "space" the drive, the MB needed and the MB free. Nothing is written
-  ; and nothing is shown.
-  Push $0
-  Push $1
-  Push $2
+Function PetalockCheckDestination
+  ; The destination rule (Plan 5, Task 13f, amended), asked wherever Setup is about to rely on the folder: when .onInit has settled
+  ; it (PetalockCheckAll), when the page is left, before "Uninstall Petalock instead", and before each section that changes anything
+  ; (PetalockSectionCheck). In this order: the rule on what was settled (a /D that named another folder, an entry that names another
+  ; folder, a damaged entry), Task 1's folder guard on the standard folder ($INSTDIR is that and nothing else), and the volume
+  ; the folder is really on, which must keep permissions. Out: $PetalockProblem ("" when it may be used: dest, elsewhere, damaged
+  ; or folder otherwise) and, for a damaged entry or a folder, $PetalockDetail (fixed words, no path). Nothing is written, shown
+  ; or read from the registry.
   StrCpy $PetalockProblem ""
+  Call PetalockDestinationRule
+  ${If} $PetalockRefusal != ""
+    StrCpy $PetalockProblem $PetalockRefusal
+    ${If} $PetalockRefusal == "damaged"
+      StrCpy $PetalockDetail $PetalockRecWhy
+    ${EndIf}
+    Return
+  ${EndIf}
   Call PetalockSetMode
   StrCpy $PetalockA $INSTDIR
   Call PetalockGuardFolder
   ${If} $PetalockWhy != ""
     StrCpy $PetalockProblem "folder"
+    StrCpy $PetalockDetail "Petalock’s folder check stopped Setup (reason: $PetalockWhy)."
+    Return
+  ${EndIf}
+  Call PetalockCheckVolume
+  ${If} $PetalockR <> 1
+    StrCpy $PetalockProblem "folder"
+    StrCpy $PetalockDetail "Petalock’s folder is on a volume that does not keep permissions, or that Setup could not read."
+  ${EndIf}
+FunctionEnd
+
+Function PetalockCheckAll
+  ; The destination rule and the folder's rules, a running Petalock, the free space and the write access, in that order, for the
+  ; folder in $INSTDIR. Out: $PetalockProblem ("" when all is well), and for "space" the drive, the MB needed and the MB free.
+  ; Nothing is written and nothing is shown.
+  Push $0
+  Push $1
+  Push $2
+  Call PetalockCheckDestination
+  ${If} $PetalockProblem != ""
     Goto check_done
   ${EndIf}
   ; Removing first leaves files someone added to the program folder where they are, and the install after it would then refuse the
@@ -437,13 +500,18 @@ Function PetalockCheckAll
     StrCpy $PetalockProblem "running"
     Goto check_done
   ${EndIf}
-  ; Space: the drive's root (the guard has shown the folder starts with a drive letter), the MB the install needs (the
-  ; build's own estimate, in KB, and a margin), and the MB free there.
-  StrCpy $PetalockDrive $INSTDIR 2
-  StrCpy $0 $INSTDIR 3
+  ; Space: the volume the standard folder is really on (PetalockCheckDestination found its root, through the nearest existing
+  ; parent while the folder is not there yet, not the drive letter that is spelled), the MB the install needs (the build's own
+  ; estimate, in KB, and a margin), and the MB free there. The words name the drive that volume is (its letter, or, for a volume
+  ; mounted in a folder, the drive the folder is spelled on).
+  StrCpy $PetalockDrive $PetalockVolRoot 2
+  StrCpy $0 $PetalockDrive 1 1
+  ${If} $0 != ":"
+    StrCpy $PetalockDrive $INSTDIR 2
+  ${EndIf}
   IntOp $PetalockNeed ${ESTIMATEDSIZE} / 1024
   IntOp $PetalockNeed $PetalockNeed + 3
-  System::Call 'kernel32::GetDiskFreeSpaceExW(w "$0", *l .r1, *l, *l) i .r2'
+  System::Call 'kernel32::GetDiskFreeSpaceExW(w "$PetalockVolRoot", *l .r1, *l, *l) i .r2'
   ${If} $2 <> 0
     System::Int64Op $1 / 1048576
     Pop $PetalockFree
@@ -891,6 +959,16 @@ FunctionEnd
   StrCpy $PetalockStep "${STEP}"
   Call PetalockFailed
 !macroend
+; The first thing each section that changes anything does (Task 13f, amended): the destination rule and the folder guard again, and
+; that Petalock is not running. A refusal found now is a failure of the step about to begin (PetalockFailed: the failure layout
+; in a window, exit code 2 and a line that says what was already changed in a quiet run), and the section ends.
+!macro PETALOCK_SECTION_CHECK STEP
+  StrCpy $PetalockStep "${STEP}"
+  Call PetalockSectionCheck
+  ${If} $PetalockFailStep != ""
+    Return
+  ${EndIf}
+!macroend
 
 Function PetalockRowAs
   ; In: $PetalockStep and $PetalockB (done or failed). Puts that step's words, in that state, on the row the table gives it, and
@@ -965,8 +1043,12 @@ Function PetalockFailRows
     ${EndIf}
   ${EndIf}
   StrCpy $PetalockStep $PetalockFailStep
-  StrCpy $PetalockB "failed"
-  Call PetalockRowAs
+  ${If} $PetalockRefused = 1
+    ; a step the folder rule refused never began: it stays Not started, like the ones after it (Task 13f, amended)
+  ${Else}
+    StrCpy $PetalockB "failed"
+    Call PetalockRowAs
+  ${EndIf}
   Pop $0
 FunctionEnd
 
@@ -1232,7 +1314,21 @@ Function PetalockFailed
   SetErrorLevel 2
   ${If} ${Silent}
   ${OrIf} $PassiveMode = 1
-    !insertmacro PETALOCK_CONSOLE "Petalock could not be fully installed. Setup stopped before it finished."
+    ; A refusal found after Setup began (Task 13f, amended) says what was already changed. /P quits and /S aborts, so .onInstSuccess
+    ; never runs: a launch that /R asked for is not made after a failure.
+    ${If} $PetalockRefused = 1
+      ${If} $PetalockRemoved = 1
+        !insertmacro PETALOCK_CONSOLE "Setup stopped: Petalock's folder for your account cannot be used. The earlier version had already been removed, so Petalock is not installed."
+      ${ElseIf} $PetalockWv == "got"
+        ; the reachable quiet case (remove-first is not available quietly): Setup installed the shared WebView2 runtime, then the files
+        ; section's check refused (review finding 11)
+        !insertmacro PETALOCK_CONSOLE "Setup stopped: Petalock's folder for your account cannot be used. Nothing of Petalock was changed. Setup had already installed Microsoft WebView2."
+      ${Else}
+        !insertmacro PETALOCK_CONSOLE "Setup stopped: Petalock's folder for your account cannot be used. Nothing of Petalock was changed."
+      ${EndIf}
+    ${Else}
+      !insertmacro PETALOCK_CONSOLE "Petalock could not be fully installed. Setup stopped before it finished."
+    ${EndIf}
     ${If} $PassiveMode = 1
       Quit
     ${EndIf}
@@ -1240,6 +1336,61 @@ Function PetalockFailed
   ${EndIf}
   Call PetalockUnlockCancel
   SetAutoClose true
+FunctionEnd
+
+Function PetalockSectionCheck
+  ; In: $PetalockStep, the step this section is about to begin. Out: $PetalockFailStep when the destination rule, the folder guard
+  ; or the volume refused (the failure is recorded; the section ends). A step that already failed is not checked again. The check
+  ; that Petalock is not running stays what it was (Retry and Cancel in a window, an error exit in a quiet run). No file, key,
+  ; shortcut or folder is touched by any of it.
+  ${If} $PetalockFailStep != ""
+    Return
+  ${EndIf}
+  Call PetalockCheckDestination
+  ${If} $PetalockProblem != ""
+    StrCpy $PetalockRefused 1
+    Call PetalockFailed
+    Return
+  ${EndIf}
+  StrCpy $PetalockA $INSTDIR
+  Call PetalockEnsureNotRunning
+FunctionEnd
+
+Function PetalockAfterRemoval
+  ; Task 13f (amended): once the old uninstaller has finished, the replacement is a NEW install for the rollback's purposes. What it
+  ; decided (the one read of the entry, at the start) says only which uninstaller ran. Out: $PetalockR is 1 only when the state is
+  ; what a new install needs: the entry's KEY gone (probed itself, in the installer's registry view: only "not found" counts, so a key
+  ; with other values, or one that cannot be asked, stops it; no value is read, InstallLocation least of all), and the standard folder
+  ; empty or gone, as a fresh install demands it (Task 1's guard). Then the case switches (no entry: mode "fresh"). It answers one
+  ; question only, may the replacement start; that the old program was removed is recorded apart ($PetalockRemoved, in the section).
+  ; Every way out but the last says 0 itself: PetalockGuardFolder leaves scratch in $PetalockR (review findings 5 and 6).
+  ; Nothing is written before this has said yes.
+  Push $0
+  Push $1
+  StrCpy $PetalockR 0
+  System::Call 'advapi32::RegOpenKeyExW(i 0x80000001, w "${UNINSTKEY}", i 0, i 0x20019, *i .r1) i .r0'
+  ${If} $0 = 0
+    System::Call 'advapi32::RegCloseKey(i r1)'
+    StrCpy $PetalockDetail "The earlier version’s entry in Installed apps is still there."
+    Goto after_done
+  ${EndIf}
+  ${If} $0 <> 2
+    StrCpy $PetalockDetail "The earlier version’s entry in Installed apps could not be checked (Windows code $0)."
+    Goto after_done
+  ${EndIf}
+  StrCpy $PetalockRecState "none"
+  Call PetalockSetMode
+  StrCpy $PetalockA $INSTDIR
+  Call PetalockGuardFolder
+  ${If} $PetalockWhy != ""
+    StrCpy $PetalockDetail "After the earlier version was removed, Petalock’s folder still held something (reason: $PetalockWhy)."
+    StrCpy $PetalockR 0
+    Goto after_done
+  ${EndIf}
+  StrCpy $PetalockR 1
+  after_done:
+  Pop $1
+  Pop $0
 FunctionEnd
 
 Function PetalockWebviewReason
@@ -1315,8 +1466,19 @@ Function PetalockRender
   ${ElseIf} $PetalockProblem == "added"
     StrCpy $PetalockB "Petalock can’t be removed first"
     StrCpy $PetalockR $PetalockFSentB
-  ${ElseIf} $PetalockProblem != ""
-  ${AndIf} $PetalockCase != "new"
+  ${ElseIf} $PetalockProblem == "dest"
+    StrCpy $PetalockB "Petalock installs only in its standard folder"
+    StrCpy $PetalockR $PetalockFSentB
+  ${ElseIf} $PetalockProblem == "elsewhere"
+    StrCpy $PetalockB "Petalock is registered in another folder"
+    StrCpy $PetalockR $PetalockFSentB
+  ${ElseIf} $PetalockProblem == "damaged"
+    StrCpy $PetalockB "Setup found a damaged Petalock entry"
+    StrCpy $PetalockR $PetalockFSentB
+  ${ElseIf} $PetalockProblem == "folder"
+    StrCpy $PetalockB "Petalock’s folder can’t be used right now"
+    StrCpy $PetalockR $PetalockFSentB
+  ${ElseIf} $PetalockProblem == "write"
     StrCpy $PetalockB "Setup can’t write to Petalock’s folder"
     StrCpy $PetalockR $PetalockFSentB
   ${ElseIf} $PetalockCase == "update"
@@ -1336,10 +1498,8 @@ Function PetalockRender
   ; the slot below the rows: one place for what the state needs
   ShowWindow $PetalockHSlot1 ${SW_HIDE}
   ShowWindow $PetalockHSlot2 ${SW_HIDE}
-  ShowWindow $PetalockHFLab ${SW_HIDE}
-  ShowWindow $PetalockHOptions ${SW_HIDE}
   ShowWindow $PetalockHField ${SW_HIDE}
-  ShowWindow $PetalockHBrowse ${SW_HIDE}
+  ShowWindow $PetalockHCopy ${SW_HIDE}
   ShowWindow $PetalockHOther ${SW_HIDE}
   ShowWindow $PetalockHUninst ${SW_HIDE}
   ShowWindow $PetalockHCheck ${SW_HIDE}
@@ -1355,49 +1515,20 @@ Function PetalockRender
   ${ElseIf} $PetalockCase == "unknown"
     StrCpy $PetalockB "Replace"
   ${EndIf}
+  ; Retry only for what the person can put right (space, a running Petalock, a folder Setup cannot write to); a refusal that has no
+  ; way on (another folder asked for, an entry that names another folder or is damaged, a folder that cannot be used) is Close.
   ${If} $PetalockProblem == "space"
   ${OrIf} $PetalockProblem == "running"
   ${OrIf} $PetalockProblem == "write"
     StrCpy $PetalockB "Retry"
-  ${ElseIf} $PetalockProblem == "folder"
-  ${AndIf} $PetalockCase != "new"
-    StrCpy $PetalockB "Retry"
+  ${ElseIf} $PetalockProblem == "dest"
+  ${OrIf} $PetalockProblem == "elsewhere"
+  ${OrIf} $PetalockProblem == "damaged"
+  ${OrIf} $PetalockProblem == "folder"
+    StrCpy $PetalockB "Close"
   ${EndIf}
   StrCpy $PetalockA 1
   Call PetalockSetButton
-  ; a new install: Options and the folder (an error opens it); an update has no folder to choose
-  ${If} $PetalockCase == "new"
-    ${If} $PetalockProblem == "folder"
-    ${OrIf} $PetalockProblem == "write"
-      StrCpy $PetalockOptionsOpen 1
-    ${EndIf}
-    ${If} $PetalockProblem != "space"
-    ${AndIf} $PetalockProblem != "running"
-      ShowWindow $PetalockHOptions ${SW_SHOW}
-      ${If} $PetalockOptionsOpen = 1
-        SendMessage $PetalockHOptions ${WM_SETTEXT} 0 "STR:Hide options"
-        SendMessage $PetalockHField ${WM_SETTEXT} 0 "STR:$INSTDIR"
-        ShowWindow $PetalockHFLab ${SW_SHOW}
-        ShowWindow $PetalockHField ${SW_SHOW}
-        ShowWindow $PetalockHBrowse ${SW_SHOW}
-        ${If} $PetalockProblem == "folder"
-        ${OrIf} $PetalockProblem == "write"
-          SendMessage $PetalockHFLab ${WM_SETTEXT} 0 "STR:Setup can’t write to this folder. Choose another one."
-          StrCpy $PetalockA $PetalockHFLab
-          StrCpy $PetalockB "red"
-          StrCpy $PetalockR "white"
-          Call PetalockColour
-          SendMessage $PetalockHFLab ${WM_SETFONT} $PetalockFBold 1
-        ${Else}
-          SendMessage $PetalockHFLab ${WM_SETTEXT} 0 "STR:Install folder"
-          !insertmacro PETALOCK_DIM $PetalockHFLab
-          SendMessage $PetalockHFLab ${WM_SETFONT} $PetalockFBody 1
-        ${EndIf}
-      ${Else}
-        SendMessage $PetalockHOptions ${WM_SETTEXT} 0 "STR:Options"
-      ${EndIf}
-    ${EndIf}
-  ${EndIf}
   ; the slot's words. The first words and the box go back to where they were made; a state that needs less room says so below, so
   ; that no control shares a rectangle with another (second fix round, re-check finding 4).
   !insertmacro PETALOCK_MOVE $PetalockHSlot1 24 236 452 48
@@ -1426,11 +1557,45 @@ Function PetalockRender
     StrCpy $PetalockOtherOpen 1
     ShowWindow $PetalockHSlot1 ${SW_SHOW}
     ShowWindow $PetalockHCheck ${SW_SHOW}
-  ${ElseIf} $PetalockProblem != ""
+    ; the in-place update is one key away: the box is what has the focus (Task 13f, amended)
+    ${NSD_SetFocus} $PetalockHCheck
+  ${ElseIf} $PetalockProblem == "dest"
+    ; The standard folder is the only one (Task 13f, amended). One bold line, then the second line under it; nothing to choose, so Close.
+    SendMessage $PetalockHSlot1 ${WM_SETTEXT} 0 "STR:Petalock installs only in its standard folder for your account."
+    SendMessage $PetalockHSlot2 ${WM_SETTEXT} 0 "STR:${PL_NOTHING}"
+    ShowWindow $PetalockHSlot1 ${SW_SHOW}
+    ShowWindow $PetalockHSlot2 ${SW_SHOW}
+  ${ElseIf} $PetalockProblem == "elsewhere"
+    ; Two bold lines, then the second line under them. The copy registered elsewhere is never run, removed or changed by Setup.
+    SendMessage $PetalockHSlot1 ${WM_SETTEXT} 0 "STR:A copy of Petalock is registered in another folder. It must be removed before this one can be installed."
+    SendMessage $PetalockHSlot2 ${WM_SETTEXT} 0 "STR:Setup left that copy alone. ${PL_NOTHING}"
+    ShowWindow $PetalockHSlot1 ${SW_SHOW}
+    ShowWindow $PetalockHSlot2 ${SW_SHOW}
+  ${ElseIf} $PetalockProblem == "damaged"
+    ; Two bold lines (236 to 272, as the added-file refusal), then the details and Copy details in the field's row (275).
+    !insertmacro PETALOCK_MOVE $PetalockHSlot1 24 236 452 36
+    SendMessage $PetalockHSlot1 ${WM_SETTEXT} 0 "STR:Setup found a damaged Petalock entry for this account and stopped. ${PL_NOTHING}"
+    SendMessage $PetalockHField ${WM_SETTEXT} 0 "STR:$PetalockDetail"
+    ShowWindow $PetalockHSlot1 ${SW_SHOW}
+    ShowWindow $PetalockHField ${SW_SHOW}
+    ShowWindow $PetalockHCopy ${SW_SHOW}
+  ${ElseIf} $PetalockProblem == "folder"
+    ; The folder cannot be used: what the person can do, without a path (an occupied folder, a window showing it, a leftover entry).
+    ; Four bold lines at most, as "Petalock is open" has: 70 design pixels (236 to 306), and no second line.
+    !insertmacro PETALOCK_MOVE $PetalockHSlot1 24 236 452 70
+    SendMessage $PetalockHSlot1 ${WM_SETTEXT} 0 "STR:Petalock’s folder for your account can’t be used right now. Close Petalock and any window showing that folder. If Petalock is listed in Installed apps, remove it there, then run Setup again. ${PL_NOTHING}"
+    ShowWindow $PetalockHSlot1 ${SW_SHOW}
+  ${ElseIf} $PetalockProblem == "write"
   ${AndIf} $PetalockCase != "new"
     ; two bold lines (60 px at 175 %): 38 design pixels, down to the folder field at 275
     !insertmacro PETALOCK_MOVE $PetalockHSlot1 24 236 452 38
     SendMessage $PetalockHSlot1 ${WM_SETTEXT} 0 "STR:$PetalockName is installed here. Make sure Setup has write access to this folder, then choose Retry. ${PL_NOTHING}"
+    SendMessage $PetalockHField ${WM_SETTEXT} 0 "STR:$INSTDIR"
+    ShowWindow $PetalockHSlot1 ${SW_SHOW}
+    ShowWindow $PetalockHField ${SW_SHOW}
+  ${ElseIf} $PetalockProblem == "write"
+    !insertmacro PETALOCK_MOVE $PetalockHSlot1 24 236 452 38
+    SendMessage $PetalockHSlot1 ${WM_SETTEXT} 0 "STR:Make sure this Windows account can add files to Petalock’s folder, then choose Retry. ${PL_NOTHING}"
     SendMessage $PetalockHField ${WM_SETTEXT} 0 "STR:$INSTDIR"
     ShowWindow $PetalockHSlot1 ${SW_SHOW}
     ShowWindow $PetalockHField ${SW_SHOW}
@@ -1494,33 +1659,9 @@ Function PetalockMainShow
   !insertmacro PETALOCK_INK $PetalockHSlot1
   !insertmacro PETALOCK_LABEL $PetalockHSlot2 $PetalockInner 24 288 452 18 0x54000080 $PetalockFBody ""
   !insertmacro PETALOCK_DIM $PetalockHSlot2
-  ; 257 to 275, where the folder field starts: a line of this font is 15, 20, 25, 30 and 32 px at the five scales and 18 design pixels hold
-  ; it at all of them (16 cut a pixel at 150 and 175 %)
-  !insertmacro PETALOCK_LABEL $PetalockHFLab $PetalockInner 24 257 452 18 0x54000080 $PetalockFBody "Install folder"
-  !insertmacro PETALOCK_DIM $PetalockHFLab
-  ; The controls a person can reach, created in tab order: Options, the folder field, Browse, Other choices (or Uninstall
-  ; instead), its box, then Licence; the wizard's own Install and Cancel come after them.
-  !insertmacro PETALOCK_PX $R6 24
-  !insertmacro PETALOCK_PX $R7 236
-  !insertmacro PETALOCK_PX $R8 160
-  !insertmacro PETALOCK_PX $R9 20
-  ${NSD_CreateLink} $R6 $R7 $R8 $R9 "Options"
-  Pop $PetalockHOptions
-  SendMessage $PetalockHOptions ${WM_SETFONT} $PetalockFBody 1
-  ${NSD_OnClick} $PetalockHOptions PetalockOnOptions
-  !insertmacro PETALOCK_PX $R7 275
-  !insertmacro PETALOCK_PX $R8 364
-  !insertmacro PETALOCK_PX $R9 23
-  ${NSD_CreateText} $R6 $R7 $R8 $R9 "$INSTDIR"
-  Pop $PetalockHField
-  SendMessage $PetalockHField ${WM_SETFONT} $PetalockFBody 1
-  SendMessage $PetalockHField ${EM_SETREADONLY} 1 0
-  !insertmacro PETALOCK_PX $R6 396
-  !insertmacro PETALOCK_PX $R8 80
-  ${NSD_CreateButton} $R6 $R7 $R8 $R9 "Browse…"
-  Pop $PetalockHBrowse
-  SendMessage $PetalockHBrowse ${WM_SETFONT} $PetalockFBody 1
-  ${NSD_OnClick} $PetalockHBrowse PetalockOnBrowse
+  ; The controls a person can reach, created in tab order (Task 13f, amended: there is no Options link, no folder to choose and no
+  ; Browse): Other choices (or Uninstall instead), its box, the details of a blocked state and its Copy details, then Licence; the
+  ; wizard's own action (Install, Retry or Close) and Cancel come after them.
   !insertmacro PETALOCK_PX $R6 24
   !insertmacro PETALOCK_PX $R7 258
   !insertmacro PETALOCK_PX $R8 260
@@ -1540,6 +1681,22 @@ Function PetalockMainShow
   SendMessage $PetalockHCheck ${WM_SETFONT} $PetalockFBody 1
   !insertmacro PETALOCK_INK $PetalockHCheck
   ${NSD_OnClick} $PetalockHCheck PetalockOnCheck
+  ; The read-only details of a blocked state (the folder Setup cannot write to, the damaged entry's words) and, for a damaged entry,
+  ; Copy details beside it (the same copy as the failure page's).
+  !insertmacro PETALOCK_PX $R6 24
+  !insertmacro PETALOCK_PX $R7 275
+  !insertmacro PETALOCK_PX $R8 356
+  !insertmacro PETALOCK_PX $R9 23
+  ${NSD_CreateText} $R6 $R7 $R8 $R9 "$INSTDIR"
+  Pop $PetalockHField
+  SendMessage $PetalockHField ${WM_SETFONT} $PetalockFBody 1
+  SendMessage $PetalockHField ${EM_SETREADONLY} 1 0
+  !insertmacro PETALOCK_PX $R6 388
+  !insertmacro PETALOCK_PX $R8 88
+  ${NSD_CreateButton} $R6 $R7 $R8 $R9 "Copy details"
+  Pop $PetalockHCopy
+  SendMessage $PetalockHCopy ${WM_SETFONT} $PetalockFBody 1
+  ${NSD_OnClick} $PetalockHCopy PetalockOnCopy
   ; The Licence link and the build's version sit on the band, in front of its label, each in a rectangle of its own: the link from x 24
   ; (80 wide, its words are 72 at 100 %), the version from x 112 to 310, short of the Install button, which starts at 318 (its words
   ; are 176 at 100 % with a seven-character version; scripts/installer-render.test.mjs measures both at every scale).
@@ -1557,7 +1714,6 @@ Function PetalockMainShow
   StrCpy $PetalockR "band"
   Call PetalockColour
   !insertmacro PETALOCK_LINK $PetalockHLicence band
-  !insertmacro PETALOCK_LINK $PetalockHOptions white
   !insertmacro PETALOCK_LINK $PetalockHOther white
   !insertmacro PETALOCK_LINK $PetalockHUninst white
   ; the progress bar and the status line, for the moment the checks run
@@ -1574,21 +1730,19 @@ Function PetalockMainShow
   ${If} $PetalockCase == "newer"
     Call PetalockCancelDefault
   ${EndIf}
-  ${If} $PetalockOptionsOpen = 1
-  ${AndIf} $PetalockProblem != ""
-    ${NSD_SetFocus} $PetalockHBrowse
+  ; A blocked state focuses its own action, Retry or Close (the remove-first refusal focuses its box instead, in PetalockRender).
+  ${If} $PetalockProblem != ""
+  ${AndIf} $PetalockProblem != "added"
+    Call PetalockFocusAction
   ${EndIf}
   Call PetalockSink
   nsDialogs::Show
 FunctionEnd
 
-Function PetalockOnOptions
-  ${If} $PetalockOptionsOpen = 1
-    StrCpy $PetalockOptionsOpen 0
-  ${Else}
-    StrCpy $PetalockOptionsOpen 1
-  ${EndIf}
-  Call PetalockRender
+Function PetalockFocusAction
+  ; The keyboard focus goes to the wizard's own action button itself (WM_NEXTDLGCTL to the control), whatever its words are.
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $HWNDPARENT 0x28 $0 1
 FunctionEnd
 
 Function PetalockOnOther
@@ -1620,26 +1774,6 @@ Function PetalockOnCheck
   Call PetalockRender
 FunctionEnd
 
-Function PetalockOnBrowse
-  ; The folder the person picks becomes the install folder, with Petalock's own name added unless the folder already ends in
-  ; it (as the stock folder page did): a fresh folder must be empty, and the Documents folder is not.
-  nsDialogs::SelectFolderDialog "Choose a folder for Petalock" "$INSTDIR"
-  Pop $0
-  ${If} $0 != error
-  ${AndIf} $0 != ""
-    StrLen $2 "\${PRODUCTNAME}"
-    IntOp $2 0 - $2
-    StrCpy $1 $0 "" $2
-    ${If} $1 != "\${PRODUCTNAME}"
-      StrCpy $INSTDIR "$0\${PRODUCTNAME}"
-    ${Else}
-      StrCpy $INSTDIR $0
-    ${EndIf}
-    StrCpy $PetalockProblem ""
-    Call PetalockRender
-  ${EndIf}
-FunctionEnd
-
 Function PetalockOnLicence
   ; Petalock's own licence (MIT), the file the build was given (bundle.licenseFile), opened in the person's text viewer from
   ; the folder Setup unpacked it to (the others are in the notices file the installer carries).
@@ -1654,6 +1788,13 @@ Function PetalockOnUninstallInstead
   ; as proof either: the uninstaller stops, with the entry kept, when it cannot delete the program, but what Setup ends on is what
   ; is really there). Cancelled or failed, the window stays as it was.
   ${If} $UpdateMode = 1
+    Return
+  ${EndIf}
+  ; The destination rule first (Task 13f, amended): this route starts the old uninstaller without passing through a section, so it asks
+  ; the same question here, and a refusal is the page's blocked state.
+  Call PetalockCheckDestination
+  ${If} $PetalockProblem != ""
+    Call PetalockRender
     Return
   ${EndIf}
   Call PetalockBeforeOldUninstaller
@@ -1683,13 +1824,20 @@ FunctionEnd
 Function PetalockMainLeave
   ; Install / Update / Reinstall / Replace / Downgrade / Retry: the checks run first, and the page stays when any of them
   ; stops the start (the page says which, and Retry asks again). Nothing is written by a check.
+  ; A refusal that has no way on (Task 13f, amended: another folder asked for, an entry that names another folder or is damaged, a
+  ; folder that cannot be used) shows Close, which ends Setup with the refusal's exit code before anything is asked again.
+  ${If} $PetalockProblem == "dest"
+  ${OrIf} $PetalockProblem == "elsewhere"
+  ${OrIf} $PetalockProblem == "damaged"
+  ${OrIf} $PetalockProblem == "folder"
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
   GetDlgItem $0 $HWNDPARENT 1
   ShowWindow $PetalockHSlot1 ${SW_HIDE}
   ShowWindow $PetalockHSlot2 ${SW_HIDE}
-  ShowWindow $PetalockHFLab ${SW_HIDE}
-  ShowWindow $PetalockHOptions ${SW_HIDE}
   ShowWindow $PetalockHField ${SW_HIDE}
-  ShowWindow $PetalockHBrowse ${SW_HIDE}
+  ShowWindow $PetalockHCopy ${SW_HIDE}
   ShowWindow $PetalockHOther ${SW_HIDE}
   ShowWindow $PetalockHUninst ${SW_HIDE}
   ShowWindow $PetalockHCheck ${SW_HIDE}
@@ -1803,7 +1951,14 @@ Function PetalockEndShow
     ; The error layout: the problem as the sentence, the rows showing where Setup stopped, what changed, the details.
     Call PetalockFailRows
     !insertmacro PETALOCK_LABEL $PetalockHSent $PetalockInner 24 88 452 24 0x54000080 $PetalockFSentB "Petalock isn’t fully installed"
-    ${If} $PetalockFailStep == "webview2"
+    ${If} $PetalockRefused = 1
+      ; the folder rule refused after Setup began (Task 13f, amended): what was changed is said, and Petalock is not claimed installed
+      ${If} $PetalockRemoved = 1
+        SendMessage $PetalockHSent ${WM_SETTEXT} 0 "STR:Petalock isn’t installed"
+      ${Else}
+        SendMessage $PetalockHSent ${WM_SETTEXT} 0 "STR:Setup stopped before it changed Petalock"
+      ${EndIf}
+    ${ElseIf} $PetalockFailStep == "webview2"
       SendMessage $PetalockHSent ${WM_SETTEXT} 0 "STR:Setup couldn’t get Microsoft WebView2"
     ${EndIf}
     !insertmacro PETALOCK_INK $PetalockHSent
@@ -1811,7 +1966,14 @@ Function PetalockEndShow
     !insertmacro PETALOCK_DIM $PetalockHLab
     Call PetalockBuildRows
     Call PetalockPaintRows
-    ${If} $PetalockFailStep == "webview2"
+    ${If} $PetalockRefused = 1
+      ; Two sentences, for what was already changed. The details below hold the reason in fixed words, and Copy details copies them.
+      ${If} $PetalockRemoved = 1
+        !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Petalock’s folder can’t be used. The earlier version was already removed, so Petalock isn’t installed. Close any window showing its folder, then run Setup again."
+      ${Else}
+        !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Petalock’s folder can’t be used right now, so Setup stopped before it changed Petalock. Close any window showing its folder, then run Setup again."
+      ${EndIf}
+    ${ElseIf} $PetalockFailStep == "webview2"
       !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Connect to the internet, then run Setup again. Petalock needs WebView2 to show its screens. Nothing of Petalock was installed."
     ${ElseIf} $PetalockFailStep == "remove_old"
       !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "The earlier version could not be removed, so Setup stopped before installing. Run Setup again once nothing is using it."
@@ -1823,18 +1985,18 @@ Function PetalockEndShow
       ${If} $PetalockRolledBack = 1
         !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Windows would not take Petalock’s entry in Installed apps, so Setup removed the files it had just copied. Run Setup again to try once more."
       ${ElseIf} $PetalockMode == "fresh"
-        !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Windows refused Petalock’s entry in Installed apps, and Setup could not remove every file it copied. Run Setup again and choose another folder under Options."
+        !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Some copied files remain. Close Petalock and any window showing its folder, remove Petalock from Installed apps if it is listed, then run Setup again."
       ${Else}
         !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Petalock’s files were updated, but Windows would not take the new entry in Installed apps. Setup removed nothing. Run Setup again to try once more."
       ${EndIf}
     ${Else}
       ; A file failure: a fresh attempt took out the files it had written (installer.nsi), so running Setup again is not refused;
-      ; when one could not be taken out, another folder is the way; an update's folder is the recorded installation, and running
-      ; Setup again replaces its files.
+      ; when one could not be taken out, the words say what the person can do (there is no other folder to choose); an update's
+      ; folder is the recorded installation, and running Setup again replaces its files.
       ${If} $PetalockRolledBack = 1
         !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Setup couldn’t write one of Petalock’s files, so it removed the files it had just copied. Run Setup again to try once more."
       ${ElseIf} $PetalockMode == "fresh"
-        !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Setup couldn’t write one of Petalock’s files, and could not remove every file it copied. Run Setup again and choose another folder under Options."
+        !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Some copied files remain. Close Petalock and any window showing its folder, remove Petalock from Installed apps if it is listed, then run Setup again."
       ${Else}
         !insertmacro PETALOCK_LABEL $PetalockHSlot1 $PetalockInner 24 236 452 38 0x54000080 $PetalockFBody "Setup couldn’t write one of Petalock’s files. Some files were already copied to its folder; running Setup again replaces them."
       ${EndIf}

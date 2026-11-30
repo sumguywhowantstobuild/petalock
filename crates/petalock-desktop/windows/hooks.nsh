@@ -23,6 +23,14 @@
 ;     un.PetalockRemoveTree tests every item for a link before it lists it.
 ;   - Nothing read from the registry is executed: the old uninstaller is "<recorded folder>\uninstall.exe", built here.
 ;   - No message or console line names a file or a folder.
+;   - Plan 5, Task 13f (amended 2026-11-30, docs/design/2026-11-30-installer-folder-amendment.md): SETUP installs only in its standard
+;     folder, %LOCALAPPDATA%\Programs\Petalock, computed once (PetalockSettleDestination); every route (pages, /S, /P, an update, a
+;     repair, remove-first, "Uninstall Petalock instead") uses that path, and nothing else ever assigns $INSTDIR. A /D that names
+;     another folder is refused, and so is an uninstall entry that names another folder or is damaged: the entry's InstallLocation is
+;     read ONCE (PetalockReadRecord, before the case is chosen, whatever /D says), and the mode and the old uninstaller use that
+;     read. Setup never runs, deletes or changes a copy registered elsewhere. The standalone uninstaller keeps Task 1's rule and its
+;     own words (its copy of the helpers below is built with `!if "${UN}" == "un."`); Setup's new reasons are not compiled into it.
+;     Nothing Setup does changes the permissions of any folder or file.
 
 !include LogicLib.nsh
 
@@ -32,6 +40,14 @@ Var PetalockR   ; a result (1 or 0, a number, or a word)
 Var PetalockWhy ; why a folder is refused: "" when it is fine
 Var PetalockMode ; "fresh" or "maint": what the folder being checked is for
 Var PetalockStuck ; how many items un.PetalockRemoveTree could not remove
+
+; Setup only (Task 13f, amended): the destination and the uninstall entry's InstallLocation, settled once in .onInit.
+Var PetalockStd      ; the standard install folder, computed once
+Var PetalockRecState ; the entry's InstallLocation, read once: none (no entry) | std | other | damaged
+Var PetalockRecWhy   ; for a damaged entry: fixed words that say what was wrong (never a path)
+Var PetalockDGiven   ; 1 when /D named a folder that is not the standard one
+Var PetalockRefusal  ; "" or why the destination rule refuses: dest | elsewhere | damaged
+Var PetalockVolRoot  ; the root of the volume the standard folder is really on
 
 ; Writes one line to the console that started a silent or passive run, if there is one. Names nothing.
 !macro PETALOCK_CONSOLE TEXT
@@ -290,6 +306,8 @@ Function ${UN}PetalockIsWithin
   Pop $0
 FunctionEnd
 
+; Only the uninstaller reads the entry like this (Task 1's rule, unchanged). Setup reads it ONCE, in PetalockReadRecord below.
+!if "${UN}" == "un."
 Function ${UN}PetalockRecordedLocation
   ; Out: $PetalockA, the install folder the uninstall key's InstallLocation records (the installer writes it quoted: the
   ; quotes and any trailing backslashes are taken off), "" when there is none. The only place the installer records where it
@@ -318,9 +336,12 @@ Function ${UN}PetalockRecordedLocation
   Pop $1
   Pop $0
 FunctionEnd
+!endif
 
 Function ${UN}PetalockSetMode
-  ; In: $INSTDIR. Out: $PetalockMode, "maint" when it is the folder the uninstall key records, "fresh" when it is not.
+  ; In: $INSTDIR. Out: $PetalockMode, "maint" when it is the folder the uninstall key records, "fresh" when it is not. The
+  ; uninstaller reads the key; Setup does not read it again: its mode is what the one read in .onInit found.
+  !if "${UN}" == "un."
   Push $0
   Push $1
   StrCpy $0 $INSTDIR
@@ -342,6 +363,13 @@ Function ${UN}PetalockSetMode
   ${EndIf}
   Pop $1
   Pop $0
+  !else
+  ${If} $PetalockRecState == "std"
+    StrCpy $PetalockMode "maint"
+  ${Else}
+    StrCpy $PetalockMode "fresh"
+  ${EndIf}
+  !endif
 FunctionEnd
 
 Function ${UN}PetalockGuardFolder
@@ -633,15 +661,20 @@ Function ${UN}PetalockRefuseFolder
   ${OrIf} $PassiveMode = 1
     !insertmacro PETALOCK_CONSOLE "Petalock cannot use this folder. Nothing was changed."
   ${Else}
+    !if "${UN}" == "un."
     MessageBox MB_OK|MB_ICONSTOP "Petalock cannot be installed in or removed from this folder: it is part of Petalock's own data, a vault, a link, it is not empty, it could not be read, or it is not the folder Petalock is installed in.$\r$\n$\r$\nNothing was changed. Choose another folder."
+    !else
+    MessageBox MB_OK|MB_ICONSTOP "Petalock’s folder for your account can’t be used right now.$\r$\n$\r$\nNothing was changed."
+    !endif
   ${EndIf}
   Abort
 FunctionEnd
 
 Function ${UN}PetalockPreflight
-  ; Before anything is written or removed: the effective folder ($INSTDIR, from the page's Options, /D, a remembered
-  ; location or an upgrade) is checked, and Petalock must not be running. A folder that is not the recorded installation
-  ; is a fresh install, which the uninstaller never is: an uninstaller whose folder is not the recorded installation stops.
+  ; Before anything is written or removed: the effective folder ($INSTDIR: for Setup the standard folder, settled in .onInit; for
+  ; the uninstaller the folder it runs in) is checked, and Petalock must not be running. A folder that is not the recorded
+  ; installation is a fresh install, which the uninstaller never is: an uninstaller whose folder is not the recorded installation
+  ; stops. (Setup's sections ask the destination rule too, with PETALOCK_SECTION_CHECK in setup-ui.nsh.)
   Call ${UN}PetalockSetMode
   !if "${UN}" == "un."
     ${If} $PetalockMode != "maint"
@@ -663,20 +696,287 @@ FunctionEnd
 !insertmacro PETALOCK_COMMON ""
 !insertmacro PETALOCK_COMMON "un."
 
-; (Task 9e: the folder page is gone; the page that replaced it checks the folder when it is left, in setup-ui.nsh.)
+; (Task 9e: the folder page is gone; the page that replaced it checks the folder when it is left, in setup-ui.nsh. Task 13f, amended:
+; there is no folder to choose at all.)
 
-; Before the installer runs the uninstaller of an earlier install. Out: $4, the recorded install folder, and $R1, the command:
-; "<that folder>\uninstall.exe", built here from the folder and the fixed file name. The folder is the uninstall key's
-; InstallLocation, checked as a maintenance folder; that the uninstaller is really there is checked; Petalock must not be
+; ---------------------------------------------------------------------------------------------------------------------
+; Plan 5, Task 13f (amended): Setup's one destination, and the one read of the uninstall entry's InstallLocation. Setup only; none of
+; this is compiled into the uninstaller.
+; ---------------------------------------------------------------------------------------------------------------------
+
+Function PetalockReadRecord
+  ; Reads the current user's uninstall entry's InstallLocation, once (called only by PetalockSettleDestination), and tells the cases
+  ; apart by Windows' own answers. Out: $PetalockRecState is
+  ;   none     no uninstall key at all (ERROR_FILE_NOT_FOUND on the key): a new install;
+  ;   std      the value names the standard folder (compared without regard to case and trailing backslashes);
+  ;   other    the value names another folder: a copy registered elsewhere, which Setup never runs, deletes or changes;
+  ;   damaged  the key cannot be opened, has no InstallLocation, the value cannot be read or is not text, has an opening quote
+  ;            without its closing one, a quote inside, or no folder in it: $PetalockRecWhy says which, in fixed words, no path.
+  ; It starts as damaged, so anything not proved is refused. The value is accepted as Setup writes it (quoted); a bare path is too.
+  ; HKCU (0x80000001) is the only registry context this build has (installMode currentUser, which SHCTX then is); KEY_READ is 0x20019.
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  StrCpy $PetalockRecState "damaged"
+  StrCpy $PetalockRecWhy "The Installed apps entry for Petalock could not be read."
+  System::Call 'advapi32::RegOpenKeyExW(i 0x80000001, w "${UNINSTKEY}", i 0, i 0x20019, *i .r1) i .r0'
+  ${If} $0 = 2
+    StrCpy $PetalockRecState "none"
+    StrCpy $PetalockRecWhy ""
+    Goto rec_done
+  ${EndIf}
+  ${If} $0 <> 0
+    StrCpy $PetalockRecWhy "The Installed apps entry for Petalock could not be opened (Windows code $0)."
+    Goto rec_done
+  ${EndIf}
+  ; The key is there: is the value, and is it text?
+  System::Call 'advapi32::RegQueryValueExW(i r1, w "InstallLocation", i 0, *i .r3, i 0, *i .r4) i .r2'
+  System::Call 'advapi32::RegCloseKey(i r1)'
+  ${If} $2 = 2
+    StrCpy $PetalockRecWhy "The Installed apps entry for Petalock has no install location."
+    Goto rec_done
+  ${EndIf}
+  ${If} $2 <> 0
+    StrCpy $PetalockRecWhy "The install location in the Installed apps entry could not be read (Windows code $2)."
+    Goto rec_done
+  ${EndIf}
+  ${If} $3 <> 1
+    StrCpy $PetalockRecWhy "The install location in the Installed apps entry is not text."
+    Goto rec_done
+  ${EndIf}
+  ClearErrors
+  ReadRegStr $0 SHCTX "${UNINSTKEY}" "InstallLocation"
+  ${If} ${Errors}
+    StrCpy $PetalockRecWhy "The install location in the Installed apps entry could not be read."
+    Goto rec_done
+  ${EndIf}
+  ; Quoted, as Setup writes it: the pair is taken off; an opening quote without its closing one is invalid.
+  StrCpy $1 $0 1
+  ${If} $1 == '"'
+    StrCpy $0 $0 "" 1
+    StrCpy $1 $0 1 -1
+    ${If} $1 != '"'
+      StrCpy $PetalockRecWhy "The install location in the Installed apps entry has an opening quote and no closing one."
+      Goto rec_done
+    ${EndIf}
+    StrCpy $0 $0 -1
+  ${EndIf}
+  ; No other quote may be left in a folder's name.
+  StrLen $2 $0
+  StrCpy $3 0
+  rec_quotes:
+    ${If} $3 >= $2
+      Goto rec_trim
+    ${EndIf}
+    StrCpy $4 $0 1 $3
+    ${If} $4 == '"'
+      StrCpy $PetalockRecWhy "The install location in the Installed apps entry has a quote inside it."
+      Goto rec_done
+    ${EndIf}
+    ; ...nor a character a Windows folder name cannot hold (a colon only as the drive's own, second character)
+    ${If} $4 == "/"
+    ${OrIf} $4 == "?"
+    ${OrIf} $4 == "*"
+    ${OrIf} $4 == "<"
+    ${OrIf} $4 == ">"
+    ${OrIf} $4 == "|"
+      StrCpy $PetalockRecWhy "The install location in the Installed apps entry is not a usable folder."
+      Goto rec_done
+    ${EndIf}
+    ${If} $4 == ":"
+    ${AndIf} $3 <> 1
+      StrCpy $PetalockRecWhy "The install location in the Installed apps entry is not a usable folder."
+      Goto rec_done
+    ${EndIf}
+    IntOp $3 $3 + 1
+    Goto rec_quotes
+  ; Trailing backslashes go (a bare drive's keeps its own).
+  rec_trim:
+    StrLen $1 $0
+    ${If} $1 > 3
+      StrCpy $1 $0 1 -1
+      ${If} $1 == "\"
+        StrCpy $0 $0 -1
+        Goto rec_trim
+      ${EndIf}
+    ${EndIf}
+  ${If} $0 == ""
+    StrCpy $PetalockRecWhy "The install location in the Installed apps entry names no folder."
+    Goto rec_done
+  ${EndIf}
+  ; An absolute location (a drive letter, a colon, a backslash, and a name after it): text that is only white space, a relative name or
+  ; anything else is damaged, never "a copy in another folder" that the person is told to remove (review finding 8).
+  StrCpy $1 $0 1
+  StrCpy $2 $0 1 1
+  StrCpy $3 $0 1 2
+  StrLen $4 $0
+  ${If} $2 != ":"
+  ${OrIf} $3 != "\"
+  ${OrIf} $4 < 3
+    StrCpy $PetalockRecWhy "The install location in the Installed apps entry is not a usable folder."
+    Goto rec_done
+  ${EndIf}
+  StrCpy $2 "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  StrCpy $3 0
+  rec_drive:
+    ${If} $3 >= 26
+      StrCpy $PetalockRecWhy "The install location in the Installed apps entry is not a usable folder."
+      Goto rec_done
+    ${EndIf}
+    StrCpy $4 $2 1 $3
+    ${If} $1 == $4
+      Goto rec_lettered
+    ${EndIf}
+    IntOp $3 $3 + 1
+    Goto rec_drive
+  rec_lettered:
+  StrCpy $PetalockRecWhy ""
+  ${If} $0 == $PetalockStd
+    StrCpy $PetalockRecState "std"
+  ${Else}
+    StrCpy $PetalockRecState "other"
+  ${EndIf}
+  rec_done:
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+Function PetalockDestinationRule
+  ; The destination rule, as a pure function of what PetalockSettleDestination settled (it reads no registry and no control, so
+  ; it is the same rule wherever it runs: .onInit, the page when it is left, "Uninstall Petalock instead", before each section).
+  ; Out: $PetalockRefusal. A /D that named another folder, or a folder that is not the standard one, is "dest"; an entry that
+  ; names another folder is "elsewhere" (even when /D names the standard one); a damaged entry is "damaged".
+  StrCpy $PetalockRefusal ""
+  ${If} $PetalockDGiven = 1
+    StrCpy $PetalockRefusal "dest"
+  ${ElseIf} $INSTDIR != $PetalockStd
+    StrCpy $PetalockRefusal "dest"
+  ${ElseIf} $PetalockRecState == "other"
+    StrCpy $PetalockRefusal "elsewhere"
+  ${ElseIf} $PetalockRecState == "damaged"
+    StrCpy $PetalockRefusal "damaged"
+  ${EndIf}
+FunctionEnd
+
+Function PetalockSettleDestination
+  ; .onInit, once, first: the one destination. The standard folder is %LOCALAPPDATA%\Programs\Petalock (NSIS's $LOCALAPPDATA, which is
+  ; where Windows reports the installing account's Local AppData), computed here and nowhere else. With no /D, NSIS leaves $INSTDIR
+  ; at InstallDir, which is this same standard folder (installer.nsi), so there is no placeholder that could be exempt. A /D that
+  ; was given is read from the process's own command line (GetCommandLineW keeps "/D=..." where $CMDLINE has it cut out, and where
+  ; NSIS drops a RELATIVE /D before .onInit: a live probe showed /D=placeholder\Petalock arrives as the default, unseen), so the
+  ; value the caller wrote is the one compared: without regard to case, with trailing backslashes and spaces taken off. The standard
+  ; folder is accepted and changes nothing; any other value, a relative one and the old placeholder's spelling included, is refused
+  ; (review finding 7). Whatever /D said, $INSTDIR becomes the computed path, and the uninstall entry is read, once, before the case
+  ; is chosen.
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  StrCpy $PetalockStd "$LOCALAPPDATA\Programs\${PRODUCTNAME}"
+  StrCpy $PetalockDGiven 0
+  StrCpy $0 $INSTDIR
+  System::Call 'kernel32::GetCommandLineW() w .r2'
+  StrLen $3 $2
+  StrCpy $4 1
+  sd_scan:
+    ${If} $4 >= $3
+      Goto sd_scanned
+    ${EndIf}
+    StrCpy $5 $2 3 $4
+    ${If} $5 == "/D="
+      IntOp $1 $4 - 1
+      StrCpy $1 $2 1 $1
+      ${If} $1 == " "
+        IntOp $4 $4 + 3
+        StrCpy $0 $2 "" $4
+        Goto sd_scanned
+      ${EndIf}
+    ${EndIf}
+    IntOp $4 $4 + 1
+    Goto sd_scan
+  sd_scanned:
+  sd_trim:
+    StrCpy $1 $0 1 -1
+    ${If} $1 == "\"
+    ${OrIf} $1 == " "
+      StrCpy $0 $0 -1
+      Goto sd_trim
+    ${EndIf}
+  ${If} $0 != $PetalockStd
+    StrCpy $PetalockDGiven 1
+  ${EndIf}
+  StrCpy $INSTDIR $PetalockStd
+  Call PetalockReadRecord
+  Call PetalockDestinationRule
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+Function PetalockCheckVolume
+  ; The volume the standard folder is really on (through its nearest existing parent while it does not exist yet, and through any
+  ; redirection on the way: PetalockResolve), not the drive letter that is spelled. Out: $PetalockVolRoot, its root as Windows
+  ; gives it, and $PetalockR, 1 when that volume keeps permissions (FILE_PERSISTENT_ACLS, 0x8), else 0: a volume that cannot be
+  ; told (no answer from Windows) is 0 too. Setup changes no folder's or file's permissions, so a volume that cannot keep them
+  ; cannot protect the folder.
+  Push $0
+  Push $1
+  Push $2
+  StrCpy $PetalockVolRoot ""
+  StrCpy $PetalockR 0
+  StrCpy $PetalockA $INSTDIR
+  Call PetalockResolve
+  ; PetalockResolve leaves the folder's attributes in $PetalockR (a number that is not 0): the answer starts again from 0 here, so the
+  ; only way out with a 1 is the permissions flag below, and a failed query or a clear flag is refused (review finding 1).
+  StrCpy $PetalockR 0
+  ${If} $PetalockA == ""
+    Goto vol_done
+  ${EndIf}
+  System::Call 'kernel32::GetVolumePathNameW(w "$PetalockA", w .r1, i ${NSIS_MAX_STRLEN}) i .r0'
+  ${If} $0 = 0
+    Goto vol_done
+  ${EndIf}
+  ${If} $1 == ""
+    Goto vol_done
+  ${EndIf}
+  StrCpy $PetalockVolRoot $1
+  System::Call 'kernel32::GetVolumeInformationW(w r1, p 0, i 0, p 0, p 0, *i .r2, p 0, i 0) i .r0'
+  ${If} $0 = 0
+    Goto vol_done
+  ${EndIf}
+  IntOp $2 $2 & 8
+  ${If} $2 <> 0
+    StrCpy $PetalockR 1
+  ${EndIf}
+  vol_done:
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+
+; Before the installer runs the uninstaller of an earlier install. Out: $4, the standard install folder (the computed one, never a
+; value read back), and $R1, the command: "<that folder>\uninstall.exe", built here from the folder and the fixed file name. It runs
+; only when the one read of the uninstall entry named the standard folder (Task 13f, amended: a copy registered elsewhere is never
+; run), and the folder is checked as a maintenance folder; that the uninstaller is really there is checked; Petalock must not be
 ; running. Nothing read from the registry is executed.
 Function PetalockBeforeOldUninstaller
-  Call PetalockRecordedLocation
-  StrCpy $4 $PetalockA
+  StrCpy $4 ""
   StrCpy $R1 ""
   StrCpy $PetalockWhy ""
-  ${If} $4 == ""
+  ${If} $PetalockRecState != "std"
     StrCpy $PetalockWhy "unregistered"
   ${Else}
+    StrCpy $4 $PetalockStd
     StrCpy $PetalockMode "maint"
     StrCpy $PetalockA $4
     Call PetalockGuardFolder

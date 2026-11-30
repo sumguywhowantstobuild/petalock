@@ -18,8 +18,10 @@ installed copy with it, byte for byte, and fails without it.
 -DryRun lists the checks and stops. -SelfTest runs the script's own comparisons on made-up folders under the temporary folder
 and stops: it installs nothing and touches no registry; it proves each comparison fails on a wrong result and on no change.
 
-Everything made up carries MU-. The checks touch only: the install folder under test, the per-user places the installer writes,
-the state folder and the two identifier folders (all planted with made-up files), and the files under $RUNNER_TEMP.
+Everything made up carries MU-. The checks touch only: the standard install folder (Setup installs nowhere else: Plan 5, Task 13f,
+amended), the per-user places the installer writes, the state folder and the two identifier folders (all planted with made-up files),
+a vault.json header, MU- files and one MU- folder beside the install folder in Local AppData (Reset-World takes them away), and the
+files under $RUNNER_TEMP.
 #>
 [CmdletBinding()]
 param(
@@ -39,6 +41,10 @@ $ErrorActionPreference = 'Stop'
 $AllTests = @(
   "install_folder_is_programs_petalock_by_default",
   "install_refuses_an_unsafe_folder",
+  # Plan 5, Task 13f (amended 2026-11-30): Setup installs only in its standard folder.
+  "install_goes_only_to_its_standard_folder",
+  "a_registered_copy_elsewhere_or_a_damaged_entry_is_refused",
+  "the_standard_folder_gives_no_one_else_write_access",
   "files_added_after_install_survive_upgrade_and_uninstall",
   "install_writes_only_its_own_places",
   "uninstall_removes_open_copies_and_nothing_else",
@@ -48,9 +54,10 @@ $AllTests = @(
   "running_petalock_is_never_ended_and_silent_refuses_first",
   "uninstall_says_where_vaults_stay",
   "installed_copy_has_the_notices_file",
-  # Plan 5, Task 9e: the one screen in Petalock's look (default folder and receipt; a folder chosen under Options; /P and /S).
+  # Plan 5, Task 9e: the one screen in Petalock's look (default folder and receipt; /D; /P and /S). Task 13f (amended): the page offers
+  # no folder to choose.
   "quick_install_default_folder_and_receipt",
-  "quick_install_folder_from_options",
+  "the_page_offers_no_folder_choice",
   "quick_install_folder_from_d",
   "quiet_installs_return_exit_codes_and_launch_nothing",
   # The review fix round.
@@ -292,6 +299,77 @@ function Get-StatusProblems([string[]]$Texts, [string[]]$Outcomes) {
   return $problems
 }
 
+# Who may write what Setup installed (Plan 5, Task 13f, amended). The access rules of a folder or a file (FileSystemAccessRule
+# objects, as GetAccessRules gives them): the problems found, as sentences. An allow rule that gives anyone but the -Allowed accounts
+# (the owner, SYSTEM, the Administrators group, CREATOR OWNER) a right to write, add, delete or change permissions is a problem, and
+# the three groups that matter most (Everyone, Users, Authenticated Users) are named; a read right is not one. No rule read at all is
+# a problem too: nothing was compared, and that must never pass.
+function Get-WriteRightsProblems($Rules, [string[]]$Allowed) {
+  if ($null -eq $Rules -or @($Rules).Count -eq 0) { return @('no access rule was read, so nothing was compared') }
+  # FILE_WRITE_DATA 0x2, FILE_APPEND_DATA 0x4, FILE_WRITE_EA 0x10, FILE_DELETE_CHILD 0x40, FILE_WRITE_ATTRIBUTES 0x100, DELETE 0x10000,
+  # WRITE_DAC 0x40000 and WRITE_OWNER 0x80000
+  $write = 0xD0156
+  $names = @{ 'S-1-1-0' = 'Everyone'; 'S-1-5-32-545' = 'Users'; 'S-1-5-11' = 'Authenticated Users' }
+  $problems = @()
+  foreach ($rule in @($Rules)) {
+    if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
+    $sid = [string]$rule.IdentityReference.Value
+    if ($Allowed -contains $sid) { continue }
+    if (([int]$rule.FileSystemRights -band $write) -ne 0) {
+      $who = if ($names.ContainsKey($sid)) { $names[$sid] } else { $sid }
+      $problems += "an allow rule gives $who ($sid) a right to write ($($rule.FileSystemRights))"
+    }
+  }
+  return $problems
+}
+
+# The words a quiet run said on its console (read from the output it was started with): it must have said something, and what it
+# said must be exactly the fixed line (only one terminal line ending is taken off: extra text, a second line or a path fails, since
+# the console contract is one fixed, path-free line). Nothing said is a failure, never a pass: a console that was not attached would
+# make every check of the words pass on nothing.
+function Assert-Said([string]$Said, [string]$Words, [string]$What) {
+  if ([string]::IsNullOrWhiteSpace($Said)) { throw "$What said nothing, so '$Words' could not be checked" }
+  $line = $Said -replace '\r?\n$', ''
+  if ($line -cne $Words) { throw "$What did not say exactly '$Words'; it said: $Said" }
+}
+
+# What a list of files is, by existence and SHA-256 (a shortcut retargeted in place keeps its name and changes its bytes): one string
+# per path, so two lists compare with -ne. A path that is not there is 'absent'.
+function Get-FileFingerprints([string[]]$Paths) {
+  $parts = @()
+  foreach ($p in $Paths) {
+    if ([System.IO.File]::Exists($p)) { $parts += "$p=$(Get-Sha256 $p)" } else { $parts += "$p=absent" }
+  }
+  return ($parts -join '|')
+}
+
+# What a path is: absent, a plain folder, a file, or a junction/link (with where it goes), so a fixture that appears, goes or is
+# redirected is seen by a comparison.
+function Get-PathKind([string]$Path) {
+  $isDir = [System.IO.Directory]::Exists($Path)
+  if (-not $isDir -and -not [System.IO.File]::Exists($Path)) { return 'absent' }
+  $item = Get-Item -LiteralPath $Path -Force
+  if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return "junction to $(@($item.Target) -join ',')" }
+  if ($isDir) { return 'folder' }
+  return 'file'
+}
+
+# Whether `whoami /groups` output names a high (administrator) or system integrity level: the token is elevated (the same test as
+# e2e/lib/app.mjs's elevatedFromGroups).
+function Test-ElevatedFromGroups([string]$Text) {
+  return [bool]($Text -match 'S-1-16-(12288|16384)\b')
+}
+
+# What the log says about the token the installer runs under (review finding 15). The hosted runner's job is elevated and no
+# non-elevated token is available to drop to (the repo has no way: e2e/lib/app.mjs only detects it and uses the elevated token), so the
+# installer is started under the token this script has, and the log says which that is.
+function Get-TokenDescription {
+  $groups = (& (Join-Path $env:SystemRoot 'System32\whoami.exe') /groups | Out-String)
+  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($groups)) { return 'token elevation could not be read (whoami /groups failed); the installer runs under this script''s own token' }
+  if (Test-ElevatedFromGroups $groups) { return 'token ELEVATED (high integrity); no non-elevated token is arranged, so Setup runs under this one: the checks below show what Setup writes, not what an ordinary user''s token could not' }
+  return 'token not elevated (medium integrity or lower); Setup runs under this script''s own token'
+}
+
 # ---------------------------------------------------------------------------------------------------------------------
 # -SelfTest: each comparison above on made-up folders in the temporary folder, wrong result and no change both.
 # ---------------------------------------------------------------------------------------------------------------------
@@ -456,6 +534,74 @@ function Invoke-SelfTest {
     if (@(Get-StatusProblems @('Getting ready', 'Microsoft WebView2: Already installed', 'Petalock is installed for this Windows account') $outcomes).Count -ne 0) { throw 'selftest: the whole WebView2 sentence was refused' }
     if (@(Get-StatusProblems @('Getting ready', 'Microsoft WebView2', 'Petalock is installed for this Windows account') $outcomes).Count -ne 1) { throw 'selftest: the WebView2 product name alone was accepted' }
     & $ok 'the status line check passes words with an outcome, and fails a handle, nothing read and no outcome'
+
+    # Who may write the standard folder (Task 13f, amended): the owner's, SYSTEM's and the Administrators' rights, and a read right for
+    # anyone, pass; a write right for Everyone, Users, Authenticated Users or another account is found, exactly once; no rule at all
+    # is a problem (nothing was compared).
+    $own = Get-OwnSid
+    $allowedSids = @($own, 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0')
+    $made = {
+      param($sid, $rights)
+      New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier($sid)), [System.Security.AccessControl.FileSystemRights]$rights, 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+    }
+    $goodRules = @((& $made $own 'FullControl'), (& $made 'S-1-5-18' 'FullControl'), (& $made 'S-1-5-32-544' 'FullControl'), (& $made 'S-1-5-32-545' 'ReadAndExecute'), (& $made 'S-1-1-0' 'Read'))
+    if (@(Get-WriteRightsProblems $goodRules $allowedSids).Count -ne 0) { throw "selftest: rules that grant no one else a write right were found wrong: $(Get-WriteRightsProblems $goodRules $allowedSids)" }
+    $checkedRights = 0
+    foreach ($sid in @('S-1-1-0', 'S-1-5-32-545', 'S-1-5-11', 'S-1-5-21-1-2-3-1001')) {
+      foreach ($right in @('Modify', 'Write', 'CreateFiles', 'FullControl', 'Delete', 'ChangePermissions')) {
+        $badRules = @($goodRules) + @(& $made $sid $right)
+        if (@(Get-WriteRightsProblems $badRules $allowedSids).Count -ne 1) { throw "selftest: a $right right for $sid was not found exactly once" }
+        $checkedRights++
+      }
+    }
+    if ($checkedRights -ne 24) { throw "selftest: $checkedRights write rights were tried, not 24" }
+    if (@(Get-WriteRightsProblems @() $allowedSids).Count -ne 1) { throw 'selftest: no rule at all was accepted' }
+    & $ok 'a write right given to anyone else is found, and the owner''s, SYSTEM''s and Administrators'' are not'
+
+    # The words a quiet run said: they must be there, and saying nothing is a failure.
+    $line = 'MU- one fixed line, said whole.'
+    Assert-Said $line $line 'a made-up run'
+    Assert-Said ($line + "`r`n") $line 'a made-up run'
+    Assert-Said ($line + "`n") $line 'a made-up run'
+    foreach ($said in @('', '   ', 'MU- some other words', "MU- a prefix $line", "$line MU- and more", "$line`r`nMU- a second line", "$line`r`nC:\Users\MU-person\AppData", $line.ToUpperInvariant())) {
+      $refused = $false
+      try { Assert-Said $said $line 'a made-up run' } catch { $refused = $true }
+      if (-not $refused) { throw "selftest: a console line check accepted '$said'" }
+    }
+    & $ok 'a console line check passes exactly the line it should, and fails nothing said, other words and extra text'
+
+    # Fingerprints (a shortcut changed in place keeps its name) and the kinds of path.
+    $fp = Join-Path $root 'fp'
+    $one = Join-Path $fp 'MU-one.lnk'
+    $two = Join-Path $fp 'MU-two.lnk'
+    Write-Utf8 $one 'MU-target-a'
+    $before = Get-FileFingerprints @($one, $two)
+    if ($before -ne (Get-FileFingerprints @($one, $two))) { throw 'selftest: the same files gave different fingerprints' }
+    Write-Utf8 $one 'MU-target-b'
+    if ($before -eq (Get-FileFingerprints @($one, $two))) { throw 'selftest: a file changed in place kept its fingerprint' }
+    Write-Utf8 $one 'MU-target-a'
+    Write-Utf8 $two 'MU-added'
+    if ($before -eq (Get-FileFingerprints @($one, $two))) { throw 'selftest: a file that appeared was not seen' }
+    [System.IO.File]::Delete($two)
+    [System.IO.File]::Delete($one)
+    if ($before -eq (Get-FileFingerprints @($one, $two))) { throw 'selftest: a file that went was not seen' }
+    if ((Get-FileFingerprints @()) -ne '') { throw 'selftest: no paths did not give nothing' }
+    & $ok 'file fingerprints see a shortcut that is changed, added or gone, and not one that is the same'
+
+    $kindsFolder = Join-Path $fp 'MU-folder'
+    [void][System.IO.Directory]::CreateDirectory($kindsFolder)
+    Write-Utf8 (Join-Path $fp 'MU-file.txt') 'MU'
+    New-Junction (Join-Path $fp 'MU-junction') $kindsFolder
+    if ((Get-PathKind (Join-Path $fp 'MU-nothing')) -ne 'absent') { throw 'selftest: a path that is not there was not absent' }
+    if ((Get-PathKind $kindsFolder) -ne 'folder') { throw 'selftest: a folder was not a folder' }
+    if ((Get-PathKind (Join-Path $fp 'MU-file.txt')) -ne 'file') { throw 'selftest: a file was not a file' }
+    if ((Get-PathKind (Join-Path $fp 'MU-junction')) -notlike 'junction to *MU-folder*') { throw "selftest: a junction was not told with its target: $(Get-PathKind (Join-Path $fp 'MU-junction'))" }
+    if (-not (Test-ElevatedFromGroups 'Mandatory Label\High Mandatory Level  Label  S-1-16-12288')) { throw 'selftest: a high integrity level was not elevated' }
+    if (-not (Test-ElevatedFromGroups 'Mandatory Label\System Mandatory Level  Label  S-1-16-16384')) { throw 'selftest: a system integrity level was not elevated' }
+    if (Test-ElevatedFromGroups 'Mandatory Label\Medium Mandatory Level  Label  S-1-16-8192') { throw 'selftest: a medium integrity level was elevated' }
+    if (Test-ElevatedFromGroups '') { throw 'selftest: nothing read was elevated' }
+    Remove-Safely (Join-Path $fp 'MU-junction')
+    & $ok 'a token that is elevated is told from one that is not, and a path kind is told by what it is'
   } finally {
     Remove-Safely $root
   }
@@ -526,6 +672,10 @@ $State = Join-Path $LocalApp 'Petalock'
 $IdLocal = Join-Path $LocalApp $Id
 $IdRoam = Join-Path $RoamApp $Id
 $DefaultDir = Join-Path $LocalApp 'Programs\Petalock'
+# Plan 5, Task 13f (amended): Setup installs only in $DefaultDir, which cannot be moved aside by choosing another destination, so a
+# check that needs a file on the same volume as the install folder (a hard link) keeps it here, under Local AppData, and the run
+# removes it (Reset-World). Everything else made up is under $Work.
+$SameDrive = Join-Path $LocalApp 'MU-petalock-smoke-outside'
 $Desktop = [Environment]::GetFolderPath('Desktop')
 $StartPrograms = [Environment]::GetFolderPath('Programs')
 $UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Petalock'
@@ -538,6 +688,18 @@ if ([string]::IsNullOrEmpty($LogPath)) { $LogPath = Join-Path $env:RUNNER_TEMP '
 $LogDir = [System.IO.Path]::GetDirectoryName($LogPath)
 [void][System.IO.Directory]::CreateDirectory($LogDir)
 [System.IO.File]::WriteAllText($LogPath, '')
+
+# The files this run made beside the install folder (in Programs), each registered the moment it was made and created so that an
+# existing one is never overwritten; Reset-World removes these and nothing else there.
+$Made = New-Object System.Collections.ArrayList
+function Add-Made([string]$Path) { [void]$script:Made.Add($Path) }
+function New-MadeFile([string]$Path, [string]$Text) {
+  $folder = [System.IO.Path]::GetDirectoryName($Path)
+  if (-not [System.IO.Directory]::Exists($folder)) { [void][System.IO.Directory]::CreateDirectory($folder) }
+  $stream = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+  Add-Made $Path
+  try { $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($Text); $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+}
 
 function Write-Log([string]$Text) {
   Write-Host $Text
@@ -710,37 +872,6 @@ function Get-FocusedText($Dialog) {
   return ([SmokeDlg]::Text($f) -replace '&', '')
 }
 
-# Review fix round, finding 19, rewritten for runner trial 3: the system's folder dialog opened by Browse is the tree-style "Browse For
-# Folder" (SHBrowseForFolder: a tree, OK, Cancel, no Folder box, no fixed caption), driven for real. It is found by what it is: a
-# dialog of Setup's own process that Setup's window owns (the outer dialog $Owner or a page inside it) and that holds a tree view;
-# nothing is assumed of its caption or its language. The dialog opens with the folder Setup offered selected, so typing the name of a
-# folder that sits beside it (WM_CHAR into the tree: its incremental search) selects that one, and OK is pressed by its control id
-# (1). Throws when no such dialog appears.
-function Choose-Folder([string]$Typed, [int]$Pid_, [IntPtr]$Owner) {
-  $deadline = (Get-Date).AddSeconds(30)
-  while ((Get-Date) -lt $deadline) {
-    foreach ($h in [SmokeDlg]::Tops()) {
-      if (-not [SmokeDlg]::Visible($h) -or [SmokeDlg]::Cls($h) -ne '#32770' -or [int][SmokeDlg]::Pid($h) -ne $Pid_ -or $h -eq $Owner) { continue }
-      $tree = @([SmokeDlg]::Kids($h) | Where-Object { [SmokeDlg]::Cls($_) -eq 'SysTreeView32' })[0]
-      if (-not $tree) { continue }
-      $own = [SmokeDlg]::Owner($h)
-      if ($own -ne $Owner -and @([SmokeDlg]::Kids($Owner)) -notcontains $own) { Write-Log "  (a folder dialog of Setup's process is not owned by its window: owner $own)"; continue }
-      $ok = [SmokeDlg]::Item($h, 1)
-      if ($ok -eq [IntPtr]::Zero) { continue }
-      # The tree selects the folder Setup offered a moment after it appears: the typing waits for that.
-      Start-Sleep -Milliseconds 1500
-      [SmokeDlg]::TypeChars($tree, $Typed)
-      Start-Sleep -Milliseconds 700
-      [SmokeDlg]::Click($ok)
-      Start-Sleep -Milliseconds 800
-      return
-    }
-    Start-Sleep -Milliseconds 250
-  }
-  Save-Screen 'no-folder-dialog'
-  throw 'the folder dialog never appeared (a dialog of Setup, owned by its window, holding a tree)'
-}
-
 # The window of an installer this run started ($Process) whose words match -Like, waited for (bounded).
 function Wait-PageText($Process, [string]$Like, [int]$Seconds = 90) {
   $deadline = (Get-Date).AddSeconds($Seconds)
@@ -816,10 +947,24 @@ function Start-Tracked([string]$Exe, [string[]]$ArgList, [hashtable]$Extra = @{}
   return $p
 }
 
-# The installer, silent, into -Dir (or the default folder, or the remembered one, when -Dir is empty).
+# The installer, silent, given -Dir with /D (or no folder at all when -Dir is empty). Setup installs only in its standard folder
+# (Task 13f, amended): -Dir is that folder, or a folder it refuses.
 function Install-Silent([string]$Exe, [string]$Dir) {
   if ($Dir) { return Invoke-Program $Exe @('/S', "/D=$Dir") }
   return Invoke-Program $Exe @('/S')
+}
+
+# A program run with what it says on its console captured (a quiet installer writes its refusal there: it attaches to the console
+# that started it, and its standard output is the file this gives it): its exit code and the words it said, in one object. The words
+# of a run that said nothing are the empty string, which Assert-Said refuses.
+function Install-Captured([string]$Exe, [string[]]$ArgList, [int]$Seconds = 240) {
+  $out = Join-Path $LogDir ('captured-' + [guid]::NewGuid().ToString('N') + '.txt')
+  $err = $out + '.err'
+  $p = Start-Tracked $Exe $ArgList @{ RedirectStandardOutput = $out; RedirectStandardError = $err }
+  if (-not $p.WaitForExit($Seconds * 1000)) { try { $p.Kill() } catch { }; throw "$([System.IO.Path]::GetFileName($Exe)) did not finish within $Seconds s" }
+  $said = ''
+  foreach ($f in @($out, $err)) { if ([System.IO.File]::Exists($f)) { $said += [System.IO.File]::ReadAllText($f) } }
+  return [pscustomobject]@{ Code = (Get-ExitCode $p); Said = $said }
 }
 
 # The uninstaller run in place (so its exit code is seen); it leaves its own uninstall.exe and the folder, which the caller
@@ -1036,10 +1181,14 @@ function Reset-World {
     $underTest = $path -and ($path.StartsWith($Work + '\', [System.StringComparison]::OrdinalIgnoreCase) -or $path.StartsWith($DefaultDir + '\', [System.StringComparison]::OrdinalIgnoreCase))
     if ($path -and ($path -eq $Installer -or $path -eq $Upgrade -or $underTest)) { try { $p.Kill(); [void]$p.WaitForExit(15000) } catch { } }
   }
-  foreach ($path in @($DefaultDir, $State, $IdLocal, $IdRoam, $Work,
+  foreach ($path in @($DefaultDir, $State, $IdLocal, $IdRoam, $Work, $SameDrive,
       (Join-Path $Desktop 'Petalock.lnk'), (Join-Path $StartPrograms 'Petalock.lnk'))) {
     Remove-Safely $path
   }
+  # Only what this run made beside the install folder (registered when it was made, by Add-Made): never a path that was there before
+  # (review finding 2).
+  foreach ($madePath in @($script:Made)) { Remove-Safely $madePath }
+  $script:Made.Clear()
   Remove-Item -LiteralPath 'HKCU:\Software\Petalock' -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $UninstallKey -Recurse -Force -ErrorAction SilentlyContinue
   Remove-ItemProperty -LiteralPath $RunKey -Name 'Petalock' -ErrorAction SilentlyContinue
@@ -1156,7 +1305,7 @@ function Read-MainPage([string]$Exe, [string[]]$ExtraArgs = @()) {
     $MainFound['Text'] = (Get-DialogText $d) -replace '\s+', ' '
     $MainFound['Next'] = [SmokeDlg]::Text([SmokeDlg]::Item($d.Handle, 1)) -replace '&', ''
     # (The script is plain ASCII: the ellipsis after "instead" is matched with a wildcard, and the link is named without it.)
-    $MainFound['Links'] = @($d.Kids | Where-Object { $_.Class -eq 'Button' -and $_.Visible -and ($_.Text -in @('Options', 'Other choices', 'Licence (MIT)') -or $_.Text -like 'Uninstall Petalock instead*') } |
+    $MainFound['Links'] = @($d.Kids | Where-Object { $_.Class -eq 'Button' -and $_.Visible -and ($_.Text -in @('Other choices', 'Licence (MIT)') -or $_.Text -like 'Uninstall Petalock instead*') } |
       ForEach-Object { if ($_.Text -like 'Uninstall Petalock instead*') { 'Uninstall Petalock instead' } else { $_.Text } })
     # Open "Other choices" (an update, a newer or an unknown version) and read the box that appears.
     $other = @($d.Kids | Where-Object { $_.Visible -and $_.Text -eq 'Other choices' })[0]
@@ -1365,6 +1514,9 @@ $Checks["install_folder_is_programs_petalock_by_default"] = {
 
 $Checks["install_refuses_an_unsafe_folder"] = {
   Reset-World
+  # Plan 5, Task 13f (amended): Setup installs only in its standard folder, so a /D that names any other folder is refused (exit code
+  # 2) before the folder guard of Task 1 sees it; the first two parts below keep every unsafe folder Task 1 listed as such a /D, and
+  # the parts after them try the guard where it still decides: the standard folder itself, in each state it refuses.
   # First, a fresh profile: the protected folders are still absent. A spelling Windows would normalise (a name ending in a
   # period or a space) is refused before anything is compared, and refusing makes nothing.
   $absent = [ordered]@{
@@ -1377,7 +1529,7 @@ $Checks["install_refuses_an_unsafe_folder"] = {
   }
   foreach ($label in $absent.Keys) {
     $code = Install-Silent $Installer $absent[$label]
-    if ($code -eq 0) { throw "the silent install into $label exited 0" }
+    if ($code -ne 2) { throw "the silent install into $label exited $code, not 2" }
     foreach ($made in @($State, $IdLocal, $IdRoam, (Join-Path $LocalApp 'Programs\Petalock'))) {
       if ([System.IO.Directory]::Exists($made)) { throw "the install into $label made a folder: $([System.IO.Path]::GetFileName($made))" }
     }
@@ -1425,7 +1577,7 @@ $Checks["install_refuses_an_unsafe_folder"] = {
     $existed = [System.IO.Directory]::Exists($dir)
     $programBefore = Get-ProgramState (Join-Path $dir 'petalock.exe')
     $code = Install-Silent $Installer $dir
-    if ($code -eq 0) { throw "the silent install into $label exited 0" }
+    if ($code -ne 2) { throw "the silent install into $label exited $code, not 2" }
     if (Get-UninstallValue 'DisplayName') { throw "the install into $label left an uninstall entry" }
     if (Test-Path -LiteralPath 'HKCU:\Software\Petalock') { throw "the install into $label left a registry key" }
     foreach ($w in $watched) { Assert-Unchanged $before[$w] (Get-Listing $w -Hash) "a folder after the install into $label" }
@@ -1443,53 +1595,325 @@ $Checks["install_refuses_an_unsafe_folder"] = {
   }
   if ($count -ne $cases.Count) { throw "only $count of $($cases.Count) refusals were checked" }
 
+  # The standard folder itself, in each state Task 1's guard refuses (Task 13f, amended). Each fixture is made at the fixed address
+  # (the standard folder cannot be moved aside by choosing another destination), a quiet install is run with /D naming the standard
+  # folder and with no /D at all, and each must end with exit code 2, with whatever was there as it was, no entry and no key; the
+  # fixture is taken away again whatever happens (a junction only as itself, a denied right given back first).
+  $standardParent = Split-Path $DefaultDir
+  $vaultHeader = Join-Path $standardParent 'vault.json'
+  # Review finding 2: this block touches only what it makes in this run. $owned says what it made and so what it may take away: the
+  # vault header (created exclusively, and only when there is none), a junction in place of Programs (only when Programs is absent or
+  # an empty folder; an empty one that was there is put back), and the planted file of the case that cannot be listed.
+  $parentKind = Get-PathKind $standardParent
+  $owned = @{ Vault = $false; Junction = $false; ProgramsExisted = $false; Denied = $false; XHash = '' }
+  $stdCases = [ordered]@{
+    'a standard folder that holds someone else''s file' = { Write-Utf8 (Join-Path $DefaultDir 'MU-own.txt') 'MU-someone elses file' }
+    'a standard folder that holds both of the installer''s file names and someone else''s file' = {
+      Write-Utf8 (Join-Path $DefaultDir 'petalock.exe') 'MU-not the program'
+      Write-Utf8 (Join-Path $DefaultDir 'uninstall.exe') 'MU-not the uninstaller'
+      Write-Utf8 (Join-Path $DefaultDir 'MU-own.txt') 'MU-someone elses file'
+    }
+    'a standard folder that cannot be listed' = {
+      Write-Utf8 (Join-Path $DefaultDir 'MU-x.txt') 'MU-x'
+      $owned.XHash = Get-Sha256 (Join-Path $DefaultDir 'MU-x.txt')
+      Set-Deny $DefaultDir 'RD'
+      $owned.Denied = $true
+    }
+    'a standard folder that is a junction into the state folder' = { [void][System.IO.Directory]::CreateDirectory($standardParent); New-Junction $DefaultDir $State }
+  }
+  # A vault header in Programs: only where Programs is not itself a junction, and only when there is no vault.json there already (the
+  # run never overwrites or removes a file it did not make).
+  $vaultFree = ($parentKind -notlike 'junction*') -and ((Get-PathKind $vaultHeader) -eq 'absent')
+  if ($vaultFree) {
+    $stdCases['a standard folder inside a vault folder (its parent holds a vault header)'] = {
+      if (-not [System.IO.Directory]::Exists($standardParent)) { [void][System.IO.Directory]::CreateDirectory($standardParent) }
+      $stream = New-Object System.IO.FileStream($vaultHeader, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
+      $owned.Vault = $true
+      try { $bytes = [System.Text.Encoding]::UTF8.GetBytes('{"MU":"header"}'); $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+    }
+  } else { Write-Log '  (the programs folder is redirected, or holds a vault.json that is not this run''s: the vault-header case was not run)' }
+  # The programs folder above it redirected into Petalock's own data: only when it is not there, or is an empty folder (never a
+  # junction), so no one else's folder is ever moved or hidden; a runner that already has something in it checks the cases above and
+  # says so. The three fixtures have three names (review finding 16), so none replaces another.
+  $programsFree = ($parentKind -eq 'absent') -or (($parentKind -eq 'folder') -and (@([System.IO.Directory]::EnumerateFileSystemEntries($standardParent)).Count -eq 0))
+  if ($programsFree) {
+    foreach ($redirect in @(@('the state folder', $State), @('the local identifier folder', $IdLocal), @('the roaming identifier folder', $IdRoam))) {
+      $target = Join-Path $redirect[1] 'MU-programs'
+      $stdCases["the programs folder redirected into $($redirect[0])"] = {
+        [void][System.IO.Directory]::CreateDirectory($target)
+        $owned.ProgramsExisted = [System.IO.Directory]::Exists($standardParent)
+        if ($owned.ProgramsExisted) {
+          # Only an empty folder is replaced (Delete is not recursive either: it fails, and the check with it, on anything inside).
+          if (@([System.IO.Directory]::EnumerateFileSystemEntries($standardParent)).Count -ne 0) { throw 'the programs folder is not empty any more: it is not replaced' }
+          [System.IO.Directory]::Delete($standardParent)
+        }
+        New-Junction $standardParent $target
+        $owned.Junction = $true
+      }.GetNewClosure()
+    }
+  } else { Write-Log '  (the programs folder holds something here, or is redirected, so it was not replaced: the three redirected cases were not run)' }
+  $expectedCases = 4 + $(if ($vaultFree) { 1 } else { 0 }) + $(if ($programsFree) { 3 } else { 0 })
+  if ($stdCases.Count -ne $expectedCases) { throw "the standard-folder table holds $($stdCases.Count) cases, not the $expectedCases it should: two fixtures share a name" }
+  $takeAway = {
+    # A right that was denied is given back first, but only on a plain folder (never through a link to something else).
+    if ([System.IO.Directory]::Exists($DefaultDir) -and -not ([System.IO.File]::GetAttributes($DefaultDir) -band [System.IO.FileAttributes]::ReparsePoint)) { Clear-Deny $DefaultDir }
+    $owned.Denied = $false
+    Remove-Safely $DefaultDir
+    if ($owned.Vault) { Remove-Safely $vaultHeader; $owned.Vault = $false }
+    if ($owned.Junction) {
+      if ((Get-PathKind $standardParent) -like 'junction*') { Remove-Safely $standardParent }
+      if ($owned.ProgramsExisted) { [void][System.IO.Directory]::CreateDirectory($standardParent) }
+      $owned.Junction = $false
+      $owned.ProgramsExisted = $false
+    }
+    foreach ($place in @($State, $IdLocal, $IdRoam)) { Remove-Safely (Join-Path $place 'MU-programs') }
+  }
+  # What is recorded of each fixture: whether it is there, what it is and where a junction goes (a folder that appears, a junction that
+  # goes, or one that is redirected is a difference), and the listing of every folder that can be listed. A denied listing is proved
+  # by the planted file's hash once access is given back, below.
+  $snapshot = {
+    $s = @{}
+    foreach ($w in @($State, $IdRoam, $IdLocal)) { $s["list:$w"] = Get-Listing $w -Hash }
+    foreach ($p in @($DefaultDir, $standardParent)) { $s["kind:$p"] = Get-PathKind $p }
+    if (((Get-PathKind $DefaultDir) -eq 'folder') -and -not $owned.Denied) { $s["list:$DefaultDir"] = Get-Listing $DefaultDir -Hash }
+    return $s
+  }
+  $counted = 0
+  foreach ($label in $stdCases.Keys) {
+    & $takeAway
+    try {
+      & $stdCases[$label]
+      $standardBefore = & $snapshot
+      foreach ($mode in @('with /D naming the standard folder', 'with no /D')) {
+        $code = if ($mode -like 'with /D*') { Install-Silent $Installer $DefaultDir } else { Install-Silent $Installer '' }
+        if ($code -ne 2) { throw "the silent install $mode, with $label, exited $code, not 2" }
+        $standardAfter = & $snapshot
+        foreach ($k in (@($standardBefore.Keys) + @($standardAfter.Keys)) | Sort-Object -Unique) {
+          if ($k -like 'kind:*') { if ($standardBefore[$k] -ne $standardAfter[$k]) { throw "the install $mode changed what $($k.Substring(5)) is, with ${label}: '$($standardBefore[$k])' became '$($standardAfter[$k])'" } }
+          elseif (-not $standardBefore.ContainsKey($k) -or -not $standardAfter.ContainsKey($k)) { throw "the install $mode changed whether $k could be listed, with $label" }
+          else { Assert-Unchanged $standardBefore[$k] $standardAfter[$k] "a folder after the install $mode, with $label" }
+        }
+        if (Get-UninstallValue 'DisplayName') { throw "the install $mode, with $label, left an uninstall entry" }
+        if (Test-Path -LiteralPath 'HKCU:\Software\Petalock') { throw "the install $mode, with $label, left a registry key" }
+      }
+      if ($owned.Denied) {
+        # The listing was denied, so what is inside could not be compared: access is given back and the planted file's bytes are.
+        Clear-Deny $DefaultDir
+        if ((Get-Sha256 (Join-Path $DefaultDir 'MU-x.txt')) -ne $owned.XHash) { throw "the file in the folder that could not be listed was changed by the install, with $label" }
+      }
+      Write-Log "  refused: $label (exit 2, with and without /D, everything as it was)"
+      $counted++
+    } finally {
+      & $takeAway
+    }
+  }
+  if ($counted -ne $expectedCases) { throw "only $counted of $expectedCases standard-folder refusals were checked" }
+
   # Task 13d (Greptile on #12): a quiet install into a folder that holds one file named like one of the installer's own, and nothing
   # else, is refused with exit code 2 (Abort), and what the installer's clean-up may remove is only what it wrote: that file is still
   # there with the same hash, nothing was added to the folder, and no entry was written. (A quiet run is refused before any section
-  # runs; the clean-up's own flag is proved in installer-fix-round.test.mjs, and this is the refusal end to end.)
-  $namedUninstaller = Join-Path $Work 'MU-named-uninstaller'
-  $namedProgram = Join-Path $Work 'MU-named-program'
-  Write-Utf8 (Join-Path $namedUninstaller 'uninstall.exe') 'MU-not the uninstaller'
-  Write-Utf8 (Join-Path $namedProgram 'petalock.exe') 'MU-not the program'
-  $named = @($namedUninstaller, $namedProgram)
+  # runs; the clean-up's own flag is proved in installer-fix-round.test.mjs, and this is the refusal end to end.) MU-named: the
+  # standard folder, holding only one of them.
+  $named = @('uninstall.exe', 'petalock.exe')
   $namedBefore = @{}
-  foreach ($dir in $named) {
-    $namedBefore[$dir] = Get-Listing $dir -Hash
-    Assert-Listing $namedBefore[$dir] $dir 'a folder holding one file named like the installer''s'
-    if ($namedBefore[$dir].Count -ne 1) { throw "the fixture folder $([System.IO.Path]::GetFileName($dir)) must hold exactly one file" }
-  }
   $checkedNamed = 0
-  foreach ($dir in $named) {
+  foreach ($file in $named) {
+    Remove-Safely $DefaultDir
+    $dir = $DefaultDir
+    Write-Utf8 (Join-Path $dir $file) "MU-named: not the real $file"
+    $namedBefore[$dir] = Get-Listing $dir -Hash
+    Assert-Listing $namedBefore[$dir] $dir "a folder holding only $file"
+    if ($namedBefore[$dir].Count -ne 1) { throw "the fixture folder must hold exactly one file ($file)" }
     $code = Install-Silent $Installer $dir
-    if ($code -ne 2) { throw "the silent install into $([System.IO.Path]::GetFileName($dir)) exited $code, not 2" }
-    Assert-Unchanged $namedBefore[$dir] (Get-Listing $dir -Hash) "the folder $([System.IO.Path]::GetFileName($dir)) after the refused silent install"
-    if (Get-UninstallValue 'DisplayName') { throw "the install into $([System.IO.Path]::GetFileName($dir)) left an uninstall entry" }
-    if (Test-Path -LiteralPath 'HKCU:\Software\Petalock') { throw "the install into $([System.IO.Path]::GetFileName($dir)) left a registry key" }
-    Write-Log "  refused: a folder holding only $(@($namedBefore[$dir].Keys)[0]) (exit $code), the file as it was, nothing added"
+    if ($code -ne 2) { throw "the silent install into a folder holding only $file exited $code, not 2" }
+    Assert-Unchanged $namedBefore[$dir] (Get-Listing $dir -Hash) "the folder holding only $file after the refused silent install"
+    if (Get-UninstallValue 'DisplayName') { throw "the install into a folder holding only $file left an uninstall entry" }
+    if (Test-Path -LiteralPath 'HKCU:\Software\Petalock') { throw "the install into a folder holding only $file left a registry key" }
+    Write-Log "  refused: a folder holding only $file (exit $code), the file as it was, nothing added"
     $checkedNamed++
   }
   if ($checkedNamed -ne $named.Count) { throw "only $checkedNamed of $($named.Count) named-file folders were checked" }
+  Remove-Safely $DefaultDir
 
-  # An upgrade whose remembered location (the uninstall key's InstallLocation, the only place the installer records it)
-  # was replaced by an unsafe one. A recorded folder that holds no uninstaller and is not empty is someone else's.
-  $good = Join-Path $Work 'MU-good\Petalock'
-  Install-Good $good
-  $goodBefore = Get-InstallState $good
-  $unsafe = [ordered]@{ 'the state folder' = $State; 'a vault folder' = $vault; 'a folder holding someone else''s file' = $own }
-  foreach ($label in $unsafe.Keys) {
-    Set-ItemProperty -LiteralPath $UninstallKey -Name 'InstallLocation' -Value ('"' + $unsafe[$label] + '"')
-    $code = Install-Silent $Upgrade ''
-    if ($code -eq 0) { throw "an upgrade remembering $label exited 0" }
-    Set-ItemProperty -LiteralPath $UninstallKey -Name 'InstallLocation' -Value ('"' + $good + '"')
-    Assert-Unchanged $goodBefore (Get-InstallState $good) "the installed program after an upgrade that remembered $label"
-    foreach ($w in $watched) { Assert-Unchanged $before[$w] (Get-Listing $w -Hash) "a folder after an upgrade that remembered $label" }
-    Write-Log "  refused: an upgrade remembering $label (exit $code)"
+  # A registered installation (its entry names the standard folder) whose uninstaller is gone and that holds someone else's file is
+  # someone else's folder: Task 1's rule still refuses it, and neither the folder nor the entry changes.
+  Reset-World
+  Install-Good $DefaultDir
+  [System.IO.File]::Delete((Join-Path $DefaultDir 'uninstall.exe'))
+  Write-Utf8 (Join-Path $DefaultDir 'MU-own.txt') 'MU-someone elses file'
+  $registered = Get-InstallState $DefaultDir
+  $code = Install-Silent $Upgrade ''
+  if ($code -ne 2) { throw "an upgrade over a registered folder that holds no uninstaller and someone else's file exited $code, not 2" }
+  Assert-Unchanged $registered (Get-InstallState $DefaultDir) 'the registered folder after the refused upgrade'
+  Write-Log '  refused: a registered folder with no uninstaller that holds someone else''s file (exit 2, the folder and the entry as they were)'
+}
+
+# Plan 5, Task 13f (amended): Setup installs only in its standard folder, whatever it is asked. A new install, a same-version repair and
+# /D naming the standard folder (in other spellings too) all end with the one installation there; /D naming another folder is refused
+# under /S and under /P with exit code 2 and one fixed line on the console, and nothing at all changes (no folder made, no entry, the
+# registry, the shortcuts and the start-with-Windows entry as they were), with Petalock installed and on a clean profile. The real
+# two-version update (the older build, then the later candidate, its version and its executable read back) is
+# candidate_versions_upgrade_in_order's.
+$Checks["install_goes_only_to_its_standard_folder"] = {
+  Reset-World
+  $want = Get-EmbeddedVersion $Installer
+  # A new install, with nothing said about the folder.
+  Install-Good ''
+  Assert-OneInstallation $DefaultDir $want
+  # A same-version repair: Setup over itself, in the standard folder: the same files, the same entry.
+  $names = Get-Listing $DefaultDir -Names
+  $code = Install-Silent $Installer ''
+  if ($code -ne 0) { throw "the same-version repair exited $code" }
+  Start-Sleep -Seconds 2
+  Assert-OneInstallation $DefaultDir $want
+  Assert-Unchanged $names (Get-Listing $DefaultDir -Names) 'the standard folder after the same-version repair'
+  Write-Log '  a same-version repair: one installation in the standard folder, the same files'
+  # /D naming the standard folder is accepted and changes nothing: its own spelling, another case, and a trailing backslash. The entry
+  # records the computed folder, never the spelling that was given.
+  # (The trailing-backslash spelling is parenthesised: the comma binds tighter than +, so without it the list is the folder, its upper
+  # case AND a lone backslash as a third element, review finding 12.)
+  foreach ($spelling in @($DefaultDir, $DefaultDir.ToUpperInvariant(), ($DefaultDir + '\'))) {
+    $code = Invoke-Program $Installer @('/S', "/D=$spelling")
+    if ($code -ne 0) { throw "the silent install with /D naming the standard folder ($spelling) exited $code" }
+    Start-Sleep -Seconds 2
+    Assert-OneInstallation $DefaultDir $want
+    if (([string](Get-UninstallValue 'InstallLocation')).Trim('"') -cne $DefaultDir) { throw "the entry records the spelling of /D ($spelling), not the standard folder" }
+  }
+  Write-Log '  /D naming the standard folder (three spellings): accepted, one installation, the entry names the standard folder'
+  # /D naming another folder: refused, installed or not. The spelling of the old placeholder ('placeholder\Petalock', a relative folder
+  # that NSIS once used as its default) is one more such folder: it is refused with exit 2 and no change, never taken for the standard
+  # one (review finding 7).
+  $other = Join-Path $Work 'MU-not-the-standard-folder\Petalock'
+  $startConfig = 'changed: HKCU\Software\Microsoft\Windows\CurrentVersion\Start|Config'
+  $shortcuts = @((Join-Path $Desktop 'Petalock.lnk'), (Join-Path $StartPrograms 'Petalock.lnk'))
+  $refusals = 0
+  foreach ($situation in @('with Petalock installed', 'on a clean profile')) {
+    if ($situation -like 'on a clean*') { Reset-World }
+    Set-RunValue
+    $installedBefore = $null
+    if ($situation -like 'with*') { $installedBefore = Get-InstallState $DefaultDir }
+    $placesBefore = Get-PlacesSnapshot
+    if ($placesBefore.Count -lt 50) { throw "the snapshot of the user's places holds only $($placesBefore.Count) entries: it would pass on nothing" }
+    $runBefore = Get-RegValue $RunKey 'Petalock'
+    foreach ($destination in @($other, 'placeholder\Petalock')) {
+      foreach ($flag in @('/S', '/P')) {
+        # The shortcuts' own bytes, before and after each refused run (a shortcut rewritten in place keeps its name).
+        $shortcutsBefore = Get-FileFingerprints $shortcuts
+        $r = Install-Captured $Installer @($flag, "/D=$destination")
+        if ($r.Code -ne 2) { throw "the $flag install with /D=$destination ($situation) exited $($r.Code), not 2" }
+        Assert-Said $r.Said 'Petalock installs only in its standard folder for your account. Nothing was changed.' "the $flag install with /D=$destination ($situation)"
+        if ([System.IO.Directory]::Exists($other) -or [System.IO.Directory]::Exists((Split-Path $other))) { throw "the $flag install with /D=$destination ($situation) made a folder there" }
+        $shortcutsAfter = Get-FileFingerprints $shortcuts
+        if ($shortcutsAfter -ne $shortcutsBefore) { throw "the $flag install with /D=$destination ($situation) changed a shortcut: $shortcutsBefore became $shortcutsAfter" }
+        $refusals++
+      }
+    }
+    $placesAfter = Get-PlacesSnapshot
+    $diff = @(Compare-Listing $placesBefore $placesAfter | Where-Object { $_ -ne $startConfig })
+    if ($diff.Count -ne 0) { throw "a refused install ($situation) changed the user's places: $($diff -join '; ')" }
+    if ((Get-RegValue $RunKey 'Petalock') -ne $runBefore) { throw "a refused install ($situation) changed the start-with-Windows entry" }
+    if ($null -ne $installedBefore) { Assert-Unchanged $installedBefore (Get-InstallState $DefaultDir) "the installation after the refused installs ($situation)" }
+    else {
+      if ([System.IO.Directory]::Exists($DefaultDir)) { throw 'a refused install on a clean profile made the standard folder' }
+      if (Get-UninstallValue 'DisplayName') { throw 'a refused install on a clean profile left an uninstall entry' }
+    }
+    Write-Log "  /D naming another folder ($situation): refused under /S and /P with exit 2 and the fixed words, nothing created, the places compared before and after"
+  }
+  if ($refusals -ne 8) { throw "only $refusals of 8 refusals were checked" }
+}
+
+# A seeded uninstall entry (Task 13f, amended): one that names another folder is refused even when /D names the standard folder, and
+# nothing in that folder is run or changed (the copy there is a real uninstaller; if it ran, it would clean the planted opened copy
+# in open\, and the proof would be gone); one that is damaged (no InstallLocation, an opening quote with no closing one, an empty
+# value) is refused with words of its own. Every case under /S with /D naming the standard folder, under /S alone, and under /P.
+$Checks["a_registered_copy_elsewhere_or_a_damaged_entry_is_refused"] = {
+  Reset-World
+  Install-Good $DefaultDir
+  [void](New-StateFixture)
+  $proof = Join-Path $State 'open\MU-proof.txt'
+  Write-Utf8 $proof 'MU-proof: an opened copy only an uninstaller removes'
+  Set-RunValue
+  $elsewhere = Join-Path $Work 'MU-registered-elsewhere\Petalock'
+  [void][System.IO.Directory]::CreateDirectory($elsewhere)
+  foreach ($name in @('petalock.exe', 'uninstall.exe')) { [System.IO.File]::Copy((Join-Path $DefaultDir $name), (Join-Path $elsewhere $name)) }
+  Write-Utf8 (Join-Path $elsewhere 'MU-ran-from-elsewhere.txt') 'MU-this file must stay as it is'
+  $elsewhereBefore = Get-Listing $elsewhere -Hash
+  Assert-Listing $elsewhereBefore $elsewhere 'the copy registered elsewhere'
+  $good = '"' + $DefaultDir + '"'
+  $elsewhereWords = 'A copy of Petalock is registered in another folder and must be removed before this one can be installed. Nothing was changed.'
+  $damagedWords = 'Setup found a damaged Petalock entry for this account and stopped. Nothing was changed.'
+  $cases = [ordered]@{
+    'an entry that names another folder' = @{ Set = { Set-ItemProperty -LiteralPath $UninstallKey -Name 'InstallLocation' -Value ('"' + $elsewhere + '"') }; Words = $elsewhereWords }
+    'an entry that names another folder, with no quotes' = @{ Set = { Set-ItemProperty -LiteralPath $UninstallKey -Name 'InstallLocation' -Value $elsewhere }; Words = $elsewhereWords }
+    'no install location' = @{ Set = { Remove-ItemProperty -LiteralPath $UninstallKey -Name 'InstallLocation' }; Words = $damagedWords }
+    'an opening quote with no closing one' = @{ Set = { Set-ItemProperty -LiteralPath $UninstallKey -Name 'InstallLocation' -Value ('"' + $DefaultDir) }; Words = $damagedWords }
+    'an empty install location' = @{ Set = { Set-ItemProperty -LiteralPath $UninstallKey -Name 'InstallLocation' -Value '' }; Words = $damagedWords }
+  }
+  $shortcuts = @((Join-Path $Desktop 'Petalock.lnk'), (Join-Path $StartPrograms 'Petalock.lnk'))
+  $counted = 0
+  foreach ($label in $cases.Keys) {
+    try {
+      & $cases[$label].Set
+      $stdBefore = Get-InstallState $DefaultDir
+      foreach ($argList in @(@('/S', "/D=$DefaultDir"), @('/S'), @('/P', "/D=$DefaultDir"))) {
+        $how = $argList -join ' '
+        $shortcutsBefore = Get-FileFingerprints $shortcuts
+        $r = Install-Captured $Installer $argList
+        if ($r.Code -ne 2) { throw "the install ($how) with $label exited $($r.Code), not 2" }
+        Assert-Said $r.Said $cases[$label].Words "the install ($how) with $label"
+        Assert-Unchanged $stdBefore (Get-InstallState $DefaultDir) "the standard folder and the entry after the install ($how) with $label"
+        Assert-Unchanged $elsewhereBefore (Get-Listing $elsewhere -Hash) "the copy registered elsewhere after the install ($how) with $label"
+        if ((Get-FileFingerprints $shortcuts) -ne $shortcutsBefore) { throw "the install ($how) with $label changed a shortcut" }
+        if (-not [System.IO.File]::Exists($proof)) { throw "the old uninstaller ran (the opened copy is gone) in the install ($how) with $label" }
+      }
+      Write-Log "  refused: $label (exit 2 under /S with /D naming the standard folder, /S and /P, the words said, nothing run or changed)"
+      $counted++
+    } finally {
+      Set-ItemProperty -LiteralPath $UninstallKey -Name 'InstallLocation' -Value $good
+    }
+  }
+  if ($counted -ne $cases.Count) { throw "only $counted of $($cases.Count) entries were checked" }
+  # The fixture was this run's own and has been checked unchanged for the last time: it goes now, so that the control below, which
+  # counts the Petalock programs under the standard folder and the work folder, finds the one installation and not also this copy
+  # (review finding 13).
+  Remove-Safely (Join-Path $Work 'MU-registered-elsewhere')
+  # With the entry put back, the same install works (the control: a check that refused everything would pass the above).
+  $code = Install-Silent $Installer ''
+  if ($code -ne 0) { throw "the install with the entry put back exited $code" }
+  Assert-OneInstallation $DefaultDir (Get-EmbeddedVersion $Installer)
+}
+
+# Who may write what Setup installed (Task 13f, amended): the standard folder, the program and the uninstaller grant no write right to
+# Everyone, Users, Authenticated Users or any other account (the owner, SYSTEM and Administrators may). What is read are the rules as
+# Windows keeps them, and a read of none fails the check. The folders above (Programs, Local AppData) are the profile's own: they are
+# logged, not judged, as the evidence for the assumption the amendment states.
+$Checks["the_standard_folder_gives_no_one_else_write_access"] = {
+  Reset-World
+  # Review finding 15: which token ran the install is part of what this check shows, so it is said (and see Get-TokenDescription).
+  Write-Log "  $(Get-TokenDescription)"
+  Install-Good $DefaultDir
+  $mayWrite = @((Get-OwnSid), 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0')
+  $read = 0
+  foreach ($path in @($DefaultDir, (Join-Path $DefaultDir 'petalock.exe'), (Join-Path $DefaultDir 'uninstall.exe'))) {
+    $rules = @((Get-Item -LiteralPath $path).GetAccessControl().GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+    if ($rules.Count -lt 1) { throw "no access rule was read for $([System.IO.Path]::GetFileName($path))" }
+    $problems = @(Get-WriteRightsProblems $rules $mayWrite)
+    if ($problems.Count -gt 0) { throw "$([System.IO.Path]::GetFileName($path)) grants another account a right to write: $($problems -join '; ')" }
+    $read += $rules.Count
+    Write-Log "  $([System.IO.Path]::GetFileName($path)): $($rules.Count) rules read, none gives another account WriteData, AppendData, Delete, a change of permissions or of the owner"
+  }
+  if ($read -lt 3) { throw "only $read rules were read in all" }
+  foreach ($above in @((Split-Path $DefaultDir), $LocalApp)) {
+    if (-not [System.IO.Directory]::Exists($above)) { continue }
+    $rules = @((Get-Item -LiteralPath $above).GetAccessControl().GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+    $problems = @(Get-WriteRightsProblems $rules $mayWrite)
+    Write-Log "  (above the standard folder, $([System.IO.Path]::GetFileName($above)): $($rules.Count) rules, $($problems.Count) that let another account write: $($problems -join '; '))"
   }
 }
 
 $Checks["files_added_after_install_survive_upgrade_and_uninstall"] = {
   Reset-World
-  $dir = Join-Path $Work 'MU-keep\Petalock'
+  $dir = $DefaultDir
   Install-Good $dir
   $later = Join-Path $dir 'MU-later.txt'
   Write-Utf8 $later 'MU-later: added after the install'
@@ -1497,7 +1921,7 @@ $Checks["files_added_after_install_survive_upgrade_and_uninstall"] = {
   # A value an earlier Tauri setup kept in the uninstall key ("MainBinaryName") names no file setup may delete: planted
   # with the name of a file added after the install, and with a wildcard, an upgrade must leave that file alone.
   $beside = Join-Path (Split-Path $dir) 'MU-beside.txt'
-  Write-Utf8 $beside 'MU-beside: next to the install folder, not in it'
+  New-MadeFile $beside 'MU-beside: next to the install folder, not in it'
   foreach ($planted in @('MU-later.txt', '*.txt', '..\MU-beside.txt')) {
     Set-ItemProperty -LiteralPath $UninstallKey -Name 'MainBinaryName' -Value $planted
     $code = Install-Silent $Upgrade ''
@@ -1518,9 +1942,11 @@ $Checks["files_added_after_install_survive_upgrade_and_uninstall"] = {
 
   # The install folder made a junction after the install: an upgrade and an uninstall refuse before any change.
   Reset-World
-  $dir = Join-Path $Work 'MU-keep2\Petalock'
+  $dir = $DefaultDir
   Install-Good $dir
-  $real = "$dir.real"
+  # (The real folder is moved to the same volume, under Local AppData: a folder cannot be moved to another drive.)
+  $real = Join-Path $SameDrive 'MU-keep2-real'
+  [void][System.IO.Directory]::CreateDirectory($SameDrive)
   [System.IO.Directory]::Move($dir, $real)
   New-Junction $dir $real
   $before = Get-InstallState $real
@@ -1535,7 +1961,7 @@ $Checks["files_added_after_install_survive_upgrade_and_uninstall"] = {
   # A registered installation whose program is gone (an antivirus quarantined the unsigned file): an upgrade still works,
   # bound to the recorded folder, and puts the program back.
   Reset-World
-  $dir = Join-Path $Work 'MU-quarantine\Petalock'
+  $dir = $DefaultDir
   Install-Good $dir
   Write-Utf8 (Join-Path $dir 'MU-later.txt') 'MU-later'
   [System.IO.File]::Delete((Join-Path $dir 'petalock.exe'))
@@ -1547,7 +1973,7 @@ $Checks["files_added_after_install_survive_upgrade_and_uninstall"] = {
   # version, the link "Uninstall Petalock instead", a full uninstall that ends Setup) runs the uninstaller in the recorded
   # folder, built from that folder: a command planted in the uninstall key's UninstallString is never run.
   Reset-World
-  $dir = Join-Path $Work 'MU-first\Petalock'
+  $dir = $DefaultDir # MU-first: the uninstall-first run, in the standard folder
   Install-Good $dir
   $marker = Join-Path $Work 'MU-decoy-ran.txt'
   $decoy = Join-Path $Work 'MU-decoy.cmd'
@@ -1629,8 +2055,11 @@ $Checks["uninstall_removes_open_copies_and_nothing_else"] = {
   [System.IO.File]::Copy((Join-Path $DefaultDir 'uninstall.exe'), (Join-Path $elsewhere 'uninstall.exe'))
   $installed = Get-InstallState $DefaultDir
   $stateBefore = Get-Listing $State -Hash
-  $code = Uninstall-InPlace $elsewhere
-  if ($code -eq 0) { throw 'an uninstaller run from a folder that is not the recorded installation exited 0' }
+  # Run with its console captured: the standalone uninstaller's refusal keeps its own words, whole (review finding 19), and does not
+  # take on Setup's recovery wording or an extra line.
+  $r = Install-Captured (Join-Path $elsewhere 'uninstall.exe') @('/S', "_?=$elsewhere")
+  if ($r.Code -eq 0) { throw 'an uninstaller run from a folder that is not the recorded installation exited 0' }
+  Assert-Said $r.Said 'Petalock cannot use this folder. Nothing was changed.' 'the uninstaller run from another folder'
   Assert-Unchanged $installed (Get-InstallState $DefaultDir) 'the installation after an uninstaller ran from another folder'
   Assert-Unchanged $stateBefore (Get-Listing $State -Hash) 'the state after an uninstaller ran from another folder'
   Write-Log '  an uninstaller run from another folder: refused, nothing touched'
@@ -1874,11 +2303,12 @@ $Checks["running_petalock_is_never_ended_and_silent_refuses_first"] = {
   & $refuse 'upgrade' $Upgrade @('/S', "/D=$DefaultDir")
   & $refuse 'uninstall' (Join-Path $DefaultDir 'uninstall.exe') @('/S', "_?=$DefaultDir")
 
-  # The running copy is found by the app's own instance lock, not by the chosen folder: a new, empty destination somewhere
-  # else (the installed copy is the one that is running) is refused too, and nothing is made there.
+  # The running copy is found by the app's own instance lock, not by the folder (Task 13f, amended: Setup has one folder, so a /D that
+  # names another, empty one is refused first, for the folder, and nothing is made there; the lock is asked on the standard folder
+  # above).
   $other = Join-Path $Work 'MU-other\Petalock'
   $code = Invoke-Program $Installer @('/S', "/D=$other")
-  if ($code -eq 0) { throw 'a silent install into another, empty folder with Petalock running exited 0' }
+  if ($code -eq 0) { throw 'a silent install into another folder with Petalock running exited 0' }
   if ($app.HasExited) { throw 'the silent install into another folder ended Petalock' }
   if ([System.IO.Directory]::Exists($other)) { throw 'the install into another folder made it while Petalock was running' }
   Assert-Unchanged $baseline (Get-InstallState $DefaultDir) 'the program after the silent install into another folder'
@@ -1974,13 +2404,14 @@ $Checks["installed_copy_has_the_notices_file"] = {
 
   # An upgrade writes the notices file again. With a hard link or a symbolic link in its place, to a file outside the install
   # folder, the write would go through to that file: the installer refuses before writing, and the file outside is as it was.
-  # (Under the work folder, so the file outside is on the same volume as the install folder: a hard link needs that.)
+  # (Under Local AppData, so the file outside is on the same volume as the install folder, which is always there: a hard link needs
+  # that. Reset-World removes it.)
   Reset-World
-  $dir = Join-Path $Work 'MU-notices\Petalock'
+  $dir = $DefaultDir
   Install-Good $dir
   $installed = Join-Path $dir 'THIRD-PARTY-NOTICES.txt'
   Assert-NoticesInstalled $installed $Notices
-  $outside = Join-Path $Work 'MU-outside-notices.txt'
+  $outside = Join-Path $SameDrive 'MU-outside-notices.txt'
   Write-Utf8 $outside 'MU-outside: a file of the person that is not Petalock''s'
   $outsideHash = Get-Sha256 $outside
   foreach ($case in @(@{ Name = 'hard link'; Kind = 'HardLink' }, @{ Name = 'symbolic link'; Kind = 'SymbolicLink' })) {
@@ -2227,84 +2658,58 @@ $Checks["quick_install_default_folder_and_receipt"] = {
   Write-Log "  the page said what Setup will do, the receipt said what it did, version $want, the program installed and not started"
 }
 
-# Browse: a new install with NO /D= opens Options and presses Browse. The system's folder dialog (the tree-style "Browse For Folder",
-# runner trial 3) opens on the folder Setup offers when it exists, so the default folder is made, empty, and a folder beside it
-# (MU-picked-folder) is made for the dialog to choose by typing its name into the tree. The page must then show the chosen folder
-# (Petalock's own name added), the program lands there and nowhere else (the default folder stays empty), the entry records it,
-# and the uninstall takes the program, the uninstaller and the entry away. A picker that left the default fails the folder checks.
-$Checks["quick_install_folder_from_options"] = {
+# The new-install page offers no folder to choose (Plan 5, Task 13f, amended): no Options link, no Browse button, no folder field.
+# The window is read for what it shows (a reader that saw nothing fails: the Licence link must be in what it read), and the install
+# that follows goes to the standard folder and nowhere else.
+$Checks["the_page_offers_no_folder_choice"] = {
   Reset-World
-  $pickName = 'MU-picked-folder'
-  $picked = Join-Path ([System.IO.Path]::GetDirectoryName($DefaultDir)) $pickName
-  $chosen = Join-Path $picked 'Petalock'
-  $optionsObs = @{}
+  $pageObs = @{}
   $reader = {
     param($d)
-    if ($optionsObs.Count -gt 0) { return }
+    if ($pageObs.Count -gt 0) { return }
     if ((Get-DialogText $d) -notlike '*What Setup will do*') { return }
-    $options = @($d.Kids | Where-Object { $_.Visible -and $_.Text -eq 'Options' })[0]
-    if (-not $options) { throw 'the new-install page has no Options link' }
-    [SmokeDlg]::Click($options.Handle)
-    Start-Sleep -Milliseconds 1000
-    $now = @(Get-Dialogs | Where-Object { $_.Handle -eq $d.Handle })[0]
-    $browse = @($now.Kids | Where-Object { $_.Class -eq 'Button' -and $_.Visible -and $_.Text -like 'Browse*' })[0]
-    if (-not $browse) { throw 'Options shows no Browse button' }
-    $optionsObs['Before'] = (@($now.Kids | Where-Object { $_.Class -eq 'Edit' -and $_.Visible })[0]).Text
-    [SmokeDlg]::Click($browse.Handle)
-    Choose-Folder $pickName ([int][SmokeDlg]::Pid($d.Handle)) $d.Handle
-    $after = @(Get-Dialogs | Where-Object { $_.Handle -eq $d.Handle })[0]
-    $optionsObs['Field'] = (@($after.Kids | Where-Object { $_.Class -eq 'Edit' -and $_.Visible })[0]).Text
+    $pageObs['Buttons'] = @($d.Kids | Where-Object { $_.Class -eq 'Button' -and $_.Visible } | ForEach-Object { $_.Text })
+    $pageObs['Options'] = @($d.Kids | Where-Object { $_.Visible -and $_.Text -eq 'Options' })
+    $pageObs['Browse'] = @($d.Kids | Where-Object { $_.Visible -and $_.Text -like 'Browse*' })
+    $pageObs['Fields'] = @($d.Kids | Where-Object { $_.Visible -and $_.Class -eq 'Edit' })
   }
-  [void](New-Item -ItemType Directory -Force $DefaultDir)
-  [void](New-Item -ItemType Directory -Force $picked)
-  try {
-    $p = Start-Tracked $Installer @()
-    [void](Drive-Wizard $p 'install' $false '' $null 240 $false $reader)
-    $exit = Get-ExitCode $p
-    if ($exit -ne 0) { throw "the install into the browsed folder ended with exit $exit" }
-    if ($optionsObs.Count -eq 0) { Save-Screen 'no-options'; throw 'the reader never saw the new-install page' }
-    if ($optionsObs['Before'] -ne $DefaultDir) { throw "Options first showed '$($optionsObs['Before'])', not the default folder" }
-    if ($optionsObs['Field'] -eq $DefaultDir) { throw 'after Browse the page still shows the default folder (the dialog chose nothing else)' }
-    if ($optionsObs['Field'] -ne $chosen) { throw "after Browse the page shows '$($optionsObs['Field'])', not the folder chosen ($chosen)" }
-    if (-not (Test-Installed $chosen)) { throw "no program and uninstaller in the browsed folder $chosen" }
-    if (@([System.IO.Directory]::EnumerateFileSystemEntries($DefaultDir)).Count -ne 0) { throw 'the install also wrote into the default folder' }
-    $location = [string](Get-UninstallValue 'InstallLocation')
-    if ($location.Trim('"') -ne $chosen) { throw "the uninstall entry records $location, not the browsed folder" }
-    Uninstall-AsWindowsDoes $chosen
-    if ([System.IO.File]::Exists((Join-Path $chosen 'petalock.exe'))) { throw 'the uninstall left the program in the browsed folder' }
-    if ([System.IO.File]::Exists((Join-Path $chosen 'uninstall.exe'))) { throw 'the uninstall left its own uninstaller in the browsed folder' }
-    if ($null -ne (Get-UninstallValue 'DisplayName')) { throw 'the uninstall left the entry in Installed apps' }
-    Write-Log "  Browse chose $chosen, the page showed it, the program landed there only, the entry records it, and the uninstall took the program, the uninstaller and the entry away"
-  } finally {
-    Remove-Safely $picked
-  }
+  $p = Start-Tracked $Installer @()
+  [void](Drive-Wizard $p 'install' $false '' $null 240 $false $reader)
+  $exit = Get-ExitCode $p
+  if ($exit -ne 0) { throw "the install through the window ended with exit $exit" }
+  if ($pageObs.Count -eq 0) { Save-Screen 'no-page'; throw 'the reader never saw the new-install page' }
+  if (@($pageObs['Buttons']) -notcontains 'Licence (MIT)') { throw "the reader did not find the Licence link, so what it read is not the page: $(@($pageObs['Buttons']) -join ', ')" }
+  if (@($pageObs['Options']).Count -gt 0) { throw 'the new-install page offers an Options link' }
+  if (@($pageObs['Browse']).Count -gt 0) { throw 'the new-install page offers a Browse button' }
+  if (@($pageObs['Fields']).Count -gt 0) { throw 'the new-install page shows a folder field' }
+  if (-not (Test-Installed $DefaultDir)) { throw "no program and uninstaller in $DefaultDir" }
+  Assert-OneInstallation $DefaultDir (Get-EmbeddedVersion $Installer)
+  Write-Log "  the page offered: $(@($pageObs['Buttons']) -join ', '); no Options, no Browse, no folder field; the program is in the standard folder and nowhere else"
 }
 
-# The same, with the folder given on the command line (/D=): the page keeps it and shows it in its read-only field once Options is open.
+# /D through the window: naming the standard folder is an ordinary install; naming another folder shows the refusal's page, whose
+# action is Close, which ends Setup with exit code 2, with nothing made.
 $Checks["quick_install_folder_from_d"] = {
   Reset-World
-  $chosen = Join-Path $Work 'MU-options\Petalock'
-  $dObs = @{}
-  $reader = {
-    param($d)
-    if ($dObs.Count -gt 0) { return }
-    if ((Get-DialogText $d) -notlike '*What Setup will do*') { return }
-    $options = @($d.Kids | Where-Object { $_.Visible -and $_.Text -eq 'Options' })[0]
-    if (-not $options) { throw 'the new-install page has no Options link' }
-    [SmokeDlg]::Click($options.Handle)
-    Start-Sleep -Milliseconds 1000
-    $now = @(Get-Dialogs | Where-Object { $_.Handle -eq $d.Handle })[0]
-    $dObs['Field'] = (@($now.Kids | Where-Object { $_.Class -eq 'Edit' -and $_.Visible })[0]).Text
-  }
-  $p = Start-Tracked $Installer @("/D=$chosen")
-  [void](Drive-Wizard $p 'install' $false '' $null 240 $false $reader)
-  if ((Get-ExitCode $p) -ne 0) { throw 'the install into the folder given with /D ended with an error' }
-  if ($dObs.Count -eq 0) { Save-Screen 'no-options-d'; throw 'the reader never saw the new-install page' }
-  if ($dObs['Field'] -ne $chosen) { throw "Options shows '$($dObs['Field'])', not the folder given ($chosen)" }
-  if (-not (Test-Installed $chosen)) { throw "no program and uninstaller in the chosen folder $chosen" }
-  if ([System.IO.Directory]::Exists($DefaultDir)) { throw 'the install also made the default folder' }
-  Uninstall-AsWindowsDoes $chosen
-  Write-Log "  /D kept: Options showed $chosen and the program landed there only"
+  $p = Start-Tracked $Installer @("/D=$DefaultDir")
+  [void](Drive-Wizard $p 'install' $false '' $null 240)
+  if ((Get-ExitCode $p) -ne 0) { throw 'the install with /D naming the standard folder ended with an error' }
+  if (-not (Test-Installed $DefaultDir)) { throw "no program and uninstaller in the standard folder $DefaultDir" }
+  Assert-OneInstallation $DefaultDir (Get-EmbeddedVersion $Installer)
+  Reset-World
+  $other = Join-Path $Work 'MU-options\Petalock'
+  $p = Start-Tracked $Installer @("/D=$other")
+  $d = Wait-PageText $p '*Petalock installs only in its standard folder for your account.*'
+  Start-Sleep -Seconds 1
+  $next = ([SmokeDlg]::Text([SmokeDlg]::Item($d.Handle, 1)) -replace '&', '')
+  if ($next -ne 'Close') { throw "the refusal's action is '$next', not 'Close'" }
+  [void][SmokeDlg]::Press($d.Handle, [SmokeDlg]::Item($d.Handle, 1))
+  if (-not $p.WaitForExit(60000)) { try { $p.Kill() } catch { }; throw 'Close on the refusal did not end Setup' }
+  $code = Get-ExitCode $p
+  if ($code -ne 2) { throw "Close on the refusal ended Setup with exit $code, not 2" }
+  if ([System.IO.Directory]::Exists($other) -or [System.IO.Directory]::Exists($DefaultDir)) { throw 'the refused install made a folder' }
+  if (Get-UninstallValue 'DisplayName') { throw 'the refused install left an uninstall entry' }
+  Write-Log '  /D naming the standard folder installed; /D naming another folder showed the refusal with Close, exit 2, nothing made'
 }
 
 # /P shows progress and ends by itself (no Finish click) with exit 0; /S shows no window and starts nothing; both end with an error
@@ -2352,7 +2757,7 @@ $Checks["quiet_installs_return_exit_codes_and_launch_nothing"] = {
     $p = Start-Tracked $Installer ($flags + @("/D=$State"))
     if (-not $p.WaitForExit(120000)) { try { $p.Kill() } catch { }; throw "the $($flags[0]) install into the state folder did not end by itself" }
     $code = Get-ExitCode $p
-    if ($code -eq 0) { throw "the $($flags[0]) install into the state folder exited 0" }
+    if ($code -ne 2) { throw "the $($flags[0]) install into the state folder exited $code, not 2 (Task 13f, amended: it names a folder that is not the standard one)" }
     Assert-Unchanged $before (Get-InstallState $DefaultDir) "the program after the refused $($flags[0]) install"
     Write-Log "  $($flags[0]) into the state folder: refused with exit $code, nothing changed"
   }
@@ -2447,10 +2852,10 @@ $Checks["a_completed_step_puts_words_in_the_status_line"] = {
 # Second fix round, re-check finding 1: Windows refuses the installer's entry in Installed apps (this account is denied the right,
 # on the real registry of the runner, in a try with the right given back in the finally). No advice ever says to delete a folder, and
 # what the installer does is checked here.
-#  - A fresh attempt (a made-up folder, with a made-up file beside it, and the planted state folder, which is also named Petalock):
-#    the install ends with an error, only the files that attempt wrote are gone (the folder it made is left, empty), the file
-#    beside it and the state folder are unchanged, no entry exists, and once the right is back the same install works (it is not
-#    refused for a folder that holds files and no entry).
+#  - A fresh attempt (the standard folder, with a made-up file beside it in Programs, and the planted state folder, which is also named
+#    Petalock): the install ends with an error, only the files that attempt wrote are gone (the folder it made is left, empty), the
+#    file beside it and the state folder are unchanged, no entry exists, and once the right is back the same install works (it is not
+#    refused for a folder that holds files and no entry). (Task 13f, amended: Setup has no other folder to try it in.)
 #  - An update in place (the default folder holds an install and a made-up added file): the update ends with an error, the program,
 #    its uninstaller, the added file and the earlier entry are all still there, and once the right is back the same update works.
 $Checks["a_refused_registration_keeps_everything_but_the_files_this_attempt_wrote"] = {
@@ -2459,10 +2864,10 @@ $Checks["a_refused_registration_keeps_everything_but_the_files_this_attempt_wrot
   [void][Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\Uninstall').Close()
   $want = Get-EmbeddedVersion $Installer
 
-  $parent = Join-Path $Work 'MU-fresh'
-  $dir = Join-Path $parent 'Petalock'
+  $dir = $DefaultDir
+  $parent = Split-Path $dir
   $sentinel = Join-Path $parent 'MU-sentinel.txt'
-  Write-Utf8 $sentinel 'MU-sentinel'
+  New-MadeFile $sentinel 'MU-sentinel'
   $planted = New-StateFixture
   $code = $null
   Set-RegDeny $UninstallParent 'CreateSubKey'
@@ -2608,9 +3013,9 @@ $Checks["remove_first_with_an_added_file_leaves_the_install_intact"] = {
   Write-Log '  remove-first with an added file: refused on the page, the install intact, then updated in place once the box was unticked'
 }
 
-# Finding 22: Tab and Enter through the real dialog. On a new install Tab visits Options, Licence, Install and Cancel in that order
-# (hidden controls skipped); on the newer-version screen Cancel has the focus and is the default, so Enter ends Setup and the
-# installed (later) version is left alone.
+# Finding 22: Tab and Enter through the real dialog. On a new install Tab visits Licence, Install and Cancel in that order (hidden
+# controls skipped; Task 13f, amended: there is no Options link and no Browse button, and Tab never stops on either); on the
+# newer-version screen Cancel has the focus and is the default, so Enter ends Setup and the installed (later) version is left alone.
 $Checks["keyboard_tab_order_and_default_buttons_on_the_real_dialog"] = {
   Assert-VersionPair
   Reset-World
@@ -2621,10 +3026,14 @@ $Checks["keyboard_tab_order_and_default_buttons_on_the_real_dialog"] = {
   for ($i = 0; $i -lt 10; $i++) { $seenFocus += (Get-FocusedText $d); Send-Key $d 0x09 }
   Write-Log "  Tab walk on the new-install page: $($seenFocus -join ' > ')"
   $at = -1
-  foreach ($want in @('Options', 'Licence (MIT)', 'Install', 'Cancel')) {
+  foreach ($want in @('Licence (MIT)', 'Install', 'Cancel')) {
     $next = [array]::IndexOf($seenFocus, $want, $at + 1)
     if ($next -lt 0) { throw "Tab never reached '$want' after the earlier stops: $($seenFocus -join ' > ')" }
     $at = $next
+  }
+  foreach ($gone in @('Options', 'Browse')) {
+    $stops = @($seenFocus | Where-Object { $_ -like "$gone*" })
+    if ($stops.Count -gt 0) { throw "Tab reached '$gone' on a new install, which has no such control: $($seenFocus -join ' > ')" }
   }
   [void][SmokeDlg]::Press($d.Handle, [SmokeDlg]::Item($d.Handle, 2))
   if (-not $p.WaitForExit(60000)) { throw 'the installer did not end after Cancel' }
@@ -2647,6 +3056,7 @@ $Checks["keyboard_tab_order_and_default_buttons_on_the_real_dialog"] = {
 
 Write-Log "installer-smoke: installer $([System.IO.Path]::GetFileName($Installer)), $($selected.Count) checks, log $LogPath"
 Write-Log ("installer-smoke: installer SHA-256 " + (Get-Sha256 $Installer))
+Write-Log "installer-smoke: token $(Get-TokenDescription)"
 $failed = 0
 $ran = 0
 foreach ($name in $selected) {

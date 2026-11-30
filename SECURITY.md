@@ -142,8 +142,8 @@ don't suggest turning Smart App Control off for it. Code signing and automatic u
 
 Setup installs for your Windows account only, without administrator rights. It writes:
 
-- its program folder, by default `%LOCALAPPDATA%\Programs\Petalock` (another folder can be chosen under Options, or with
-  `/D`);
+- its program folder, always `%LOCALAPPDATA%\Programs\Petalock` (Windows' Local AppData folder for your account): Setup
+  has no folder to choose, and a `/D` that names any other folder is refused;
 - its uninstall entry, `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Petalock`, which also remembers the
   program folder for the next upgrade;
 - its Start menu shortcut, and a desktop shortcut only for a silent or passive install (`/S` or `/P`);
@@ -154,14 +154,36 @@ If Microsoft Edge WebView2 is missing (Windows 11 includes it), setup runs Micro
 setup and is checked at build time by Microsoft's own signature. It installs Microsoft's shared WebView2 Runtime, which
 other apps use too; what it changes on the PC is Microsoft's, and uninstalling Petalock leaves it.
 
-Setup refuses a program folder that is Petalock's own folder or inside it, either of the two folders named after the app's
+**Why one folder.** A program folder that other Windows accounts on the same PC can change would let one of them replace
+`petalock.exe` or `uninstall.exe`, and the shortcut, "start with Windows" and the next upgrade would then run that program
+as you: the program that asks for your master password. A folder inside your own profile is not open to other ordinary
+accounts (Windows gives only you, the system and administrators the right to change what is in it), so Setup installs only
+there. This rests on an assumption, stated so it can be checked: the folder Setup really writes to (after any redirection of
+Local AppData) and the folders above it inside your profile keep the profile's protection, and no other ordinary account has
+been given a right in them. Setup does not judge the permissions of those folders, and it changes no folder's or file's
+permissions. It does not defend against an administrator, a program already running as you, you yourself, or an account
+someone deliberately gave rights inside your profile: any of them can replace programs you run. Setup also refuses a
+standard folder on a drive that does not keep permissions (FAT32, exFAT), or whose drive it cannot ask.
+
+Setup refuses a `/D` that names any folder but the standard one (the standard folder, spelled in any letter case or with a
+trailing backslash, is accepted and changes nothing), and it reads the uninstall entry's install location once, before it
+decides anything, whatever `/D` says. An entry that names another folder, or one that is damaged (no install location, an
+opening quote with no closing one, an empty value), is refused: Setup never runs, deletes or changes a copy registered in
+another folder, and says so in words that name no path. A silent or passive run refuses with exit code 2 and one fixed line
+on the console; a window shows the same words with Close. The check is made again when the page is left, before "Uninstall
+Petalock instead" and before each step that changes anything; a refusal found that late is shown as a failure that says what
+was already changed, with no success page and no launch.
+
+Setup refuses a standard folder that is Petalock's own folder or inside it, either of the two folders named after the app's
 identifier (`%APPDATA%\io.github.sumguywhowantstobuild.petalock` and
 `%LOCALAPPDATA%\io.github.sumguywhowantstobuild.petalock`, where the app's web view keeps its data), a vault folder or a
-folder inside one, or any folder that already holds files and isn't Petalock's own installation. It checks the folder,
-through any junction or link on the way, before each install, upgrade and uninstall, before its first write or removal.
-With Petalock running, an interactive setup or uninstall asks you to quit it from its icon by the clock, with Retry and
-Cancel; it never ends Petalock itself, and Cancel leaves everything as it was. A silent one exits with an error before
-changing anything.
+folder inside one, a link or junction, or a folder that already holds files and isn't Petalock's own installation (the words
+then say, without a path, what you can do: close Petalock and any window showing the folder, remove Petalock from Installed
+apps if it is listed, then run Setup again). It checks the folder, through any junction or link on the way, before each
+install, upgrade and uninstall, before its first write or removal. With Petalock running, an interactive setup or uninstall
+asks you to quit it from its icon by the clock, with Retry and Cancel; it never ends Petalock itself, and Cancel leaves
+everything as it was. A silent one exits with an error before changing anything. The uninstaller you start from Installed
+apps keeps its own rule for the folder it was installed in, and its own words.
 
 An upgrade installs over the same folder and keeps your vaults, the list of vaults, settings, Petalock's records and the
 "start with Windows" entry.
@@ -886,9 +908,10 @@ tests and build; the three slow checks that are run on purpose are left out) and
 dependencies). A separate job drives the real release app on Windows end to end (setup, unlock, saving a copied key,
 backup and restore, signing in to a site) and checks that a normal launch opens no debugging port and that the shipped
 app grants only its listed commands. Another job builds the installer from the same commit and runs its smoke checks on
-those exact bytes on a clean runner: the default, a chosen and each refused folder, a list of everything setup wrote, an
-upgrade between two versions and a downgrade, the uninstall with and without the app-data box, junctions, held and
-read-only copies, and Petalock running during each. The site's tests check the download page's and the guide's words,
+those exact bytes on a clean runner: the standard folder (a new install, a repair, `/D` naming it), a `/D` that names another
+folder, an uninstall entry that names another folder or is damaged, each state of the standard folder that is refused, who
+may write what setup installed, a list of everything setup wrote, an upgrade between two versions and a downgrade, the
+uninstall with and without the app-data box, junctions, held and read-only copies, and Petalock running during each. The site's tests check the download page's and the guide's words,
 links and headers, and that a page loads nothing from another site. A release is built only by the release workflow,
 from a protected tag on `main`, after every one of those jobs passed on that commit ([RELEASING.md](RELEASING.md)).
 Per the spec, a release only counts as "reviewed" when a written walk-through of this file against the code is signed

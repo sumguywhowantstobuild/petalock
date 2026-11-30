@@ -135,6 +135,114 @@
                   ]
     },
     {
+        "text":  "Petalock installs only in its standard folder for your account.",
+        "weight":  600,
+        "em":  12,
+        "width":  452,
+        "w":  [
+                  378,
+                  456,
+                  535,
+                  616,
+                  699
+              ],
+        "h":  [
+                  15,
+                  20,
+                  25,
+                  30,
+                  32
+              ],
+        "pitch":  [
+                      15,
+                      20,
+                      25,
+                      30,
+                      32
+                  ]
+    },
+    {
+        "text":  "A copy of Petalock is registered in another folder. It must be removed before this one can be installed.",
+        "weight":  600,
+        "em":  12,
+        "width":  452,
+        "w":  [
+                  639,
+                  779,
+                  913,
+                  1050,
+                  1197
+              ],
+        "h":  [
+                  30,
+                  40,
+                  50,
+                  60,
+                  64
+              ],
+        "pitch":  [
+                      15,
+                      20,
+                      25,
+                      30,
+                      32
+                  ]
+    },
+    {
+        "text":  "Setup found a damaged Petalock entry for this account and stopped. Nothing was changed.",
+        "weight":  600,
+        "em":  12,
+        "width":  452,
+        "w":  [
+                  572,
+                  693,
+                  818,
+                  940,
+                  1068
+              ],
+        "h":  [
+                  30,
+                  40,
+                  50,
+                  60,
+                  64
+              ],
+        "pitch":  [
+                      15,
+                      20,
+                      25,
+                      30,
+                      32
+                  ]
+    },
+    {
+        "text":  "Petalock’s folder for your account can’t be used right now. Close Petalock and any window showing that folder. If Petalock is listed in Installed apps, remove it there, then run Setup again. Nothing was changed.",
+        "weight":  600,
+        "em":  12,
+        "width":  452,
+        "w":  [
+                  1313,
+                  1586,
+                  1864,
+                  2151,
+                  2444
+              ],
+        "h":  [
+                  60,
+                  60,
+                  75,
+                  90,
+                  96
+              ],
+        "pitch":  [
+                      15,
+                      20,
+                      25,
+                      30,
+                      32
+                  ]
+    },
+    {
         "text":  "Petalock 0.10.10 is installed here. Make sure Setup has write access to this folder, then choose Retry. Nothing was changed.",
         "weight":  600,
         "em":  12,
@@ -145,6 +253,33 @@
                   1095,
                   1266,
                   1437
+              ],
+        "h":  [
+                  30,
+                  40,
+                  50,
+                  60,
+                  64
+              ],
+        "pitch":  [
+                      15,
+                      20,
+                      25,
+                      30,
+                      32
+                  ]
+    },
+    {
+        "text":  "Make sure this Windows account can add files to Petalock’s folder, then choose Retry. Nothing was changed.",
+        "weight":  600,
+        "em":  12,
+        "width":  452,
+        "w":  [
+                  679,
+                  819,
+                  965,
+                  1116,
+                  1265
               ],
         "h":  [
                   30,
@@ -179,6 +314,60 @@
                   25,
                   30,
                   32
+              ],
+        "pitch":  [
+                      15,
+                      20,
+                      25,
+                      30,
+                      32
+                  ]
+    },
+    {
+        "text":  "Petalock’s folder can’t be used. The earlier version was already removed, so Petalock isn’t installed. Close any window showing its folder, then run Setup again.",
+        "weight":  400,
+        "em":  12,
+        "width":  452,
+        "w":  [
+                  832,
+                  1040,
+                  1247,
+                  1464,
+                  1689
+              ],
+        "h":  [
+                  30,
+                  40,
+                  50,
+                  60,
+                  64
+              ],
+        "pitch":  [
+                      15,
+                      20,
+                      25,
+                      30,
+                      32
+                  ]
+    },
+    {
+        "text":  "Petalock’s folder can’t be used right now, so Setup stopped before it changed Petalock. Close any window showing its folder, then run Setup again.",
+        "weight":  400,
+        "em":  12,
+        "width":  452,
+        "w":  [
+                  773,
+                  967,
+                  1165,
+                  1360,
+                  1570
+              ],
+        "h":  [
+                  30,
+                  40,
+                  50,
+                  60,
+                  64
               ],
         "pitch":  [
                       15,
@@ -270,16 +459,16 @@
                   ]
     },
     {
-        "text":  "Windows refused Petalock’s entry in Installed apps, and Setup could not remove every file it copied. Run Setup again and choose another folder under Options.",
+        "text":  "Some copied files remain. Close Petalock and any window showing its folder, remove Petalock from Installed apps if it is listed, then run Setup again.",
         "weight":  400,
         "em":  12,
         "width":  452,
         "w":  [
-                  836,
-                  1049,
-                  1263,
-                  1476,
-                  1705
+                  782,
+                  982,
+                  1176,
+                  1375,
+                  1587
               ],
         "h":  [
                   30,
@@ -307,6 +496,33 @@
                   1192,
                   1393,
                   1609
+              ],
+        "h":  [
+                  30,
+                  40,
+                  50,
+                  60,
+                  64
+              ],
+        "pitch":  [
+                      15,
+                      20,
+                      25,
+                      30,
+                      32
+                  ]
+    },
+    {
+        "text":  "Setup couldn’t write one of Petalock’s files, so it removed the files it had just copied. Run Setup again to try once more.",
+        "weight":  400,
+        "em":  12,
+        "width":  452,
+        "w":  [
+                  625,
+                  784,
+                  942,
+                  1103,
+                  1276
               ],
         "h":  [
                   30,
@@ -2258,60 +2474,6 @@
                   25,
                   30,
                   32
-              ],
-        "pitch":  [
-                      15,
-                      20,
-                      25,
-                      30,
-                      32
-                  ]
-    },
-    {
-        "text":  "Setup couldn’t write one of Petalock’s files, so it removed the files it had just copied. Run Setup again to try once more.",
-        "weight":  400,
-        "em":  12,
-        "width":  452,
-        "w":  [
-                  625,
-                  784,
-                  942,
-                  1103,
-                  1276
-              ],
-        "h":  [
-                  30,
-                  40,
-                  50,
-                  60,
-                  64
-              ],
-        "pitch":  [
-                      15,
-                      20,
-                      25,
-                      30,
-                      32
-                  ]
-    },
-    {
-        "text":  "Setup couldn’t write one of Petalock’s files, and could not remove every file it copied. Run Setup again and choose another folder under Options.",
-        "weight":  400,
-        "em":  12,
-        "width":  452,
-        "w":  [
-                  761,
-                  954,
-                  1146,
-                  1341,
-                  1552
-              ],
-        "h":  [
-                  30,
-                  40,
-                  50,
-                  60,
-                  64
               ],
         "pitch":  [
                       15,

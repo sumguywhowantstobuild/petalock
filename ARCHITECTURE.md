@@ -751,6 +751,36 @@ Each rule names the tests that pin it. Spec 9 and the spec-to-test map behind th
 25. **`unsafe` only in `os::win`.** The crate root has `#![deny(unsafe_code)]`, which the compiler enforces; that one
     module opts out, and each block carries a `// SAFETY:` comment.
 
+## The installer
+
+`crates/petalock-desktop/windows/` holds Setup: `installer.nsi` (Tauri's NSIS template with Petalock's changes, each marked),
+`hooks.nsh` (the folder and uninstall-entry logic) and `setup-ui.nsh` (its one page and its receipt). Setup is per-user (no
+administrator prompt) and has **one destination**, `%LOCALAPPDATA%\Programs\Petalock` (Windows' Local AppData for the
+installing account), computed once in `PetalockSettleDestination`; every route (pages, `/S`, `/P`, a new install, an update,
+a repair, remove-first, "Uninstall Petalock instead") uses that path, and nothing else assigns the install folder. There is
+no folder to choose. A `/D` that names another folder is refused; naming the standard folder (any letter case, trailing
+backslashes) is accepted and changes nothing.
+
+The protection is the profile: Windows gives no other ordinary account the right to change anything in a user's profile
+folder. So another ordinary account on the PC cannot replace, rename or redirect the standard folder, its parents inside the
+profile, or the files Setup writes there. This rests on one assumption: the folder Setup really writes to (after any
+redirection of Local AppData) and its parents keep the profile's protection, and no other ordinary account was given a right
+in them. Setup does not judge the permissions of the folders above the standard one, and it changes no folder's or file's
+permissions (it does refuse a standard folder on a volume that does not keep permissions, `FILE_PERSISTENT_ACLS`, asked of
+the volume the folder is really on). An administrator, a program already running as the person, or an account someone
+deliberately gave rights inside the profile can replace programs the person runs: outside the assumption, by design.
+
+The uninstall entry's `InstallLocation` is read **once**, before the case is chosen, whatever `/D` says (`PetalockReadRecord`:
+no entry, the standard folder, another folder, or damaged). The mode and the old uninstaller use that read. An entry naming
+another folder, or a damaged one, is refused with its own words: Setup never runs, deletes or changes a copy registered
+elsewhere. Task 1's folder guard (no link or junction, not Petalock's data or a vault, provably empty for a new install, the
+recorded installation for maintenance) runs on the standard folder. The one rule (`PetalockCheckDestination`) runs in
+`.onInit`, when the page is left, before "Uninstall Petalock instead" and before each section that changes anything; a refusal
+that late is the failure page, which says what was already changed. After remove-first the replacement is a new install: the
+state after the old uninstaller (no entry left, the folder empty or gone) is checked before any file is written, and a failed
+new install takes out the entry it wrote. The standalone uninstaller keeps Task 1's recorded-folder rule and its own words (its
+copy of the shared helpers is built with `!if "${UN}" == "un."`).
+
 ## Where the "why" lives
 
 | Topic | Spec section |

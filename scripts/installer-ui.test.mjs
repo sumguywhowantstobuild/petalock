@@ -66,17 +66,20 @@ test("path_checks_and_maintenance_decisions_run_without_page_controls", () => {
   const check = fn(ui(), "PetalockCheckAll");
   const preflight = fn(read(HOOKS), "\\$\\{UN\\}PetalockPreflight");
   assert.ok(decide.length > 100 && check.length > 100 && preflight.length > 50, "the three functions are there");
-  for (const [name, body] of [["PetalockDecide", decide], ["PetalockCheckAll", check]]) {
+  // Task 13f (amended): the destination rule and the guard are one function, and it touches no control either.
+  const destination = fn(ui(), "PetalockCheckDestination");
+  assert.ok(destination.length > 100, "the destination check is there");
+  for (const [name, body] of [["PetalockDecide", decide], ["PetalockCheckAll", check], ["PetalockCheckDestination", destination]]) {
     assert.ok(!PAGE_CONTROLS.test(body), `${name} touches a page control`);
     assert.ok(!/MessageBox/.test(body), `${name} shows a box (a silent run must not)`);
   }
-  // .onInit decides before any page exists; every install section checks again with the same guard.
+  // .onInit decides before any page exists; every install section checks again with the same destination rule.
   const onInit = fn(template(), "\\.onInit");
   assert.match(onInit, /Call PetalockDecide/);
   assert.match(onInit, /Call PetalockPreflight/);
   assert.ok(onInit.indexOf("Call PetalockDecide") < onInit.indexOf("Call PetalockPreflight") || onInit.indexOf("Call PetalockPreflight") < onInit.indexOf("Call PetalockDecide"));
   for (const name of ["PetalockRemoveOld", "WebView2", "Install"]) {
-    assert.match(section(name).split("\n").slice(0, 3).join("\n"), /Call PetalockPreflight/, `${name} starts with the check`);
+    assert.match(section(name).split("\n").slice(0, 6).join("\n"), /!insertmacro PETALOCK_SECTION_CHECK (remove_old|webview2|files)/, `${name} starts with the check`);
   }
   // The page's own leave runs the same checks first, then leaves.
   const leave = fn(ui(), "PetalockMainLeave");
@@ -105,20 +108,22 @@ test("slash_p_shows_progress_slash_s_shows_nothing_and_both_return_exit_codes", 
   assert.match(read(HOOKS), /PETALOCK_CONSOLE "Petalock cannot use this folder\. Nothing was changed\."/);
 });
 
-test("slash_d_the_remembered_folder_and_the_per_user_default_are_kept", () => {
+test("slash_d_names_only_the_standard_folder_and_the_per_user_default_is_kept", () => {
   const onInit = fn(template(), "\\.onInit");
-  // Tauri issue #6928: the template must not overwrite /D. NSIS sets $INSTDIR from /D before .onInit; the default and the
-  // remembered folder are taken only while it is still the placeholder.
-  assert.match(onInit, /\$\{If\} \$INSTDIR == "\$\{PLACEHOLDER_INSTALL_DIR\}"\n[\s\S]*StrCpy \$INSTDIR "\$LOCALAPPDATA\\Programs\\\$\{PRODUCTNAME\}"[\s\S]*Call RestorePreviousInstallLocation\n\s*\$\{EndIf\}/);
-  assert.match(code(template()).join("\n"), /!define PLACEHOLDER_INSTALL_DIR "placeholder\\\$\{PRODUCTNAME\}"\nInstallDir "\$\{PLACEHOLDER_INSTALL_DIR\}"/);
-  // The page never writes $INSTDIR except from Browse (the folder the person picked), and the Options field only shows it.
+  // Task 13f (amended): NSIS sets $INSTDIR from /D before .onInit; one function settles the destination (the standard folder, or a
+  // refusal for any other /D and for a record that names another folder), and nothing else ever assigns the install folder
+  // (installer-folder.test.mjs pins every route). The per-user default is that standard folder, computed once.
+  assert.match(onInit, /Call PetalockSettleDestination/);
+  assert.match(code(read(HOOKS)).join("\n") + code(ui()).join("\n"), /StrCpy \$PetalockStd "\$LOCALAPPDATA\\Programs\\\$\{PRODUCTNAME\}"/);
+  // (Review finding 7: NSIS's default is the standard folder itself; there is no placeholder to exempt.)
+  assert.match(code(template()).join("\n"), /^InstallDir "\$LOCALAPPDATA\\Programs\\\$\{PRODUCTNAME\}"$/m);
+  assert.ok(!/PLACEHOLDER_INSTALL_DIR/.test(code(template()).join("\n")));
+  // The page never writes $INSTDIR: there is no folder to choose.
   const show = fn(ui(), "PetalockMainShow");
   assert.ok(!/StrCpy \$INSTDIR/.test(show), "the page's show does not overwrite the folder");
-  const writes = code(ui()).filter((line) => /StrCpy \$INSTDIR/.test(line));
-  const inBrowse = code(fn(ui(), "PetalockOnBrowse")).filter((line) => /StrCpy \$INSTDIR/.test(line));
-  assert.ok(writes.length >= 1 && writes.length === inBrowse.length, "the folder is set only in Browse");
+  assert.deepEqual(code(ui()).filter((line) => /StrCpy \$INSTDIR/.test(line)), [], "the page's file sets the folder nowhere");
   // The folder the page offers is checked by the same guard before anything is written.
-  assert.match(fn(ui(), "PetalockCheckAll"), /Call PetalockGuardFolder/);
+  assert.match(fn(ui(), "PetalockCheckDestination"), /Call PetalockGuardFolder/);
 });
 
 test("the_three_plan_lines_are_the_operations_the_script_runs_in_their_real_order", () => {
@@ -241,8 +246,10 @@ test("blocked_and_failed_states_have_their_words_and_their_way_out", () => {
   for (const w of [
     "Not enough space on drive ",
     "Free some space, then choose Retry.",
-    "Setup can’t write to this folder. Choose another one.",
+    "Make sure this Windows account can add files to Petalock’s folder, then choose Retry.",
     "Setup can’t write to Petalock’s folder",
+    "Petalock installs only in its standard folder for your account.",
+    "Petalock’s folder for your account can’t be used right now.",
     "Close Petalock, then try again.",
     "Setup never closes it for you.",
     "right-click it, then Quit",
@@ -253,13 +260,17 @@ test("blocked_and_failed_states_have_their_words_and_their_way_out", () => {
   ]) assert.ok(words.includes(w), `words: ${w}`);
   // Low space names the drive and both numbers; the free space is asked of the drive the folder is on.
   const check = fn(ui(), "PetalockCheckAll");
+  const destination = fn(ui(), "PetalockCheckDestination");
   assert.match(check, /GetDiskFreeSpaceExW/);
   assert.match(check, /StrCpy \$PetalockProblem "space"/);
   assert.match(check, /StrCpy \$PetalockProblem "write"/);
   assert.match(check, /StrCpy \$PetalockProblem "running"/);
-  assert.match(check, /StrCpy \$PetalockProblem "folder"/);
-  // Order: the folder rules first (nothing is asked of a folder that is refused), then the program running, then space and write access.
-  assert.ok(check.indexOf('"folder"') < check.indexOf('"running"') && check.indexOf('"running"') < check.indexOf('"space"') && check.indexOf('"space"') < check.indexOf('"write"'));
+  assert.match(destination, /StrCpy \$PetalockProblem "folder"/);
+  assert.match(destination, /StrCpy \$PetalockProblem \$PetalockRefusal/);
+  // Order: the destination rule and the folder rules first (nothing is asked of a folder that is refused), then the program running,
+  // then space and write access.
+  assert.ok(check.indexOf("Call PetalockCheckDestination") < check.indexOf('"running"') && check.indexOf('"running"') < check.indexOf('"space"') && check.indexOf('"space"') < check.indexOf('"write"'));
+  assert.ok(destination.indexOf("PetalockDestinationRule") < destination.indexOf("PetalockGuardFolder") && destination.indexOf("PetalockGuardFolder") < destination.indexOf("PetalockCheckVolume"));
   // Write access is asked without writing: the nearest folder that exists is opened for adding files and folders.
   assert.match(fn(ui(), "PetalockCanWrite"), /CreateFileW\(w "\$PetalockA", i 0x6,/);
   // A running Petalock is never ended; Retry checks again (the same leave), Cancel stays.
@@ -325,18 +336,19 @@ test("the_uninstaller_keeps_its_layout_and_only_its_words_are_clarified", () => 
 
 test("tab_order_enter_and_the_default_button_follow_the_design_notes", () => {
   const show = fn(ui(), "PetalockMainShow");
-  // Creation order is tab order: Options, folder field, Browse, Licence, then the wizard's own Install and Cancel.
-  const order = ["PetalockHOptions", "PetalockHField", "PetalockHBrowse", "PetalockHOther", "PetalockHUninst", "PetalockHLicence"].map((v) => show.search(new RegExp(`StrCpy \\$${v} |Pop \\$${v}\\b`)));
+  // Creation order is tab order (Task 13f, amended: no Options link, no folder field to choose with, no Browse): the maintenance link
+  // and its box, the blocked state's details and Copy details, Licence, then the wizard's own action and Cancel.
+  const order = ["PetalockHOther", "PetalockHUninst", "PetalockHCheck", "PetalockHField", "PetalockHCopy", "PetalockHLicence"].map((v) => show.search(new RegExp(`StrCpy \\$${v} |Pop \\$${v}\\b`)));
   assert.ok(order.every((n) => n >= 0), `all controls are created: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order, "created in tab order");
   // The grey band is a non-focusable static (no WS_TABSTOP), behind the buttons; the bitmap too.
   assert.match(show, /band/i);
   assert.match(fn(ui(), "PetalockFrame"), /SetWindowPos[^\n]*\$0, p 0/, "the wizard's buttons are raised above the page");
-  // Enter on Browse or a link activates that control: they are real buttons and links of the page, so the dialog's default
+  // Enter on a link activates that control: they are real buttons and links of the page, so the dialog's default
   // button is Install only when none of them has the focus; on a newer-version screen Cancel is the default.
-  assert.match(show, /\$\{NSD_OnClick\} \$PetalockHBrowse PetalockOnBrowse/);
   assert.match(show, /\$\{NSD_OnClick\} \$PetalockHLicence PetalockOnLicence/);
-  assert.match(show, /\$\{NSD_OnClick\} \$PetalockHOptions PetalockOnOptions/);
+  assert.match(show, /\$\{NSD_OnClick\} \$PetalockHOther PetalockOnOther/);
+  assert.match(show, /\$\{NSD_OnClick\} \$PetalockHCopy PetalockOnCopy/);
   assert.match(show, /BM_SETSTYLE|DM_SETDEFID|PetalockCancelDefault/);
   // The receipt: the Open Petalock box comes before Finish and is checked by default; Finish starts the program only when ticked.
   const end = fn(ui(), "PetalockEndShow");

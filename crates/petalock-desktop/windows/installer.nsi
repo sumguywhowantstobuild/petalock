@@ -7,10 +7,10 @@
 ; started before any hook, the default folder is fixed here, and CheckIfAppIsRunning offers to kill the program and
 ; kills it without asking when silent.
 ;   1. The default folder is %LOCALAPPDATA%\Programs\Petalock (Tauri's own, %LOCALAPPDATA%\Petalock, is the state folder).
-;   2. The folder in force (/D, remembered location, the one page's Options, upgrade) is checked before each operation:
-;      .onInit, the page when it is left, the old uninstaller an upgrade runs, the first lines of the three sections (the
-;      old uninstaller, WebView2 and Install), un.onInit, and Section Uninstall. Nothing is written first: the check is
-;      the first thing each of them does.
+;   2. The folder in force is checked before each operation: .onInit, the page when it is left, "Uninstall Petalock instead", the
+;      old uninstaller an upgrade runs, the first lines of the three sections (the old uninstaller, WebView2 and Install), un.onInit,
+;      and Section Uninstall. Nothing is written first: the check is the first thing each of them does. (Plan 5, Task 13f, amended
+;      2026-11-30: Setup has ONE destination, the standard folder, whatever /D says; the folder in force for Setup is never chosen.)
 ;   3. CheckIfAppIsRunning (which ends the program) is not used; PetalockEnsureNotRunning never ends it.
 ;   4. The uninstaller first cleans open\ (un.PetalockCleanOpen), stops before removing anything if a copy is left, then
 ;      deletes the program and stops if it is still there (before its uninstaller, its entry or any other file goes, so the
@@ -46,6 +46,13 @@
 ;      at its start) removes exactly the files it wrote, by name and never a folder (PetalockRollBackFreshFiles), so running
 ;      Setup again is not refused for a folder that holds files and no entry; an update removes nothing, and neither does a
 ;      Setup that ended before Section Install began to write ($PetalockWroteFiles). The page's advice never says to delete a folder.
+;  15. Plan 5, Task 13f (amended 2026-11-30): Setup installs only in its standard folder, %LOCALAPPDATA%\Programs\Petalock, so the
+;      folder field, Browse and the Options link are gone, the default and remembered-folder step of .onInit is one call
+;      (PetalockSettleDestination, hooks.nsh), and the uninstall entry's InstallLocation is read once, there. A /D naming another folder
+;      is refused, and so is an entry naming another folder or a damaged one (nothing of the old copy is run, deleted or changed).
+;      The destination rule runs again when the page is left, before "Uninstall Petalock instead" and before each section that
+;      changes anything (PETALOCK_SECTION_CHECK). After remove-first the replacement is a new install (PetalockAfterRemoval), and a
+;      failed new install takes out the entry it wrote. Setup changes no folder's or file's permissions.
 Unicode true
 ManifestDPIAware true
 ; Add in `dpiAwareness` `PerMonitorV2` to manifest for Windows 10 1607+ (note this should not affect lower versions since they should be able to ignore this and pick up `dpiAware` `true` set by `ManifestDPIAware true`)
@@ -122,6 +129,11 @@ Var NoShortcutMode
 ; Petalock: the additional plugins (nsis_tauri_utils) are added before the hooks, which call one of them.
 !addplugindir "${ADDITIONALPLUGINSPATH}"
 
+; Petalock (Task 13f, amended; review finding 7): Tauri's placeholder here is gone. NSIS's default is the REAL standard folder, which is
+; what $INSTDIR holds when no /D was given, so PetalockSettleDestination (hooks.nsh) compares whatever it holds with the standard folder
+; and nothing is exempt: a /D that spells the old placeholder is refused like any other folder.
+InstallDir "$LOCALAPPDATA\Programs\${PRODUCTNAME}"
+
 ; Petalock: included here (Tauri includes it at the top) because it uses the variables and defines above.
 {{#if installer_hooks}}
 !include "{{installer_hooks}}"
@@ -131,12 +143,6 @@ Name "${PRODUCTNAME}"
 ; Petalock: no "Nullsoft Install System" line at the bottom of the window (a space: an empty string brings NSIS's own back).
 BrandingText " "
 OutFile "${OUTFILE}"
-
-; We don't actually use this value as default install path,
-; it's just for nsis to append the product name folder in the directory selector
-; https://nsis.sourceforge.io/Reference/InstallDir
-!define PLACEHOLDER_INSTALL_DIR "placeholder\${PRODUCTNAME}"
-InstallDir "${PLACEHOLDER_INSTALL_DIR}"
 
 VIProductVersion "${VERSIONWITHBUILD}"
 VIAddVersionKey "ProductName" "${PRODUCTNAME}"
@@ -171,7 +177,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   !define MULTIUSER_INSTALLMODE_DEFAULT_REGISTRY_KEY "${UNINSTKEY}"
   !define MULTIUSER_INSTALLMODE_DEFAULT_REGISTRY_VALUENAME "CurrentUser"
   !define MULTIUSER_INSTALLMODEPAGE_SHOWUSERNAME
-  !define MULTIUSER_INSTALLMODE_FUNCTION RestorePreviousInstallLocation
+  ; Petalock (Task 13f, amended): Tauri's restore-the-remembered-folder function is gone (this mode is not built: installMode is currentUser).
   !define MULTIUSER_EXECUTIONLEVEL Highest
   !include MultiUser.nsh
 !endif
@@ -207,7 +213,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ; has one language and writes nothing but its uninstall key, so the key, and every read, write and delete of it, are gone.
 
 ; Installer pages, must be ordered as they appear
-; Petalock: 1. the one custom page (setup-ui.nsh): what Setup will do, Options, the update's choices and every blocked state.
+; Petalock: 1. the one custom page (setup-ui.nsh): what Setup will do, the update's choices and every blocked state.
 !define MUI_CUSTOMFUNCTION_GUIINIT PetalockGuiInit
 Page custom PetalockMainShow PetalockMainLeave
 
@@ -348,38 +354,25 @@ Function .onInit
 
   !insertmacro SetContext
 
-  ${If} $INSTDIR == "${PLACEHOLDER_INSTALL_DIR}"
-    ; Set default install location
-    !if "${INSTALLMODE}" == "perMachine"
-      ${If} ${RunningX64}
-        !if "${ARCH}" == "x64"
-          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
-        !else if "${ARCH}" == "arm64"
-          StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
-        !else
-          StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
-        !endif
-      ${Else}
-        StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
-      ${EndIf}
-    !else if "${INSTALLMODE}" == "currentUser"
-      ; Petalock: %LOCALAPPDATA%\Programs\Petalock, never %LOCALAPPDATA%\Petalock, which is the state folder.
-      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${PRODUCTNAME}"
-    !endif
-
-    Call RestorePreviousInstallLocation
-  ${EndIf}
-
+  ; Petalock (Task 13f, amended): Setup has ONE destination, %LOCALAPPDATA%\Programs\Petalock (never %LOCALAPPDATA%\Petalock, which
+  ; is the state folder). It is settled first, before any version decision, whatever /D says, and the uninstall entry's
+  ; InstallLocation is read here, once: the default and the remembered-folder step this template had are gone.
+  Call PetalockSettleDestination
 
   !if "${INSTALLMODE}" == "both"
     !insertmacro MULTIUSER_INIT
   !endif
 
+  ; Petalock: a silent or passive run that the destination rule refuses (a /D that names another folder, an entry that names another
+  ; folder or is damaged) exits with code 2 and one fixed line, before any version decision or change; a window shows the same
+  ; refusal on its first page.
+  Call PetalockQuietRefusal
+
   ; Petalock: what is installed decides the words and the choices (PetalockDecide touches no page control, so a silent run
   ; has it too: it never removes first, which only a person ticking a box in the window can ask for).
   Call PetalockDecide
 
-  ; Petalock: the folder in force, from /D, a remembered location or the default, is checked before anything is done, and
+  ; Petalock: the folder in force, which is the standard one, is checked before anything is done, and
   ; Petalock must not be running. A silent or passive run that fails here exits with an error before any change; a window has
   ; no box here: its page shows the same checks (PetalockCheckAll) with their way out, and every section checks again.
   ${If} ${Silent}
@@ -425,9 +418,13 @@ FunctionEnd
 ; one in the folder the uninstall key records, its command built and checked by PetalockBeforeOldUninstaller, and it runs before
 ; WebView2 and before any file (the order the three lines say). Cancel, Esc and the close button go off before it starts.
 Section PetalockRemoveOld
-  Call PetalockPreflight
-  ${If} $PetalockFailStep != ""
-    Return
+  ; Petalock (Task 13f, amended): the destination rule, the folder guard and the running check come first. The step a refusal here
+  ; blames is the one about to begin: the removal when it is going to run, else the first of the ones that follow (WebView2).
+  ${If} $PetalockRemoveFirst = 1
+  ${AndIf} $UpdateMode <> 1
+    !insertmacro PETALOCK_SECTION_CHECK remove_old
+  ${Else}
+    !insertmacro PETALOCK_SECTION_CHECK webview2
   ${EndIf}
   ; Petalock: never in update mode (/UPDATE keeps the Run value, the shortcuts and the opened copies of an install in place).
   ${If} $PetalockRemoveFirst = 1
@@ -467,16 +464,24 @@ Section PetalockRemoveOld
       Delete "$4\uninstall.exe"
       RMDir "$4"
     ${EndIf}
+    ; Petalock (Task 13f, amended): the old program is gone (its uninstaller finished and the program is not there): that is a fact the
+    ; failure page and the quiet line report whatever comes next, so it is recorded here, apart from the question below.
+    StrCpy $PetalockRemoved 1
+    ; From here the replacement is a NEW install. What the one read of the entry found at the start decided only which uninstaller
+    ; ran; the state after it is proved (the entry's key gone, the standard folder empty or gone) before any file is written, and the
+    ; mode becomes fresh, so a later failure is rolled back as a new install's.
+    Call PetalockAfterRemoval
+    ${If} $PetalockR <> 1
+      !insertmacro PETALOCK_FAILED_AS_IS remove_old
+      Return
+    ${EndIf}
     !insertmacro PETALOCK_DONE remove_old
   ${EndIf}
 SectionEnd
 
 Section WebView2
   ; Petalock: the first thing the section does, before WebView2's own installer can run or anything is written.
-  Call PetalockPreflight
-  ${If} $PetalockFailStep != ""
-    Return
-  ${EndIf}
+  !insertmacro PETALOCK_SECTION_CHECK webview2
   !insertmacro PETALOCK_BEGIN webview2
   ; Check if Webview2 is already installed and skip this section
   ${If} ${RunningX64}
@@ -610,10 +615,7 @@ SectionEnd
 Section Install
   ; Petalock: checked again before SetOutPath, which makes the folder; and CheckIfAppIsRunning (which ends the program)
   ; is not used.
-  Call PetalockPreflight
-  ${If} $PetalockFailStep != ""
-    Return
-  ${EndIf}
+  !insertmacro PETALOCK_SECTION_CHECK files
   !insertmacro PETALOCK_BEGIN files
   ; the first file: Cancel, Esc and the close button are off (if the WebView2 step did not already turn them off)
   Call PetalockLockCancel
@@ -762,6 +764,12 @@ Function PetalockRollBackFreshFiles
   ${If} $PetalockWroteFiles != 1
     Return
   ${EndIf}
+  Push $0
+  Push $1
+  ; Task 13f (amended): a fresh attempt started with NO entry (the one read found none, or the removal first proved it gone), so any
+  ; Installed apps entry that exists now is this attempt's own, written in part: it goes too, so a retry does not meet a damaged entry
+  ; of its own making. Never an update's entry (the mode check above returns first for it).
+  DeleteRegKey SHCTX "${UNINSTKEY}"
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
   {{#each resources}}
     Delete "$INSTDIR\\{{this.[1]}}"
@@ -792,6 +800,18 @@ Function PetalockRollBackFreshFiles
   ${If} ${FileExists} "$INSTDIR\uninstall.exe"
     StrCpy $PetalockRolledBack 0
   ${EndIf}
+  ; Review finding 4: DeleteRegKey's silence is not proof. The attempt's own key is probed itself afterwards (only "not found" is gone):
+  ; a key that is still there, or that cannot be asked, keeps the rollback from being reported complete, because the next run would
+  ; refuse the damaged entry it left.
+  System::Call 'advapi32::RegOpenKeyExW(i 0x80000001, w "${UNINSTKEY}", i 0, i 0x20019, *i .r1) i .r0'
+  ${If} $0 = 0
+    System::Call 'advapi32::RegCloseKey(i r1)'
+    StrCpy $PetalockRolledBack 0
+  ${ElseIf} $0 <> 2
+    StrCpy $PetalockRolledBack 0
+  ${EndIf}
+  Pop $1
+  Pop $0
 FunctionEnd
 
 ; Petalock (review of Task 13c, finding 1): NSIS's own "can't write this file" box offers Abort, Retry and Ignore; Abort ends the
@@ -979,14 +999,9 @@ Section Uninstall
   ${EndIf}
 SectionEnd
 
-; Petalock: the remembered location is the uninstall key's InstallLocation (written quoted), the only place the installer
-; records where it installed. Whatever it holds is only a candidate: PetalockPreflight checks the folder it names.
-Function RestorePreviousInstallLocation
-  Call PetalockRecordedLocation
-  ${If} $PetalockA != ""
-    StrCpy $INSTDIR $PetalockA
-  ${EndIf}
-FunctionEnd
+; Petalock (Task 13f, amended): Tauri's RestorePreviousInstallLocation, which took the folder from the uninstall key's InstallLocation,
+; is gone. The key is still the only place the installer records where it installed, but Setup installs only in its standard folder:
+; it reads that value once (PetalockReadRecord) to learn whether an installation is there, and refuses one that names another folder.
 
 Function Skip
   Abort

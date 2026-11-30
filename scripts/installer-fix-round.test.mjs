@@ -88,7 +88,8 @@ test("fix_7_a_same_version_uninstall_is_proved_before_it_is_called_done", () => 
 
 test("fix_8_the_same_checks_run_after_the_folder_is_resolved_in_every_mode", () => {
   const onInit = fn(template(), "\\.onInit");
-  const folder = onInit.lastIndexOf("Call RestorePreviousInstallLocation");
+  const folder = onInit.lastIndexOf("Call PetalockSettleDestination");
+  assert.ok(folder > 0, "the folder is settled in one place (Task 13f, amended)");
   assert.ok(onInit.indexOf("Call PetalockCheckAll") > folder, "the control-independent checks follow the last place the folder is set");
   assert.match(onInit, /Call PetalockQuietChecks/);
   const gui = fn(template(), "PetalockGuiInit");
@@ -178,16 +179,18 @@ test("fix_24_the_checkbox_says_what_it_removes", () => {
   assert.match(show, /IntOp \$7 \d+ \* \$2/);
 });
 
-test("fix_19_the_options_check_drives_browse_without_d_and_its_table_has_its_own_name", () => {
-  const options = check("quick_install_folder_from_options");
-  assert.ok(!/\$seen\b/.test(options), "no $seen (Drive-Wizard has its own)");
-  assert.match(options, /\$optionsObs/);
-  assert.match(options, /Start-Tracked \$Installer @\(\)/, "Browse is driven from a launch without /D");
-  assert.match(options, /Choose-Folder/);
-  assert.match(options, /InstallLocation/);
-  assert.match(options, /Uninstall-AsWindowsDoes/);
-  assert.match(check("quick_install_folder_from_d"), /\/D=\$chosen/);
-  // (The picker driver was rewritten in the second fix round for the tree-style folder dialog: see fix2_4.)
+test("fix_19_the_page_check_reads_the_window_and_its_table_has_its_own_name", () => {
+  // Task 13f (amended): Browse is gone, and so is the check that drove it. The check that reads the window for what is not
+  // there keeps a table of its own: Drive-Wizard has a $seen of its own that a reader run from it would find first.
+  const page = check("the_page_offers_no_folder_choice");
+  assert.ok(page.length > 300, "the check is there");
+  assert.ok(!/\$seen\b/.test(page), "no $seen (Drive-Wizard has its own)");
+  assert.match(page, /\$pageObs/);
+  assert.match(page, /Start-Tracked \$Installer @\(\)/);
+  assert.ok(!/Choose-Folder|Browse\b.*Click|SysTreeView32/.test(page), "nothing drives a folder dialog");
+  assert.match(check("quick_install_folder_from_d"), /\/D=\$DefaultDir/);
+  assert.match(check("quick_install_folder_from_d"), /\$dObs\b|Wait-PageText/);
+  assert.ok(!/function Choose-Folder/.test(smoke()), "the folder dialog's driver is gone");
 });
 
 test("fix_20_the_default_install_check_starts_setup_with_a_typed_argument_list_and_requires_exit_zero", () => {
@@ -289,14 +292,16 @@ test("fix2_2_the_registration_advice_deletes_nothing_and_a_fresh_attempt_removes
   // The file failure's own three cases (Greptile on #12): the same rollback, so the same three answers.
   const files = end.slice(fileStart, end.indexOf("!insertmacro PETALOCK_INK $PetalockHSlot1", fileStart));
   assert.match(files, /\$\{If\} \$PetalockRolledBack = 1\n[^\n]*"Setup couldn’t write one of Petalock’s files, so it removed the files it had just copied\. Run Setup again to try once more\."/);
-  assert.match(files, /\$\{ElseIf\} \$PetalockMode == "fresh"\n[^\n]*"Setup couldn’t write one of Petalock’s files, and could not remove every file it copied\. Run Setup again and choose another folder under Options\."/);
+  // Task 13f (amended): there is no other folder to choose; the words say what the person can do (and name no path).
+  assert.match(files, /\$\{ElseIf\} \$PetalockMode == "fresh"\n[^\n]*"Some copied files remain\. Close Petalock and any window showing its folder, remove Petalock from Installed apps if it is listed, then run Setup again\."/);
   assert.match(files, /\$\{Else\}\n[^\n]*"Setup couldn’t write one of Petalock’s files\. Some files were already copied to its folder; running Setup again replaces them\."/);
   assert.ok(!/\bdelet/i.test(files), "no word of deleting in the file failure's advice");
   for (const sentence of files.match(/"[^"]{60,}"/g) ?? []) assert.ok(sentence.length <= 160, `short enough for two lines: ${sentence}`);
   assert.match(branch, /\$\{If\} \$PetalockRolledBack = 1/);
   assert.match(branch, /so Setup removed the files it had just copied\. Run Setup again to try once more\./);
   assert.match(branch, /\$\{ElseIf\} \$PetalockMode == "fresh"/);
-  assert.match(branch, /and Setup could not remove every file it copied\. Run Setup again and choose another folder under Options\./);
+  assert.match(branch, /Some copied files remain\. Close Petalock and any window showing its folder, remove Petalock from Installed apps if it is listed, then run Setup again\./);
+  assert.ok(!/Options|another folder/.test(branch + files), "no way to choose another folder is offered");
   assert.match(branch, /Petalock’s files were updated, but Windows would not take the new entry in Installed apps\. Setup removed nothing\. Run Setup again to try once more\./);
   assert.ok(!/\bdelet/i.test(branch), "no word of deleting in the advice");
   assert.ok(!/Petalock folder|state folder/i.test(branch), "no folder is named as a thing to touch");
@@ -332,7 +337,7 @@ test("fix2_2_the_registration_advice_deletes_nothing_and_a_fresh_attempt_removes
   assert.equal([...code(template()).join("\n").matchAll(/Call PetalockRollBackFreshFiles/g)].length, 3);
   assert.match(install, /\$\{If\} \$\{Errors\}\n\s*Call PetalockRollBackFreshFiles\n\s*!insertmacro PETALOCK_FAILED files/);
   assert.match(install, /\$\{If\} \$\{Errors\}\n\s*Call PetalockRollBackFreshFiles\n\s*!insertmacro PETALOCK_FAILED entries/);
-  assert.ok(install.indexOf("Call PetalockPreflight") < install.indexOf("Call PetalockRollBackFreshFiles"));
+  assert.ok(install.indexOf("PETALOCK_SECTION_CHECK files") < install.indexOf("Call PetalockRollBackFreshFiles"));
   assert.ok(!/StrCpy \$PetalockMode/.test(install), "the mode the check found is the one the rollback reads");
   // The rows do not claim files that were taken out again.
   const rows = fn(ui(), "PetalockFailRows");
@@ -385,11 +390,18 @@ function slotLayoutProblems(uiText, rowsEnd) {
   const end = render.indexOf("GetDlgItem $0 $HWNDPARENT 1\n  ${If} $PetalockNoDown");
   assert.ok(start > 0 && end > start, "the slot's states are found");
   const home = moveLines(render.slice(0, start));
+  // Task 13f (amended): the new-install page has no Options panel, so the slot has the refusals too (dest, elsewhere, damaged,
+  // folder) and the write problem for a new install as well as for an installed one.
   const heads = {
     space: '${If} $PetalockProblem == "space"',
     running: '${ElseIf} $PetalockProblem == "running"',
     added: '${ElseIf} $PetalockProblem == "added"',
-    write: '${ElseIf} $PetalockProblem != ""\n  ${AndIf} $PetalockCase != "new"',
+    dest: '${ElseIf} $PetalockProblem == "dest"',
+    elsewhere: '${ElseIf} $PetalockProblem == "elsewhere"',
+    damaged: '${ElseIf} $PetalockProblem == "damaged"',
+    folder: '${ElseIf} $PetalockProblem == "folder"',
+    write: '${ElseIf} $PetalockProblem == "write"\n  ${AndIf} $PetalockCase != "new"',
+    writeNew: '${ElseIf} $PetalockProblem == "write"\n    !insertmacro PETALOCK_MOVE $PetalockHSlot1',
     keep: '${ElseIf} $PetalockCase != "new"\n    !insertmacro PETALOCK_MOVE $PetalockHSlot1',
   };
   const at = Object.fromEntries(Object.entries(heads).map(([name, head]) => [name, render.indexOf(head, start)]));
@@ -398,17 +410,13 @@ function slotLayoutProblems(uiText, rowsEnd) {
   const branch = {};
   order.forEach((name, i) => { branch[name] = render.slice(at[name], i + 1 < order.length ? at[order[i + 1]] : end); });
   const problems = [];
-  // The new-install page with Options open: the link, the folder label, the field and Browse (shown before the slot's states).
-  const newStart = render.indexOf('${If} $PetalockCase == "new"\n    ${If} $PetalockProblem == "folder"');
-  assert.ok(newStart > 0 && newStart < start, "the new-install block is found");
-  const newBlock = render.slice(newStart, start);
   const shown = {
-    newOptions: ["PetalockHOptions", "PetalockHFLab", "PetalockHField", "PetalockHBrowse"],
-    space: shownIn(branch.space), running: shownIn(branch.running), added: shownIn(branch.added), write: shownIn(branch.write),
+    space: shownIn(branch.space), running: shownIn(branch.running), added: shownIn(branch.added), dest: shownIn(branch.dest),
+    elsewhere: shownIn(branch.elsewhere), damaged: shownIn(branch.damaged), folder: shownIn(branch.folder), writeNew: shownIn(branch.writeNew), write: shownIn(branch.write),
     keepReinstall: ["PetalockHSlot1", "PetalockHUninst"], keepOther: ["PetalockHSlot1", "PetalockHOther", "PetalockHCheck"],
   };
+  for (const [state, names] of Object.entries(shown)) if (names.length < 1) problems.push(`the ${state} state shows nothing`);
   for (const name of [...shown.keepReinstall, ...shown.keepOther]) if (!shownIn(branch.keep).includes(name)) problems.push(`the update state no longer shows ${name}`);
-  for (const name of shown.newOptions) if (!shownIn(newBlock).includes(name)) problems.push(`the new-install state no longer shows ${name}`);
   // The words of the first slot must have the lines they need (Segoe UI bold 9 pt measured at 5.4 to 5.8 px a character on a real
   // machine, 5.8 taken, and a tenth more for the words a line cannot break; a line is 16 design pixels).
   const defines = Object.fromEntries([...code(uiText).join("\n").matchAll(/^!define (PL_\w+) "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));
@@ -419,7 +427,7 @@ function slotLayoutProblems(uiText, rowsEnd) {
   for (const dpi of [96, 120, 144, 168, 192]) {
     const px = (v) => Math.floor((v * dpi) / 96);
     for (const [state, names] of Object.entries(shown)) {
-      const own = state.startsWith("keep") ? branch.keep : state === "newOptions" ? newBlock : branch[state];
+      const own = state.startsWith("keep") ? branch.keep : branch[state];
       const words = own.match(/SendMessage \$PetalockHSlot1 \$\{WM_SETTEXT\} 0 "STR:([^"]*)"/)?.[1];
       if (names.includes("PetalockHSlot1")) {
         if (words === undefined) problems.push(`${state}: the first words are not found`);
@@ -452,7 +460,7 @@ function slotLayoutProblems(uiText, rowsEnd) {
     }
   }
   assert.ok(pairs >= 5 * 8, `${pairs} pairs of controls were compared`);
-  assert.ok(fitted >= 5 * 5, `${fitted} first-words rectangles were measured against their words`);
+  assert.ok(fitted >= 5 * 9, `${fitted} first-words rectangles were measured against their words`);
   // Slot 1 and the box go back to where they were made before every state (a state that moved them must not leave them moved).
   for (const name of ["PetalockHSlot1", "PetalockHCheck"]) {
     const m = home.find((move) => move.name === name);
@@ -477,8 +485,10 @@ test("fix2_3_the_added_file_refusal_gives_each_control_its_own_space_and_unticki
     ui().replace(/\n\s*!insertmacro PETALOCK_MOVE \$PetalockHCheck 24 280 452 20/, ""),
     // the "Petalock is open" words in a slot too short for them
     ui().replace(/(\$\{ElseIf\} \$PetalockProblem == "running"\n(?:\s*;[^\n]*\n)*\s*!insertmacro PETALOCK_MOVE \$PetalockHSlot1 24 236 452 )\d+/, (_, head) => `${head}32`),
-    // the folder label as tall as it was (it runs into the folder field)
-    ui().replace(/(PETALOCK_LABEL \$PetalockHFLab \$PetalockInner 24 257 452 )\d+/, (_, head) => `${head}22`),
+    // the damaged entry's words as tall as the old slot (they run into the details field at 275)
+    ui().replace(/(\$\{ElseIf\} \$PetalockProblem == "damaged"\n(?:\s*;[^\n]*\n)*\s*!insertmacro PETALOCK_MOVE \$PetalockHSlot1 24 236 452 )\d+/, (_, head) => `${head}60`),
+    // Copy details beside the details field as wide as the field was (it would run off the right edge)
+    ui().replace(/(PETALOCK_PX \$R6 )388/, "$1440"),
   ];
   for (const mutant of mutants) {
     assert.notEqual(mutant, ui(), "the mutant differs");
@@ -499,27 +509,11 @@ test("fix2_3_the_added_file_refusal_gives_each_control_its_own_space_and_unticki
   assert.match(body, /\[System\.IO\.File\]::Exists\(\$added\)/);
 });
 
-test("fix2_4_the_folder_picker_is_found_by_its_owner_and_its_tree_and_driven_by_keyboard", () => {
-  const picker = func("Choose-Folder");
-  assert.ok(picker.length > 0, "the picker driver exists");
-  assert.match(picker, /SysTreeView32/);
-  assert.match(picker, /\[SmokeDlg\]::Owner\(/);
-  assert.match(picker, /\[SmokeDlg\]::TypeChars\(\$tree/);
-  assert.match(picker, /\[SmokeDlg\]::Item\(\$h, 1\)/, "OK is pressed by its control id");
-  assert.ok(!/'Edit'|-like '\*Petalock\*'/.test(picker), "no Folder box is needed and no caption with the product name is dropped");
-  assert.match(picker, /throw 'the folder dialog never appeared/);
-  const c = check("quick_install_folder_from_options");
-  // A folder that differs from the default is reached by typing the name of a folder made beside it.
-  assert.match(c, /MU-picked-folder/);
-  assert.match(c, /Choose-Folder \$pickName/);
-  assert.match(c, /\$optionsObs\['Field'\] -ne \$chosen/);
-  assert.match(c, /\$optionsObs\['Field'\] -eq \$DefaultDir/);
-  assert.match(c, /Get-UninstallValue 'DisplayName'/);
-  assert.match(c, /uninstall\.exe/);
-  assert.match(c, /\$location\.Trim/);
-  assert.match(smoke(), /public static IntPtr Owner\(IntPtr h\) \{ return GetWindow\(h, 4\); \}/);
-  assert.match(smoke(), /public static void TypeChars\(IntPtr h, string s\)/);
-  assert.match(smoke(), /public static string StatusText\(IntPtr dlg, int id\)/);
+test("fix2_4_there_is_no_folder_picker_to_drive_and_the_status_reader_stays", () => {
+  // Task 13f (amended): the page has no Browse, so the driver of the system's folder dialog is gone with the check that used it.
+  assert.equal(func("Choose-Folder"), "", "no folder dialog is driven any more");
+  assert.ok(!/MU-picked-folder|Choose-Folder/.test(smoke()), "nothing of the picker is left in a check");
+  assert.match(smoke(), /public static string StatusText\(IntPtr dlg, int id\)/, "the status line is still read by its id");
 });
 
 // Second fix round, Codex re-check finding 5: the finished WebView2 step's status line and announcement say the product AND its result.
@@ -781,8 +775,9 @@ export function freshRollbackFlagProblems(text) {
   if (!install) return ["no Section Install"];
   const flag = install.indexOf("StrCpy $PetalockWroteFiles 1");
   if (flag < 0) return ["the flag is not set inside Section Install"];
-  const preflight = install.match(/Call PetalockPreflight\n\s*\$\{If\} \$PetalockFailStep != ""\n\s*Return\n\s*\$\{EndIf\}\n/);
-  if (!preflight) return ["Section Install has no preflight check with its failure return"];
+  // (Task 13f, amended: the check is the destination rule's macro, which calls the check and returns on a failure.)
+  const preflight = install.match(/!insertmacro PETALOCK_SECTION_CHECK files\n/);
+  if (!preflight) return ["Section Install has no check with its failure return"];
   if (flag < preflight.index + preflight[0].length) problems.push("the flag is set before the preflight check has passed");
   if (!/^StrCpy \$PetalockWroteFiles 1\n\s*(?:ClearErrors\n\s*)?SetOutPath \$INSTDIR\n/.test(install.slice(flag))) problems.push("the flag is not set immediately before SetOutPath $INSTDIR");
   const early = install.slice(0, flag).match(/^\s*(?:SetOutPath|File|CreateDirectory|WriteUninstaller|WriteReg\w*|Delete|RMDir)\b.*$/m);
@@ -811,12 +806,12 @@ test("fix_13d_a_fresh_attempt_removes_nothing_until_install_passed_its_check_and
   const unset = mutate(text, "  StrCpy $PetalockWroteFiles 1\n", ""); // the real flag line taken out, for the mutants that put it elsewhere
   const mutants = {
     "set after SetOutPath": mutate(unset, "  SetOutPath $INSTDIR\n", "  SetOutPath $INSTDIR\n  StrCpy $PetalockWroteFiles 1\n"),
-    "set before the preflight check": mutate(unset, "  Call PetalockPreflight\n  ${If} $PetalockFailStep != \"\"\n    Return\n  ${EndIf}\n  !insertmacro PETALOCK_BEGIN files", "  StrCpy $PetalockWroteFiles 1\n  Call PetalockPreflight\n  ${If} $PetalockFailStep != \"\"\n    Return\n  ${EndIf}\n  !insertmacro PETALOCK_BEGIN files"),
+    "set before the preflight check": mutate(unset, "  !insertmacro PETALOCK_SECTION_CHECK files\n  !insertmacro PETALOCK_BEGIN files", "  StrCpy $PetalockWroteFiles 1\n  !insertmacro PETALOCK_SECTION_CHECK files\n  !insertmacro PETALOCK_BEGIN files"),
     "set far from SetOutPath": mutate(unset, "  !insertmacro NSIS_HOOK_PREINSTALL\n", "  !insertmacro NSIS_HOOK_PREINSTALL\n  StrCpy $PetalockWroteFiles 1\n"),
     "set a second time": mutate(text, "Function .onInstFailed\n", "Function .onInstFailed\n  StrCpy $PetalockWroteFiles 1\n"),
     "set to something else": mutate(text, "StrCpy $PetalockWroteFiles 1", "StrCpy $PetalockWroteFiles 0"),
     "no return on the flag": mutate(text, "  ${If} $PetalockWroteFiles != 1\n    Return\n  ${EndIf}\n", ""),
-    "the return on the flag after the first removal": mutate(text, "  ${If} $PetalockWroteFiles != 1\n    Return\n  ${EndIf}\n  Delete \"$INSTDIR\\${MAINBINARYNAME}.exe\"\n", "  Delete \"$INSTDIR\\${MAINBINARYNAME}.exe\"\n  ${If} $PetalockWroteFiles != 1\n    Return\n  ${EndIf}\n"),
+    "the return on the flag after the first removal": mutate(mutate(text, "  ${If} $PetalockWroteFiles != 1\n    Return\n  ${EndIf}\n", ""), "  Delete \"$INSTDIR\\${MAINBINARYNAME}.exe\"\n  {{#each resources}}", "  Delete \"$INSTDIR\\${MAINBINARYNAME}.exe\"\n  ${If} $PetalockWroteFiles != 1\n    Return\n  ${EndIf}\n  {{#each resources}}"),
     "the return on the wrong value": mutate(text, "${If} $PetalockWroteFiles != 1\n    Return", "${If} $PetalockWroteFiles == 1\n    Return"),
     "a file written before the flag": mutate(text, "  !insertmacro PETALOCK_BEGIN files\n", "  !insertmacro PETALOCK_BEGIN files\n  File \"${MAINBINARYSRCPATH}\"\n"),
   };

@@ -220,11 +220,17 @@ function mainSlotStates(text = ui()) {
   const homeMove = [...render.slice(0, start).matchAll(/PETALOCK_MOVE \$PetalockHSlot1 \d+ (\d+) (\d+) (\d+)/g)];
   assert.equal(homeMove.length, 1, "the slot's home rectangle is set once before the states");
   const home = { y: +homeMove[0][1], w: +homeMove[0][2], h: +homeMove[0][3] };
+  // Task 13f (amended): no Options panel, so a new install shows the refusals and the write problem in the slot too.
   const heads = {
     space: '${If} $PetalockProblem == "space"',
     running: '${ElseIf} $PetalockProblem == "running"',
     added: '${ElseIf} $PetalockProblem == "added"',
-    write: '${ElseIf} $PetalockProblem != ""\n  ${AndIf} $PetalockCase != "new"',
+    dest: '${ElseIf} $PetalockProblem == "dest"',
+    elsewhere: '${ElseIf} $PetalockProblem == "elsewhere"',
+    damaged: '${ElseIf} $PetalockProblem == "damaged"',
+    folder: '${ElseIf} $PetalockProblem == "folder"',
+    write: '${ElseIf} $PetalockProblem == "write"\n  ${AndIf} $PetalockCase != "new"',
+    writeNew: '${ElseIf} $PetalockProblem == "write"\n    !insertmacro PETALOCK_MOVE $PetalockHSlot1',
     keep: '${ElseIf} $PetalockCase != "new"\n    !insertmacro PETALOCK_MOVE $PetalockHSlot1',
   };
   const at = Object.fromEntries(Object.entries(heads).map(([name, head]) => [name, render.indexOf(head, start)]));
@@ -274,10 +280,11 @@ function slotProblems(text = ui()) {
     });
   };
   // The main page: the slot's own first words are bold (made with the bold font), and a state ends where the next control starts:
-  // "space" and "running" and the plain ones above the band (306), "added" above its box (272), "write" above its field (275).
-  const bottoms = { space: 306, running: 306, added: 272, write: 275, keep: 306 };
+  // "space" and "running" and the plain ones above the band (306), "added" above its box (272), "write" and "damaged" above their
+  // field (275), "dest" and "elsewhere" above the second line that follows them (288).
+  const bottoms = { space: 306, running: 306, added: 272, dest: 288, elsewhere: 288, damaged: 275, folder: 306, write: 275, writeNew: 275, keep: 306 };
   const states = mainSlotStates(text);
-  assert.equal(states.length, 5);
+  assert.equal(states.length, 10);
   assert.match(fn(text, "PetalockMainShow"), /PETALOCK_LABEL \$PetalockHSlot1 \$PetalockInner 24 236 452 48 0x54000080 \$PetalockFBold ""/, "the first words are made bold");
   for (const s of states) {
     assert.ok(s.words !== undefined, `${s.state}: its words are found`);
@@ -290,14 +297,14 @@ function slotProblems(text = ui()) {
     const bold = l.font === "PetalockFBold";
     check(`last page, ${l.words.slice(0, 24)}`, l.words, bold ? 600 : 400, l.y, l.w, l.h, l.y === 236 && bold ? 262 : 275);
   }
-  assert.ok(looked >= 5 * DPIS.length + 7 * DPIS.length, `${looked} fits were measured`);
+  assert.ok(looked >= 10 * DPIS.length + 9 * DPIS.length, `${looked} fits were measured`);
   return problems;
 }
 test("fault_4_every_slot_state_holds_the_lines_its_words_need_at_five_scales_bold_included", () => {
   assert.deepEqual(slotProblems(), []);
   // Every label's box holds at least one line of its font at every scale (the folder label's 16 did not at 150 and 175 %).
   assert.deepEqual(labelProblems(), []);
-  const shortBox = ui().replace(/(PETALOCK_LABEL \$PetalockHFLab \$PetalockInner 24 )\d+( 452 )\d+/, "$1258$216");
+  const shortBox = ui().replace(/(PETALOCK_LABEL \$PetalockHStat \$PetalockInner 24 )\d+( 452 )\d+/, "$1260$212");
   assert.notEqual(shortBox, ui());
   assert.ok(labelProblems(shortBox).length >= 1, "a box too short for a line is found");
   allMeasured();

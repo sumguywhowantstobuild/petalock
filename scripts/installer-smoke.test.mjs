@@ -28,6 +28,10 @@ const SMOKE = "scripts/installer-smoke.ps1";
 export const NAMED = [
   "install_folder_is_programs_petalock_by_default",
   "install_refuses_an_unsafe_folder",
+  // Plan 5, Task 13f (amended 2026-11-30): Setup installs only in its standard folder.
+  "install_goes_only_to_its_standard_folder",
+  "a_registered_copy_elsewhere_or_a_damaged_entry_is_refused",
+  "the_standard_folder_gives_no_one_else_write_access",
   "files_added_after_install_survive_upgrade_and_uninstall",
   "install_writes_only_its_own_places",
   "uninstall_removes_open_copies_and_nothing_else",
@@ -37,9 +41,9 @@ export const NAMED = [
   "running_petalock_is_never_ended_and_silent_refuses_first",
   "uninstall_says_where_vaults_stay",
   "installed_copy_has_the_notices_file",
-  // Plan 5, Task 9e: the one screen in Petalock's look.
+  // Plan 5, Task 9e: the one screen in Petalock's look (13f: no folder choice on it).
   "quick_install_default_folder_and_receipt",
-  "quick_install_folder_from_options",
+  "the_page_offers_no_folder_choice",
   "quick_install_folder_from_d",
   "quiet_installs_return_exit_codes_and_launch_nothing",
   // The review fix round.
@@ -134,7 +138,9 @@ export function builtLines(text, mode = "currentUser") {
 export function placementProblems(text, uiText = ui()) {
   const problems = [];
   const onInit = between(text, /^Function \.onInit$/m, /^FunctionEnd$/m, ".onInit");
-  const lastFolder = Math.max(onInit.lastIndexOf("Call RestorePreviousInstallLocation"), onInit.lastIndexOf("StrCpy $INSTDIR"));
+  // Plan 5, Task 13f (amended): the folder is settled by one call (the standard folder, whatever /D says), and the shared preflight
+  // of a quiet run comes after it; the sections check with the destination rule first (PETALOCK_SECTION_CHECK).
+  const lastFolder = onInit.lastIndexOf("Call PetalockSettleDestination");
   const preflight = onInit.indexOf("Call PetalockPreflight");
   if (lastFolder < 0) problems.push(".onInit sets no folder");
   if (preflight < 0 || preflight < lastFolder) problems.push(".onInit does not check the folder after the last place it is set");
@@ -143,11 +149,11 @@ export function placementProblems(text, uiText = ui()) {
   if (!unInit.includes("Call un.PetalockPreflight")) problems.push("un.onInit does not check the folder and the running program");
 
   const webview = between(text, /^Section WebView2$/m, /^SectionEnd$/m, "Section WebView2");
-  if (code(webview)[1]?.trim() !== "Call PetalockPreflight") problems.push("the WebView2 section does not start with the check");
+  if (code(webview)[1]?.trim() !== "!insertmacro PETALOCK_SECTION_CHECK webview2") problems.push("the WebView2 section does not start with the check");
 
   const install = code(between(text, /^Section Install$/m, /^SectionEnd$/m, "Section Install"));
   const setOut = install.findIndex((line) => line.trim().startsWith("SetOutPath"));
-  const installCheck = install.findIndex((line) => line.trim() === "Call PetalockPreflight");
+  const installCheck = install.findIndex((line) => line.trim() === "!insertmacro PETALOCK_SECTION_CHECK files");
   if (installCheck < 0 || setOut < 0 || installCheck > setOut) problems.push("Section Install checks after SetOutPath made the folder");
 
   const uninstall = between(text, /^Section Uninstall$/m, /^SectionEnd$/m, "Section Uninstall");
@@ -163,13 +169,18 @@ export function placementProblems(text, uiText = ui()) {
   const pageLeave = between(uiText, /^Function PetalockMainLeave$/m, /^FunctionEnd$/m, "PetalockMainLeave");
   if (!/^Page custom PetalockMainShow PetalockMainLeave$/m.test(text)) problems.push("the page's leave is not the template's custom page");
   if (!pageLeave.includes("Call PetalockCheckAll")) problems.push("the folder page does not check the folder when it is left");
+  // Task 13f (amended): the page's checks run the destination rule, whose own function runs the guard (and the volume check).
   const guardCall = between(uiText, /^Function PetalockCheckAll$/m, /^FunctionEnd$/m, "PetalockCheckAll");
-  if (!guardCall.includes("Call PetalockGuardFolder")) problems.push("the page's checks do not run the folder guard");
+  if (!guardCall.includes("Call PetalockCheckDestination")) problems.push("the page's checks do not run the destination rule");
+  const destinationCall = between(uiText, /^Function PetalockCheckDestination$/m, /^FunctionEnd$/m, "PetalockCheckDestination");
+  if (!destinationCall.includes("Call PetalockGuardFolder")) problems.push("the page's checks do not run the folder guard");
   const remove = code(between(text, /^Section PetalockRemoveOld$/m, /^SectionEnd$/m, "Section PetalockRemoveOld")).join("\n");
   const check = remove.indexOf("Call PetalockBeforeOldUninstaller");
   const run = remove.indexOf("ExecWait '$R1' $0");
   if (check < 0 || run < 0 || check > run) problems.push("the old uninstaller is run before the folder is checked");
-  if (code(between(text, /^Section PetalockRemoveOld$/m, /^SectionEnd$/m, "Section PetalockRemoveOld"))[1]?.trim() !== "Call PetalockPreflight") problems.push("the old-uninstaller section does not start with the check");
+  if (!/^\$\{If\} \$PetalockRemoveFirst = 1$/.test(code(between(text, /^Section PetalockRemoveOld$/m, /^SectionEnd$/m, "Section PetalockRemoveOld"))[1]?.trim() ?? "")) problems.push("the old-uninstaller section does not start with the check");
+  const removeBody = code(between(text, /^Section PetalockRemoveOld$/m, /^SectionEnd$/m, "Section PetalockRemoveOld")).join("\n");
+  if (!/PETALOCK_SECTION_CHECK remove_old[\s\S]*PETALOCK_SECTION_CHECK webview2/.test(removeBody)) problems.push("the old-uninstaller section's check is not made for both of the steps it may begin");
   return problems;
 }
 
@@ -186,9 +197,10 @@ test("install_folder_is_programs_petalock_by_default", () => {
   const text = template();
   const config = JSON.parse(read(CONFIG));
   assert.equal(config.productName, "Petalock");
-  // The default is assigned once, in the per-user branch, and it is never the state folder (`%LOCALAPPDATA%\Petalock`).
-  const defaults = code(text).filter((line) => /StrCpy \$INSTDIR "\$LOCALAPPDATA\\/.test(line));
-  assert.deepEqual(defaults.map((line) => line.trim()), ['StrCpy $INSTDIR "$LOCALAPPDATA\\Programs\\${PRODUCTNAME}"']);
+  // The standard folder is computed once (Task 13f, amended: it is the only destination), and it is never the state folder
+  // (`%LOCALAPPDATA%\Petalock`); $INSTDIR is assigned from it and from nothing else (installer-folder.test.mjs pins every route).
+  const defaults = code(text + "\n" + hooks()).filter((line) => /StrCpy \$PetalockStd "\$LOCALAPPDATA\\/.test(line));
+  assert.deepEqual(defaults.map((line) => line.trim()), ['StrCpy $PetalockStd "$LOCALAPPDATA\\Programs\\${PRODUCTNAME}"']);
   assert.ok(!code(text).some((line) => line.includes('"$LOCALAPPDATA\\${PRODUCTNAME}"')), "Tauri's own default must be gone");
   const paths = read("crates/petalock-desktop/src/paths.rs");
   assert.match(paths, /\.join\("Petalock"\)/, "the state folder this test compares with");
@@ -217,10 +229,13 @@ test("placement of the checks fails when one is missing, and finds none missing 
   const text = template();
   assert.deepEqual(placementProblems(text), []);
   // The check counts what it looks for: calls to find, and a wrong template that must be refused.
-  const calls = text.match(/Call (un\.)?Petalock(Preflight|CleanOpen|BeforeOldUninstaller)/g) ?? [];
-  assert.ok(calls.length >= 7, `found ${calls.length} calls`);
-  const without = text.replaceAll("Call PetalockPreflight", "; removed");
+  const calls = text.match(/Call (un\.)?Petalock(Preflight|CleanOpen|BeforeOldUninstaller)|!insertmacro PETALOCK_SECTION_CHECK \w+/g) ?? [];
+  assert.ok(calls.length >= 9, `found ${calls.length} calls`);
+  const without = text.replaceAll("Call PetalockPreflight", "; removed").replaceAll("!insertmacro PETALOCK_SECTION_CHECK", "; removed");
   assert.ok(placementProblems(without).length >= 3, "a template with no check must be refused");
+  for (const step of ["remove_old", "webview2", "files"]) {
+    assert.ok(placementProblems(text.replace(`!insertmacro PETALOCK_SECTION_CHECK ${step}`, "; removed")).length >= 1, `a section with no ${step} check must be refused`);
+  }
   const late = text.replace("Call un.PetalockCleanOpen", "Delete \"$INSTDIR\\x\"\n  Call un.PetalockCleanOpen");
   assert.ok(placementProblems(late).length >= 1, "a delete before the clean-up must be refused");
   const noLeave = ui().replace("Call PetalockCheckAll", "; removed");
@@ -550,8 +565,9 @@ test("a_running_copy_is_found_by_the_instance_lock_whatever_the_folder", () => {
   assert.ok(running.indexOf("OpenMutexW") < running.indexOf("CreateFileW"));
   // Anything but "not found" is running: the answer 2 is the only way on.
   assert.match(running, /\$\{If\} \$1 <> 2\n\s*StrCpy \$PetalockR 1\n\s*Goto running_done/);
-  // The script runs a copy at one folder and installs to another.
-  assert.match(read(SMOKE), /into another, empty folder with Petalock running/);
+  // The script runs a copy and asks Setup for another folder: refused whatever the reason, nothing made (Task 13f, amended: the folder
+  // rule refuses it first; the lock is asked on the standard folder, which the check above shows).
+  assert.match(read(SMOKE), /into another folder with Petalock running/);
 });
 
 // Finding 7: open\ is cleaned on every uninstall.
@@ -570,7 +586,10 @@ test("the_old_uninstaller_command_is_built_from_the_verified_folder", () => {
   assert.ok(leave.indexOf("Call PetalockBeforeOldUninstaller") < leave.indexOf("ExecWait '$R1' $0"));
   const before = code(between(hooks(), /^Function PetalockBeforeOldUninstaller$/m, /^FunctionEnd$/m, "BeforeOld")).join("\n");
   assert.match(before, /StrCpy \$R1 '"\$4\\uninstall\.exe"'/);
-  assert.match(before, /PetalockRecordedLocation/);
+  // Task 13f (amended): the folder is the computed standard one, and only when the one read of the entry named it.
+  assert.match(before, /\$\{If\} \$PetalockRecState != "std"/);
+  assert.match(before, /StrCpy \$4 \$PetalockStd/);
+  assert.ok(!/PetalockRecordedLocation|ReadRegStr/.test(before), "the entry is not read again here");
   // The only read of UninstallString is the decision's "is there an installation" test (PetalockDecide, no page controls).
   const reads = code(template()).concat(code(hooks())).filter((line) => /ReadRegStr[^\n]*"UninstallString"/.test(line));
   assert.equal(reads.length, 1, reads.join("; "));
@@ -598,8 +617,10 @@ test("setup_writes_reads_and_deletes_no_second_registry_key", () => {
   const regs = all.split("\n").filter((line) => /^\s*(WriteReg\w*|DeleteReg\w*)\b/.test(line));
   assert.ok(regs.length >= 10, `found ${regs.length}`);
   for (const line of regs) assert.ok(/UNINSTKEY|Software\\Microsoft\\Windows\\CurrentVersion\\Run|Software\\Classes/.test(line), `writes or deletes another key: ${line.trim()}`);
-  const restore = code(between(template(), /^Function RestorePreviousInstallLocation$/m, /^FunctionEnd$/m, "Restore")).join("\n");
-  assert.match(restore, /Call PetalockRecordedLocation/);
+  // Task 13f (amended): the remembered location is read once, by Setup's own reader (the old restore function is gone).
+  assert.ok(!/RestorePreviousInstallLocation/.test(code(template()).join("\n")), "the remembered-folder function is gone");
+  const reader = code(between(hooks(), /^Function PetalockReadRecord$/m, /^FunctionEnd$/m, "PetalockReadRecord")).join("\n");
+  assert.match(reader, /ReadRegStr \$0 SHCTX "\$\{UNINSTKEY\}" "InstallLocation"/);
   assert.match(code(hooks()).join("\n"), /ReadRegStr \$0 SHCTX "\$\{UNINSTKEY\}" "InstallLocation"/);
   // The smoke script's allow-list no longer lets HKCU\Software\Petalock through, and plants an unrelated value to survive.
   const script = read(SMOKE);
@@ -1357,7 +1378,8 @@ test("interactive_upgrade_keeps_start_with_windows", () => {
   assert.ok(oldUninstallerProblems(text.replace(`    ${line}\n`, "").replace("    Call PetalockBeforeOldUninstaller\n", `    ${line}\n    Call PetalockBeforeOldUninstaller\n`), uiText, hooksText).length >= 1, "a line before the command is built is refused");
   // Nothing but the decision writes the case, and a section that no longer waits for the choice is refused.
   assert.ok(oldUninstallerProblems(text, `${uiText}\nStrCpy $PetalockCase "reinstall"\n`, hooksText).length >= 1, "a second writer of the case is refused");
-  assert.ok(oldUninstallerProblems(text.replace("${If} $PetalockRemoveFirst = 1", "${If} 1 = 1"), uiText, hooksText).length >= 1, "a section that always removes first is refused");
+  // (Task 13f, amended: the section's first check names the step too, so every `If` of it is the mutant.)
+  assert.ok(oldUninstallerProblems(text.replaceAll("${If} $PetalockRemoveFirst = 1", "${If} 1 = 1"), uiText, hooksText).length >= 1, "a section that always removes first is refused");
   assert.deepEqual(oldUninstallerProblems("", "", ""), ["the remove-first section is not in the template"]);
   // The smoke check on the runner (the plan's wording): 0.1.1 installed with its Run value, 0.1.2 through the window with the
   // page's default and then with the other choice, the value unchanged both times; and the downgrade, and the same version
@@ -1541,6 +1563,11 @@ test("the smoke script's comparisons fire on a wrong result and on no change at 
   assert.match(out, /selftest: ok: a changed, cut, absent or empty installed copy fails, and so does a build file that is empty, cut or missing/);
   // The status line's texts (second fix round): words with an outcome pass; a window handle, nothing read and no outcome fail.
   assert.match(out, /selftest: ok: the status line check passes words with an outcome, and fails a handle, nothing read and no outcome/);
+  // Task 13f (amended): who may write the standard folder, and the console line of a refusal.
+  assert.match(out, /selftest: ok: a write right given to anyone else is found, and the owner's, SYSTEM's and Administrators' are not/);
+  assert.match(out, /selftest: ok: a console line check passes exactly the line it should, and fails nothing said, other words and extra text/);
+  assert.match(out, /selftest: ok: file fingerprints see a shortcut that is changed, added or gone, and not one that is the same/);
+  assert.match(out, /selftest: ok: a token that is elevated is told from one that is not, and a path kind is told by what it is/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1566,36 +1593,59 @@ test("quick_install_default_folder_and_receipt", () => {
   assert.notEqual("Petalock is installed for this Windows account", "Install Petalock for this Windows account");
 });
 
-test("quick_install_folder_from_options", () => {
-  const check = checkBody("quick_install_folder_from_options");
-  // Review fix round, finding 19, and the second fix round (runner trial 3: the system's folder dialog is the tree-style
-  // "Browse For Folder", with no Folder box): Browse is driven from a launch with no /D=. The dialog opens on the (empty) default
-  // folder and a folder made beside it is chosen by typing its name into the tree; the page must then show that folder, and the
-  // install lands there and nowhere else; the uninstall takes the program, the uninstaller and the entry away.
+// Plan 5, Task 13f (amended): the page has no folder choice. The window is read for what it shows (a reader that saw no page fails),
+// and the install goes to the standard folder and nowhere else.
+test("the_page_offers_no_folder_choice", () => {
+  const check = checkBody("the_page_offers_no_folder_choice");
   assert.match(check, /Start-Tracked \$Installer @\(\)/);
   assert.match(check, /\$_\.Text -eq 'Options'/);
+  assert.match(check, /\$_\.Text -like 'Browse\*'/);
   assert.match(check, /\$_\.Class -eq 'Edit'/);
-  assert.match(check, /Browse\*/);
-  assert.match(check, /\$pickName = 'MU-picked-folder'/);
-  assert.match(check, /Choose-Folder \$pickName/);
-  assert.match(check, /New-Item -ItemType Directory -Force \$DefaultDir/, "the dialog opens on a default folder that exists");
-  assert.match(check, /New-Item -ItemType Directory -Force \$picked/, "the folder to choose exists beside it");
-  assert.match(check, /\$optionsObs\['Field'\] -ne \$chosen/);
-  assert.match(check, /\$optionsObs\['Field'\] -eq \$DefaultDir/, "a picker that left the default must fail");
-  assert.match(check, /Test-Installed \$chosen/);
-  assert.match(check, /InstallLocation/);
-  assert.match(check, /Uninstall-AsWindowsDoes \$chosen/);
-  for (const gone of ["petalock\\.exe", "uninstall\\.exe"]) assert.match(check, new RegExp(`\\[System\\.IO\\.File\\]::Exists\\(\\(Join-Path \\$chosen '${gone}'\\)\\)`));
-  assert.match(check, /Get-UninstallValue 'DisplayName'/);
-  // A reader that saw no page must fail, never pass on an empty table.
-  assert.match(check, /if \(\$optionsObs\.Count -eq 0\) \{ Save-Screen 'no-options'; throw/);
-  // The driver finds the dialog by its owner and its tree, with no caption and no Folder box assumed.
-  const picker = between(read(SMOKE), /^function Choose-Folder\b/m, /^\}$/m, "Choose-Folder");
-  assert.match(picker, /SysTreeView32/);
-  assert.match(picker, /\[SmokeDlg\]::Owner\(/);
-  assert.doesNotMatch(picker, /'Edit'/);
-  assert.doesNotMatch(picker, /\*Petalock\*/);
-  assert.match(picker, /\[SmokeDlg\]::Item\(\$h, 1\)/);
+  assert.match(check, /'Licence \(MIT\)'/, "the reader finds the page by a control that must be there");
+  assert.match(check, /if \(\$pageObs\.Count -eq 0\) \{ Save-Screen 'no-page'; throw/);
+  assert.match(check, /Test-Installed \$DefaultDir/);
+  assert.match(check, /Assert-OneInstallation \$DefaultDir/);
+});
+
+test("install_goes_only_to_its_standard_folder", () => {
+  const check = checkBody("install_goes_only_to_its_standard_folder");
+  // A new install, a same-version repair, /D naming the standard folder (three spellings) and /D naming another folder under /S and
+  // under /P: the exit code, the fixed console line, nothing made, and the places compared before and after.
+  assert.match(check, /Install-Good ''/);
+  assert.match(check, /same-version repair/);
+  assert.match(check, /Assert-OneInstallation \$DefaultDir \$want/);
+  // (Finding 12: parenthesised; the unparenthesised form is a fourth element, a lone backslash. folder_17 evaluates the list.)
+  assert.match(check, /@\(\$DefaultDir, \$DefaultDir\.ToUpperInvariant\(\), \(\$DefaultDir \+ '\\'\)\)/);
+  assert.match(check, /foreach \(\$flag in @\('\/S', '\/P'\)\)/);
+  assert.match(check, /Install-Captured \$Installer @\(\$flag, "\/D=\$destination"\)/);
+  assert.match(check, /-ne 2\) \{ throw/);
+  assert.match(check, /Assert-Said \$r\.Said 'Petalock installs only in its standard folder for your account\. Nothing was changed\.'/);
+  assert.match(check, /Get-PlacesSnapshot/);
+  // The snapshot is proved able to see (it must hold entries), and the comparison counts what it found.
+  assert.match(check, /\$placesBefore\.Count -lt 50\) \{ throw/);
+  // Review finding 7: the old placeholder's spelling is a folder like any other: refused, exit 2, nothing changed (not "the standard folder").
+  assert.match(check, /@\(\$other, 'placeholder\\Petalock'\)/);
+  assert.ok(!/placeholder\\Petalock'\)\s*\n\s*if \(\$code -ne 0\)/.test(check), "no success is expected for it");
+});
+
+test("a_registered_copy_elsewhere_or_a_damaged_entry_is_refused", () => {
+  const check = checkBody("a_registered_copy_elsewhere_or_a_damaged_entry_is_refused");
+  assert.match(check, /\$elsewhere = Join-Path \$Work 'MU-registered-elsewhere\\Petalock'/);
+  assert.match(check, /\$proof = Join-Path \$State 'open\\MU-proof\.txt'/);
+  assert.match(check, /the old uninstaller ran \(the opened copy is gone\)/);
+  assert.match(check, /Assert-Said \$r\.Said/);
+  assert.match(check, /\$counted -ne \$cases\.Count\) \{ throw/);
+  assert.match(check, /Get-InstallState \$DefaultDir/);
+});
+
+test("the_standard_folder_gives_no_one_else_write_access", () => {
+  const check = checkBody("the_standard_folder_gives_no_one_else_write_access");
+  assert.match(check, /Get-WriteRightsProblems/);
+  assert.match(check, /\$rules\.Count -lt 1\) \{ throw/);
+  // Its comparison is pure and is proved in -SelfTest on made-up rules.
+  const compare = between(read(SMOKE), /^function Get-WriteRightsProblems\b/m, /^\}$/m, "Get-WriteRightsProblems");
+  for (const sid of ["S-1-1-0", "S-1-5-32-545", "S-1-5-11"]) assert.ok(compare.includes(sid), `${sid} is named`);
+  assert.match(read(SMOKE), /& \$ok 'a write right given to anyone else is found, and the owner''s, SYSTEM''s and Administrators'' are not'/);
 });
 
 test("a_completed_step_puts_words_in_the_status_line", () => {
@@ -1638,11 +1688,15 @@ test("a_refused_registration_keeps_everything_but_the_files_this_attempt_wrote",
 
 test("quick_install_folder_from_d", () => {
   const check = checkBody("quick_install_folder_from_d");
-  assert.match(check, /Start-Tracked \$Installer @\("\/D=\$chosen"\)/);
-  assert.match(check, /\$dObs\['Field'\] -ne \$chosen/);
-  assert.match(check, /if \(\$dObs\.Count -eq 0\) \{ Save-Screen 'no-options-d'; throw/);
-  assert.match(check, /Test-Installed \$chosen/);
-  assert.match(check, /\[System\.IO\.Directory\]::Exists\(\$DefaultDir\)/);
+  // Task 13f (amended): /D naming the standard folder installs through the window as always; /D naming another folder shows the
+  // fixed refusal with Close, ends with exit code 2 and makes nothing.
+  assert.match(check, /Start-Tracked \$Installer @\("\/D=\$DefaultDir"\)/);
+  assert.match(check, /Start-Tracked \$Installer @\("\/D=\$other"\)/);
+  assert.match(check, /Wait-PageText \$p '\*Petalock installs only in its standard folder for your account\.\*'/);
+  assert.match(check, /-ne 'Close'\) \{ throw/);
+  assert.match(check, /-ne 2\) \{ throw/);
+  assert.match(check, /Test-Installed \$DefaultDir/);
+  assert.match(check, /\[System\.IO\.Directory\]::Exists\(\$other\)/);
 });
 
 test("quiet_installs_return_exit_codes_and_launch_nothing", () => {
@@ -1657,7 +1711,7 @@ test("quiet_installs_return_exit_codes_and_launch_nothing", () => {
   assert.match(check, /the \/S install showed a window/);
   assert.match(check, /foreach \(\$flags in @\(@\('\/S'\), @\('\/P'\)\)\)/);
   assert.match(check, /"\/D=\$State"/);
-  assert.match(check, /if \(\$code -eq 0\) \{ throw/);
+  assert.match(check, /if \(\$code -ne 2\) \{ throw/, "a refusal is exit code 2, not any non-zero one");
   assert.match(check, /Assert-Unchanged \$before \(Get-InstallState \$DefaultDir\)/);
   assert.equal((check.match(/Get-Process -Name 'petalock'/g) ?? []).length, 2, "Petalock is looked for after /P and after /S");
 });
@@ -1706,6 +1760,9 @@ test("keyboard_tab_order_and_default_buttons_on_the_real_dialog", () => {
   const check = checkBody("keyboard_tab_order_and_default_buttons_on_the_real_dialog");
   assert.match(check, /Send-Key \$d 0x09/);
   assert.match(check, /Send-Key \$d 0x0D/);
+  // Task 13f (amended): a new install tabs Licence, Install, Cancel, and never stops on Options or Browse.
+  assert.match(check, /@\('Licence \(MIT\)', 'Install', 'Cancel'\)/);
+  assert.match(check, /foreach \(\$gone in @\('Options', 'Browse'\)\)/);
   assert.match(check, /\$p\.WaitForExit\(60000\)/);
   assert.match(check, /Enter on the newer-version screen did not end Setup/);
 });
