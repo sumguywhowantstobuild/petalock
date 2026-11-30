@@ -183,6 +183,10 @@ pub struct Vault {
     /// Item files that did not open; never deleted or overwritten.
     damaged: Vec<ItemId>,
     guard: HeaderGuard,
+    /// The credential whose key slot unwrapped the vault key at unlock (`Password` for a new vault, whose creator knows
+    /// the password). Only a slot that opened the vault has authenticated the cost settings it holds; the other slot
+    /// was never opened, so what it says is whatever was written to the file. `set_password` reads this.
+    opened_with: SlotType,
     _lock: VaultLock,
 }
 
@@ -272,6 +276,7 @@ impl Vault {
             index: SearchIndex::default(),
             damaged: Vec::new(),
             guard: HeaderGuard::default(),
+            opened_with: SlotType::Password,
         };
         Ok(CreatedVault { vault, recovery })
     }
@@ -298,7 +303,9 @@ impl Vault {
     }
 
     /// Sets a new password (checked against the minimum length) with a fresh salt. The
-    /// vault key and the recovery slot stay as they are.
+    /// vault key and the recovery slot stay as they are. The new slot keeps the cost settings of the
+    /// password slot the vault was opened with; a vault opened with the recovery key calibrates afresh
+    /// instead (about a second, before anything is written), see `cost_settings_for_new_password`.
     ///
     /// An `Err` may leave `vault.json.bak` one version behind: the old password may then
     /// still open the vault, from `.bak`, until the next successful unlock repairs it.
@@ -414,15 +421,7 @@ impl Vault {
         self.guard
             .check_with(Some(SlotType::Password), consent_held)?;
         check_new_password(new_password)?;
-        let old = self
-            .header
-            .slots
-            .iter()
-            .find(|s| s.slot_type == SlotType::Password);
-        // Same cost settings as before: they were calibrated for this vault and are in bounds.
-        let params = old
-            .and_then(|slot| slot.kdf)
-            .ok_or(CoreError::Damaged { what: "key slots" })?;
+        let params = self.cost_settings_for_new_password()?;
         let salt = random_bytes::<16>();
         let key = derive_password_key(new_password, &salt, &params)?;
         let slot = wrap_slot(
@@ -435,6 +434,26 @@ impl Vault {
         );
         before_write()?;
         self.replace_slot(slot, write_headers, accepting)
+    }
+
+    /// The Argon2 cost settings for a new password's slot. A vault opened with its password keeps the settings of the slot
+    /// it just unwrapped: they are bound into that slot's authenticated data, so unwrapping it authenticated the settings
+    /// the current password slot holds (and they are in bounds). That says nothing about where they came from: a
+    /// recovery reset may have replaced the settings the vault was created with. A vault opened with the recovery key
+    /// never opened the password slot, so the settings it holds are unauthenticated (anyone who can write the vault's
+    /// files could have set them anywhere inside the read bounds, and the new slot would sign them in): they are
+    /// calibrated afresh, as creation does, before anything is written.
+    fn cost_settings_for_new_password(&self) -> Result<Argon2Params> {
+        match self.opened_with {
+            SlotType::Password => self
+                .header
+                .slots
+                .iter()
+                .find(|s| s.slot_type == SlotType::Password)
+                .and_then(|slot| slot.kdf)
+                .ok_or(CoreError::Damaged { what: "key slots" }),
+            SlotType::Recovery => Ok(calibrate_afresh()),
+        }
     }
 
     /// Replaces the recovery secret; the old one stops working. Returns the new one, to
@@ -625,6 +644,50 @@ impl Vault {
     /// rename then reaches its members without any per-entry bookkeeping.
     fn reindex(&mut self) {
         self.index = SearchIndex::build(self.items.values());
+    }
+}
+
+/// Settings calibrated for this machine, for a password slot made after a recovery unlock (`KDF_TARGET`, as creation
+/// uses). In the engine's own tests a hook may answer instead (and note the target it was asked for), so a test can tell
+/// "calibrated afresh" from any other way of getting settings in bounds.
+fn calibrate_afresh() -> Argon2Params {
+    #[cfg(test)]
+    if let Some(params) = calibration_hook::answer(KDF_TARGET) {
+        return params;
+    }
+    Argon2Params::calibrate(KDF_TARGET)
+}
+
+/// The tests' stand-in for calibration (this thread only; the engine's tests run one per thread). Not compiled into any
+/// other build.
+#[cfg(test)]
+mod calibration_hook {
+    use crate::kdf::Argon2Params;
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    thread_local! {
+        static HOOK: RefCell<Option<(Argon2Params, Vec<Duration>)>> = const { RefCell::new(None) };
+    }
+
+    /// From now on `calibrate_afresh` answers `params` and records the target it was asked for.
+    pub(super) fn install(params: Argon2Params) {
+        HOOK.with(|h| *h.borrow_mut() = Some((params, Vec::new())));
+    }
+
+    /// The targets asked for since `install`, in order.
+    pub(super) fn asked() -> Vec<Duration> {
+        HOOK.with(|h| h.borrow().as_ref().map(|(_, asked)| asked.clone()))
+            .expect("the calibration hook was installed")
+    }
+
+    pub(super) fn answer(target: Duration) -> Option<Argon2Params> {
+        HOOK.with(|h| {
+            h.borrow_mut().as_mut().map(|(params, asked)| {
+                asked.push(target);
+                *params
+            })
+        })
     }
 }
 
@@ -1329,6 +1392,160 @@ mod tests {
             what(vault.change_password_accepting_header_with(NEW, || Ok(())))
                 .contains("reopen the vault")
         );
+    }
+
+    /// Sets the password slot's cost settings in both header files, leaving the rest of the slot as it was: what
+    /// someone who can write the vault's files could do. The MAC does not cover slots, so it still verifies.
+    fn tamper_cost_settings(dir: &Path, params: Argon2Params) {
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            let mut header = header_on_disk(dir, file);
+            let slot = header
+                .slots
+                .iter_mut()
+                .find(|s| s.slot_type == SlotType::Password)
+                .unwrap();
+            slot.kdf = Some(params);
+            fs::write(dir.join(file), serialize_header(&header)).unwrap();
+        }
+    }
+
+    /// The password slot's cost settings as a header file holds them.
+    fn cost_settings_in(dir: &Path, file: &str) -> Argon2Params {
+        header_on_disk(dir, file)
+            .slots
+            .iter()
+            .find(|s| s.slot_type == SlotType::Password)
+            .and_then(|s| s.kdf)
+            .unwrap()
+    }
+
+    /// Task 13g: the password slot of a vault opened with the recovery key was never opened, so its settings are not
+    /// authenticated. The new password's slot gets settings calibrated afresh, not the ones found there: settings in the
+    /// read bounds that creation never picks (1 GiB, above its 256 MiB clamp) are not carried into the new slot, through
+    /// either public form (the plain one while the header MAC holds, the accepting one once it no longer does).
+    #[test]
+    fn a_password_set_after_a_recovery_unlock_gets_fresh_cost_settings() {
+        a_recovery_unlock_then_a_new_password(false);
+    }
+
+    /// The same with the header changed outside Petalock too: the accepting form carries the settings of the new slot.
+    #[test]
+    fn a_password_set_with_the_header_accepted_after_a_recovery_unlock_gets_fresh_cost_settings() {
+        a_recovery_unlock_then_a_new_password(true);
+    }
+
+    /// In bounds, above the creation clamp, and what someone with write access to the files might choose.
+    const HEAVIEST: Argon2Params = Argon2Params {
+        memory_kib: 1_048_576,
+        iterations: 3,
+        parallelism: 4,
+    };
+
+    /// What the stand-in calibration answers: in bounds, cheap to derive, and not the read floor (64 MiB, 3 passes, 4
+    /// lanes), not `HEAVIEST` with its memory capped, and not the settings the keep-test's slot holds (3 passes, 5
+    /// lanes). Only a new password slot made from this very answer holds it.
+    const CALIBRATED: Argon2Params = Argon2Params {
+        memory_kib: 65_536,
+        iterations: 4,
+        parallelism: 5,
+    };
+
+    fn a_recovery_unlock_then_a_new_password(accepting: bool) {
+        calibration_hook::install(CALIBRATED);
+        let parent = TempDir::new();
+        let created = Vault::create(parent.path(), "Family", PW).unwrap();
+        let dir = created.vault.dir().to_path_buf();
+        let recovery = created.recovery;
+        drop(created.vault);
+        tamper_cost_settings(&dir, HEAVIEST);
+        if accepting {
+            // A changed header too: its MAC no longer holds, so the accepting form is the one that goes through.
+            let mut header = header_on_disk(&dir, HEADER_FILE);
+            header.name = "Renamed".to_owned();
+            for file in [HEADER_FILE, HEADER_BACKUP] {
+                fs::write(dir.join(file), serialize_header(&header)).unwrap();
+            }
+        }
+        let (mut vault, report) = Vault::unlock_with_recovery(&dir, &recovery).unwrap();
+        assert_eq!(report.header_mac_mismatch, accepting);
+        match accepting {
+            true => vault.change_password_accepting_header_with(NEW, || Ok(())),
+            false => vault.change_password_with(NEW, || Ok(())),
+        }
+        .unwrap();
+        drop(vault);
+
+        // Calibrated once, for the target creation uses, and what it answered is what both files hold: not the settings
+        // found there, and not those settings made to fit (a memory cap alone would leave the floor's passes and lanes
+        // of whoever wrote them).
+        assert_eq!(calibration_hook::asked(), vec![KDF_TARGET]);
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            assert_eq!(cost_settings_in(&dir, file), CALIBRATED, "{file}");
+        }
+        let (vault, report) = Vault::unlock_with_password(&dir, NEW).unwrap();
+        assert!(!report.header_mac_mismatch && !report.used_backup_header);
+        drop(vault);
+        assert!(is_wrong_password(Vault::unlock_with_password(&dir, PW)));
+        assert!(Vault::unlock_with_recovery(&dir, &recovery).is_ok());
+    }
+
+    /// Task 13g, both sides in one vault, so the test fails under either wrong rule. First, opened with its password, the
+    /// vault keeps the settings of the slot it unwrapped (that slot authenticated them) on a password change, as it
+    /// always has, with no calibration: five lanes, which calibration never picks, so a recalibrating implementation
+    /// cannot pass by chance. Then the settings in both files are rewritten (as someone with write access could), the
+    /// vault is opened with its recovery key, and the next password change calibrates afresh instead of carrying them:
+    /// the rule that copies the old slot's settings always fails here.
+    #[test]
+    fn a_password_change_keeps_the_open_slots_settings_and_a_recovery_reset_calibrates_afresh() {
+        const KEPT: Argon2Params = Argon2Params {
+            memory_kib: 65_536,
+            iterations: 3,
+            parallelism: 5,
+        };
+        const LATER: &str = "yet another long password";
+        calibration_hook::install(CALIBRATED);
+        let parent = TempDir::new();
+        let created = Vault::create(parent.path(), "Family", PW).unwrap();
+        let dir = created.vault.dir().to_path_buf();
+        // The vault's own password slot, made with those settings (a valid slot, not a tampered one).
+        let salt = random_bytes::<16>();
+        let slot = wrap_slot(
+            SlotType::Password,
+            &created.vault.id(),
+            salt,
+            Some(KEPT),
+            &derive_password_key(PW, &salt, &KEPT).unwrap(),
+            &created.vault.vault_key,
+        );
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            let mut header = header_on_disk(&dir, file);
+            header.slots[0] = slot.clone();
+            fs::write(dir.join(file), serialize_header(&header)).unwrap();
+        }
+        let recovery = created.recovery;
+        drop(created.vault);
+
+        let (mut vault, report) = Vault::unlock_with_password(&dir, PW).unwrap();
+        assert!(!report.header_mac_mismatch && vault.unverified_slot().is_none());
+        vault.change_password(NEW).unwrap();
+        drop(vault);
+        assert_eq!(calibration_hook::asked(), vec![], "no calibration");
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            assert_eq!(cost_settings_in(&dir, file), KEPT, "{file}");
+        }
+        assert!(Vault::unlock_with_password(&dir, NEW).is_ok());
+        assert!(is_wrong_password(Vault::unlock_with_password(&dir, PW)));
+
+        tamper_cost_settings(&dir, HEAVIEST);
+        let (mut vault, _) = Vault::unlock_with_recovery(&dir, &recovery).unwrap();
+        vault.change_password(LATER).unwrap();
+        drop(vault);
+        assert_eq!(calibration_hook::asked(), vec![KDF_TARGET]);
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            assert_eq!(cost_settings_in(&dir, file), CALIBRATED, "{file}");
+        }
+        assert!(Vault::unlock_with_password(&dir, LATER).is_ok());
+        assert!(is_wrong_password(Vault::unlock_with_password(&dir, NEW)));
     }
 
     /// A failed replacement while a slot is unverified blocks until reopened; the reopened

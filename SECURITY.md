@@ -757,8 +757,11 @@ Petalock defends.
   requires at least 250 in 256); the rest simply fail to unlock. A word whose first four letters match no listed word,
   and a wrong count, are always caught. *Accepted:* a short check keeps the key easy to write down.
 - **Guess cost can end up below the 1-second target.** Calibration times each size once, so a noisy PC can pick
-  settings that are cheaper than intended, but never below the minimum (64 MiB, 3 passes). A password change keeps the
-  vault's existing settings rather than calibrating again. *Accepted:* the floor is the guarantee; the target is a goal.
+  settings that are cheaper than intended, but never below the minimum (64 MiB, 3 passes). A password change after a
+  password unlock keeps the vault's existing settings rather than calibrating again: the slot that opened the vault
+  vouches for them. After a recovery unlock the password slot was never opened, so its settings could have been rewritten
+  by anyone who can write the vault's files; that change calibrates afresh, as creating a vault does, and takes about a
+  second longer. *Accepted:* the floor is the guarantee; the target is a goal.
 
 ### Smaller shortcuts
 

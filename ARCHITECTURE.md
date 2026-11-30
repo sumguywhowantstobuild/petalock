@@ -218,7 +218,10 @@ slot, backup first, and the slot block stays until a credential change replaces 
 `change_password` derives a new key with a fresh salt (a random value mixed into the password) and writes `vault.json`,
 then `.bak`. `regenerate_recovery` writes `.bak` first, then `vault.json`, so a failed write never leaves `vault.json`
 holding a secret the user did not receive. (If the process dies after both writes but before the caller shows the new
-secret, it is lost; the password still works.) Neither changes the vault key (spec 5.3).
+secret, it is lost; the password still works.) Neither changes the vault key (spec 5.3). The `Vault` remembers which
+credential opened it: `change_password` carries over the cost settings of the password slot it unwrapped (its
+authenticated data binds them), but after a recovery unlock that slot was never opened, so the settings are calibrated
+afresh (`Argon2Params::calibrate`, as `create` does) before anything is written.
 
 `check_password` derives the key of the open header's password slot (and of the other copy's, when the copies disagree
 on it) and compares what it unwraps with the live vault key in constant time; it writes nothing. `check_recovery_key`

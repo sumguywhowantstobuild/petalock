@@ -23,6 +23,14 @@ pub enum Credential<'a> {
 }
 
 impl Credential<'_> {
+    /// The slot this credential opens.
+    fn used_slot(&self) -> SlotType {
+        match self {
+            Credential::Password(_) => SlotType::Password,
+            Credential::Recovery(_) => SlotType::Recovery,
+        }
+    }
+
     /// The slot this credential does not open, so unlocking cannot vouch for it.
     fn unused_slot(&self) -> SlotType {
         match self {
@@ -270,6 +278,7 @@ pub(super) fn open(dir: &Path, credential: Credential) -> Result<(Vault, UnlockR
         index: SearchIndex::build(items.values()),
         items,
         damaged,
+        opened_with: credential.used_slot(),
         _lock: lock,
     };
     // Last, once the vault is built: nothing else can run before cleanup has finished.
