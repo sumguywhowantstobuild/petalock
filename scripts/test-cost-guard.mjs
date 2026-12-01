@@ -1,5 +1,5 @@
-// CI speed plan, Task A: test vaults are made at the read floor's key-derivation cost (64 MiB, 3 passes) instead of the
-// one-second calibration a real vault gets, and no shipped build can reach that. Three checks keep it so:
+// Test vaults are made at the read floor's key-derivation cost (64 MiB, 3 passes) instead of the one-second calibration a
+// real vault gets, and no shipped build can reach that. Four checks keep it so:
 //
 //   1. Call sites (files only): `use_floor_for_test_vaults`, the switch that turns the floor on, is called only from test code:
 //      files under a crate's `tests/` folder, and the desktop shell's `testing.rs`, whose first live line is `#![cfg(test)]`

@@ -11,8 +11,9 @@ The rules behind it:
   on `main`, a version that doesn't match `Cargo.toml`, and a commit whose CI push run on `main` didn't pass every job on
   its latest attempt.
 - **The file that ships is the file that was tested.** The workflow builds the installer with the same reusable workflow
-  CI runs on every pull request and every push to `main` (`build-installer.yml`), runs the installer's smoke checks on
-  those exact bytes, and passes them on by their SHA-256. Each later job checks the digest.
+  CI runs on every push to `main` and on pull requests that change more than the skip list in `scripts/ci-plan.mjs`
+  (`build-installer.yml`), runs the installer's smoke checks on those exact bytes, and passes them on by their SHA-256.
+  Each later job checks the digest.
 - **Signing and publishing need the owner.** The `attest` and `draft` jobs run in the GitHub environment `release`, which
   allows only `main` and waits for the owner's approval, so each release asks for approval twice. Only the owner can
   create a `v*` tag, and nobody can move or delete one without first changing the tag rulesets (two, below).
