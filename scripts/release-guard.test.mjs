@@ -466,7 +466,7 @@ test("release_refuses_unless_every_ci_job_passed", async () => {
   // All green, through the whole guard: passes, and says which jobs it saw.
   const fake = worldFor(h, (f, w) => world(f, [w.r()], { 9001: w.greens() }));
   const out = await authorize({ env: env(h), git: makeGit(h.dir), api: fake.api() });
-  assert.equal(out.ciJobs.length, 6, "all six expected jobs were found");
+  assert.equal(out.ciJobs.length, 8, "all eight expected jobs were found");
   assert.deepEqual([...out.ciJobs].sort(), [...CI_JOBS].sort());
   assert.ok(fake.calls.some((c) => c.includes("actions/workflows/ci.yml/runs?") && c.includes("branch=main") && c.includes("event=push") && c.includes(`head_sha=${h.b}`)), "the run is looked up by workflow, ref, event and commit");
   assert.ok(fake.calls.some((c) => c.includes("/actions/runs/9001/attempts/1/jobs")), "the jobs are those of the run's attempt");
@@ -498,7 +498,7 @@ test("release_refuses_unless_every_ci_job_passed", async () => {
   await attempt((f, w) => world(f, [w.r(), w.r({ id: 9002, conclusion: "failure", created_at: "2026-11-26T05:00:00Z" })], { 9001: w.greens(), 9002: w.greens() }), /success|failed|run/i);
   // An older run failed and the newer one passed: the newer one decides.
   const newer = await attempt((f, w) => world(f, [w.r({ conclusion: "failure" }), w.r({ id: 9002, created_at: "2026-11-26T05:00:00Z" })], { 9001: w.greens(), 9002: w.greens().map((x) => ({ ...x, run_id: 9002 })) }));
-  assert.equal(newer.out.ciJobs.length, 6);
+  assert.equal(newer.out.ciJobs.length, 8);
   // A green run for the same commit under another ref, or from another event, does not count; the API's filter may be ignored.
   for (const options of [undefined, { ignoreFilters: true }]) {
     await attempt((f, w) => world(f, [w.r({ head_branch: "plan-5-release" })], { 9001: w.greens() }), /no .*run|main/i, options);
@@ -516,7 +516,7 @@ test("release_refuses_unless_every_ci_job_passed", async () => {
     f.runs = [w.r({ run_attempt: 2 })];
     f.jobs.set("9001/2", w.greens().map((x) => ({ ...x, run_attempt: 2 })));
   });
-  assert.equal(rerun.out.ciJobs.length, 6);
+  assert.equal(rerun.out.ciJobs.length, 8);
   // A newer attempt or run starts after the job list was read (the old attempt's jobs still all say success): the results
   // that were read are superseded, so the guard refuses. Also while the job pages are being read.
   const advance = (change) => ({ onJobsRead: (f) => change(f) });
@@ -535,12 +535,12 @@ test("release_refuses_unless_every_ci_job_passed", async () => {
   }
   // Nothing changing between the reads is still a pass, and the runs were read again after the jobs.
   const calm = await attempt(green, undefined, advance(() => {}));
-  assert.equal(calm.out.ciJobs.length, 6);
+  assert.equal(calm.out.ciJobs.length, 8);
   const reads = calm.fake.calls.filter((c) => c.includes("actions/workflows/ci.yml/runs?")).length;
   assert.equal(reads, 2, "the runs are read before the jobs and once more after them");
   // More jobs than a page holds: every page is read, and a short answer is refused.
   const many = await attempt((f, w) => world(f, [w.r()], { 9001: w.greens() }), undefined, { pageCap: 2 });
-  assert.equal(many.out.ciJobs.length, 6);
+  assert.equal(many.out.ciJobs.length, 8);
   // Also when the job list is cut short against its own total.
   const real = worldFor(h, (f, w) => world(f, [w.r()], { 9001: w.greens() }));
   await refusal(
@@ -562,14 +562,13 @@ test("release_refuses_unless_every_ci_job_passed", async () => {
   );
 });
 
-test("the_ci_job_list_matches_ci_yml", () => {
-  // Every job ci.yml defines (a matrix leg each, and a called workflow's jobs under the calling job's name) is on the list.
-  const read = (path) => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n");
+/** The job names the API lists for a ci.yml text (a matrix leg each, and a called workflow's jobs under the calling job's name). */
+function ciJobNames(ci, read) {
   const unquote = (s) => s.trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
-  const ci = read(".github/workflows/ci.yml");
   const jobsAt = ci.indexOf("\njobs:\n");
   assert.ok(jobsAt > 0);
-  const blocks = ci.slice(jobsAt + 7).split(/^ {2}(?=[a-z][a-z0-9-]*:\n)/m).filter(Boolean);
+  // A job line is its id and a colon, then nothing or a comment: one with a trailing comment is a job like any other.
+  const blocks = ci.slice(jobsAt + 7).split(/^ {2}(?=[a-z][a-z0-9-]*:[ \t]*(?:#.*)?\n)/m).filter(Boolean);
   const expected = [];
   for (const block of blocks) {
     const key = block.match(/^([a-z][a-z0-9-]*):/)[1];
@@ -586,8 +585,34 @@ test("the_ci_job_list_matches_ci_yml", () => {
       for (const label of labels) expected.push(name.replace("${{ matrix.label }}", label));
     } else expected.push(name);
   }
+  return expected;
+}
+
+test("the_ci_job_reader_sees_a_job_declaration_with_a_trailing_comment", () => {
+  // A job line such as `  extra: # why` is an ordinary declaration. If the reader skipped it, its steps would be read as the
+  // job before it and its name would be missing from the list a release is checked against.
+  const ci = [
+    "name: CI", "", "jobs:",
+    "  first:", "    name: First job", "    runs-on: ubuntu-24.04", "",
+    "  second: # a new job, declared with a comment", "    name: Second job", "    runs-on: ubuntu-24.04", "",
+    "  third:   ", "    name: Third job", "",
+  ].join("\n");
+  assert.deepEqual(ciJobNames(ci, () => ""), ["First job", "Second job", "Third job"]);
+});
+
+test("the_ci_job_list_matches_ci_yml", () => {
+  // Every job ci.yml defines (a matrix leg each, and a called workflow's jobs under the calling job's name) is on the list.
+  const read = (path) => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n");
+  const ci = read(".github/workflows/ci.yml");
+  const expected = ciJobNames(ci, read);
   assert.ok(expected.length >= 6, `found ${expected.length} jobs in ci.yml`);
   assert.deepEqual([...CI_JOBS].sort(), expected.sort());
+  // The site's browser test and the CI gate are jobs of their own: a release needs both green (the names the API lists).
+  for (const name of ["Site: in a real browser (windows)", "CI gate"]) {
+    assert.ok(expected.includes(name), `ci.yml has no job named ${name}`);
+    assert.equal(CI_JOBS.filter((n) => n === name).length, 1, `${name} is on the list once`);
+  }
+  assert.equal(expected.length, 8, "the Rust job's two legs, the UI, the scan, the site, the end-to-end, the installer and the gate");
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

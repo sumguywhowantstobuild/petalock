@@ -4,6 +4,9 @@
 //! Bad input comes in two kinds. Random bytes stop at the first check. A valid file with a
 //! few bytes changed (the `*_survives_corruption` tests) gets past it into the deeper ones.
 
+mod common;
+
+use petalock_core::CoreError;
 use petalock_core::blob::CancelToken;
 use petalock_core::ids::{FileId, ItemId, VaultId};
 use petalock_core::internals::blob::{
@@ -15,7 +18,6 @@ use petalock_core::internals::recovery;
 use petalock_core::internals::secret::{Key32, random_bytes};
 use petalock_core::item::{FileRef, Item, ItemKind, PreviousPassword};
 use petalock_core::recovery::RecoverySecret;
-use petalock_core::{CoreError, Vault};
 use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
@@ -247,7 +249,7 @@ static VALID_BLOB: LazyLock<(FileRef, Vec<u8>)> = LazyLock::new(|| {
 /// A real `vault.json`, so changes to it reach the slot and settings checks.
 static VALID_HEADER: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let parent = tempfile::tempdir().unwrap();
-    let created = Vault::create(parent.path(), "Family", "correct horse battery").unwrap();
+    let created = common::create(parent.path(), "Family", "correct horse battery").unwrap();
     std::fs::read(created.vault.dir().join(HEADER_FILE)).unwrap()
 });
 

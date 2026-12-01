@@ -98,6 +98,7 @@ const firstPhase = [
   "cargo clippy --locked --all-targets -- -D warnings",
   "cargo clippy -p petalock-core --locked --all-targets --features test-internals -- -D warnings",
   "cargo test --locked --no-run",
+  "node scripts/test-cost-guard.mjs",
   "npm run lint",
   "npm run build",
   "npm test",

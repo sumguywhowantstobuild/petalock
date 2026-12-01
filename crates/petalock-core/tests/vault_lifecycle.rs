@@ -1,6 +1,8 @@
 //! Vault lifecycle through the public API (`internals` only to read and edit headers): create,
-//! unlock, change password, regenerate recovery, and the header fallbacks. Every create and
-//! unlock runs a real ~1 s Argon2id derivation, so each test keeps its derivations to a minimum.
+//! unlock, change password, regenerate recovery, and the header fallbacks. Every vault is made at the read floor's cost
+//! (`common::create`), so a create or an unlock is one short Argon2id derivation, not the ~1 s a real vault's costs.
+
+mod common;
 
 use petalock_core::ids::VaultId;
 use petalock_core::internals::header::{
@@ -17,7 +19,7 @@ const NEW_PW: &str = "a different long password";
 
 /// Creates a vault, closes it, and returns its folder and recovery secret.
 fn make(parent: &Path, name: &str) -> (PathBuf, RecoverySecret) {
-    let created = Vault::create(parent, name, PW).unwrap();
+    let created = common::create(parent, name, PW).unwrap();
     (created.vault.dir().to_path_buf(), created.recovery)
 }
 
@@ -47,6 +49,36 @@ fn create_then_unlock() {
     assert!(!report.used_backup_header && !report.header_mac_mismatch);
 }
 
+/// The floor switch is process-wide: turned on here, a vault made on a thread this test spawns (which never calls the
+/// switch itself, and so reaches the engine as the desktop's worker threads do) holds the floor, and nothing calibrated.
+/// A switch that did nothing, or one that only reached the thread that set it, fails here.
+#[test]
+fn the_floor_switch_reaches_vaults_made_on_other_threads() {
+    use petalock_core::internals::kdf::FLOOR;
+    use petalock_core::internals::kdf_cost::{calibrations, use_floor_for_test_vaults};
+
+    use_floor_for_test_vaults();
+    let parent = tempfile::tempdir().unwrap();
+    let folder = parent.path().to_path_buf();
+    let dir = std::thread::spawn(move || {
+        let created = Vault::create(&folder, "Family", PW).unwrap();
+        created.vault.dir().to_path_buf()
+    })
+    .join()
+    .unwrap();
+    for file in [HEADER_FILE, HEADER_BACKUP] {
+        let settings = read_header(&dir, file)
+            .slots
+            .iter()
+            .find(|slot| slot.slot_type == SlotType::Password)
+            .and_then(|slot| slot.kdf)
+            .unwrap();
+        assert_eq!(settings, FLOOR, "{file}");
+    }
+    // Every vault in this file is made after the switch is on, so the calibrating branch never ran in this process.
+    assert_eq!(calibrations(), 0, "a vault was calibrated for real");
+}
+
 /// The public surface: a caller outside the engine chooses the vault's ID, so it can write down the new folder's
 /// place (the shell's "recovery key not confirmed" mark) before the vault exists.
 #[test]
@@ -55,7 +87,7 @@ fn create_with_id_is_public_and_keeps_the_id() {
     let id = VaultId::random();
     let expected = parent.path().join(folder_name("Family", &id));
     assert!(!expected.exists());
-    let created = Vault::create_with_id(parent.path(), "Family", PW, id).unwrap();
+    let created = common::create_with_id(parent.path(), "Family", PW, id).unwrap();
     assert_eq!(created.vault.id(), id);
     assert_eq!(created.vault.dir(), expected);
     let dir = created.vault.dir().to_path_buf();
@@ -77,12 +109,12 @@ fn wrong_password() {
 fn short_password_refused_when_set() {
     let parent = tempfile::tempdir().unwrap();
     assert!(matches!(
-        Vault::create(parent.path(), "Family", "elevenchars"),
+        common::create(parent.path(), "Family", "elevenchars"),
         Err(CoreError::PasswordTooShort { .. })
     ));
     assert_eq!(fs::read_dir(parent.path()).unwrap().count(), 0);
 
-    let mut vault = Vault::create(parent.path(), "Family", PW).unwrap().vault;
+    let mut vault = common::create(parent.path(), "Family", PW).unwrap().vault;
     let dir = vault.dir().to_path_buf();
     assert!(matches!(
         vault.change_password("elevenchars"),
@@ -117,7 +149,7 @@ fn weird_names() {
     let parent = tempfile::tempdir().unwrap();
     let long = "x".repeat(200);
     for name in ["Clients 🔐", "a<b>:c\"d/e\\f|g?h*", "CON", long.as_str()] {
-        let vault = Vault::create(parent.path(), name, PW).unwrap().vault;
+        let vault = common::create(parent.path(), name, PW).unwrap().vault;
         let folder = vault.dir().file_name().unwrap().to_str().unwrap();
         assert!(folder.len() <= 64, "{folder}");
         assert!(
@@ -132,7 +164,7 @@ fn weird_names() {
     }
     for bad in ["", "   \t", &"x".repeat(201)] {
         assert!(matches!(
-            Vault::create(parent.path(), bad, PW),
+            common::create(parent.path(), bad, PW),
             Err(CoreError::InvalidInput { .. })
         ));
     }
@@ -142,7 +174,7 @@ fn weird_names() {
 #[test]
 fn recovery_survives_password_changes() {
     let parent = tempfile::tempdir().unwrap();
-    let created = Vault::create(parent.path(), "Family", PW).unwrap();
+    let created = common::create(parent.path(), "Family", PW).unwrap();
     let original = created.recovery.to_display();
     let mut vault = created.vault;
     let dir = vault.dir().to_path_buf();
@@ -160,7 +192,7 @@ fn recovery_survives_password_changes() {
 #[test]
 fn old_password_fails_against_both_headers() {
     let parent = tempfile::tempdir().unwrap();
-    let mut vault = Vault::create(parent.path(), "Family", PW).unwrap().vault;
+    let mut vault = common::create(parent.path(), "Family", PW).unwrap().vault;
     let dir = vault.dir().to_path_buf();
     let leftover = dir.join(".0123456789abcdef.tmp");
     fs::write(&leftover, b"crashed header write").unwrap();
@@ -180,7 +212,7 @@ fn old_password_fails_against_both_headers() {
 #[test]
 fn regenerate_recovery() {
     let parent = tempfile::tempdir().unwrap();
-    let created = Vault::create(parent.path(), "Family", PW).unwrap();
+    let created = common::create(parent.path(), "Family", PW).unwrap();
     let old = RecoverySecret::parse(&created.recovery.to_display()).unwrap();
     let mut vault = created.vault;
     let dir = vault.dir().to_path_buf();
@@ -229,7 +261,7 @@ fn bak_used_when_password_slot_damaged() {
 #[test]
 fn stale_bak_rewritten() {
     let parent = tempfile::tempdir().unwrap();
-    let mut vault = Vault::create(parent.path(), "Family", PW).unwrap().vault;
+    let mut vault = common::create(parent.path(), "Family", PW).unwrap().vault;
     let dir = vault.dir().to_path_buf();
     let older = fs::read(dir.join(HEADER_BACKUP)).unwrap();
     vault.change_password(NEW_PW).unwrap();
@@ -266,7 +298,7 @@ fn header_mac_mismatch_reported() {
 #[test]
 fn vault_in_use() {
     let parent = tempfile::tempdir().unwrap();
-    let created = Vault::create(parent.path(), "Family", PW).unwrap();
+    let created = common::create(parent.path(), "Family", PW).unwrap();
     let dir = created.vault.dir().to_path_buf();
     // A freshly created vault is open too.
     assert!(matches!(
@@ -485,7 +517,7 @@ fn composed_and_decomposed_passwords_match_but_a_leading_space_counts() {
     let decomposed = " cafe\u{301} au lait 2026";
     assert_ne!(composed, decomposed);
     let parent = tempfile::tempdir().unwrap();
-    let created = Vault::create(parent.path(), "Family", composed).unwrap();
+    let created = common::create(parent.path(), "Family", composed).unwrap();
     let dir = created.vault.dir().to_path_buf();
     drop(created);
     assert!(Vault::unlock_with_password(&dir, decomposed).is_ok());

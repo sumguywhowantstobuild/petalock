@@ -33,8 +33,10 @@ export const CI_JOBS = [
   "Rust: format, lint, test (linux)",
   "UI: lint, test, build",
   "Security scan",
+  "Site: in a real browser (windows)",
   "End-to-end: the real app (windows)",
   "Installer / Installer: build and smoke test (windows)",
+  "CI gate",
 ];
 
 /** The type of the signed statement that binds the tag, the source commit and the installer. */

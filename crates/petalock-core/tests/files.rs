@@ -1,6 +1,8 @@
 //! Encrypted files through the public API (`internals` only to read a file key): import,
 //! replace, export, purge.
-//! Every vault creation runs a real ~1 s Argon2id derivation, so tests share vaults.
+//! Vaults are made at the read floor's cost (`common::create`), so a vault is one short Argon2id derivation.
+
+mod common;
 
 use petalock_core::blob::{CancelToken, NoJournal, NoProgress, OutputJournal};
 use petalock_core::ids::{FileId, ItemId};
@@ -14,7 +16,7 @@ use std::path::{Path, PathBuf};
 const PW: &str = "correct horse battery";
 
 fn new_vault(parent: &Path) -> Vault {
-    Vault::create(parent, "Family", PW).unwrap().vault
+    common::create(parent, "Family", PW).unwrap().vault
 }
 
 fn reopen(vault: Vault) -> Vault {
