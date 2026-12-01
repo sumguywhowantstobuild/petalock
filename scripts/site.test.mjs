@@ -1025,6 +1025,8 @@ const WORDS = {
     "For a file saved elsewhere or renamed, run this in the same PowerShell window right after the two lines above, so it checks the same file:",
     // finding 5, corrections 7 and 8
     "First note the vault's exact folder (in Petalock, choose Show in File Explorer). If you might want the vault back, make sure you have a tested backup you can restore. Then remove the vault from Petalock's list, then delete that folder in File Explorer. It usually goes to the Recycle Bin; a very large folder or some drives delete it for good, so if Windows says it will delete it permanently and you didn't expect that, cancel. If the deleted folder appears in the Recycle Bin, you can select that entry only and delete it permanently.",
+    // Task 13k: after an export, only that file leaves the Recycle Bin; the bin is never emptied
+    "When you are done with the file, delete it, then select it in the Recycle Bin and delete it permanently.",
     "release workflow on main",
     "if it reports anything else or fails, stop and delete the file",
     "No administrator password",
@@ -1162,6 +1164,15 @@ test("pages_say_what_the_design_says", async () => {
     const text = visibleText(html);
     for (const gone of ["no trace", "It goes to the Recycle Bin", "before removing anything else", "close it and run the uninstall again", "empty it", "until you empty", "empty just that folder", "check any backup you want to keep", "administrator password: setup", "change the line to match", "--signer-workflow"]) assert.equal(text.includes(gone), false, `the guide still says "${gone}"`);
   }
+  // Task 13k: no page, in either state, tells anyone to empty the whole Recycle Bin (it wipes everything else in it)
+  let pagesRead = 0;
+  for (const state of [release, soon]) {
+    for (const file of PAGES) {
+      assert.equal(/empty(?:ing)? the recycle bin/i.test(visibleText(read(state.outDir, file))), false, `${file} still says to empty the Recycle Bin`);
+      pagesRead += 1;
+    }
+  }
+  assert.equal(pagesRead, 2 * PAGES.length);
   for (const html of [downloadRelease, downloadSoon]) {
     const text = visibleText(html);
     for (const gone of ["administrator password: setup", "change the line to match", "check any backup you want to keep"]) assert.equal(text.includes(gone), false, `the download page still says "${gone}"`);

@@ -22,7 +22,7 @@ import { CloudCopyQuestion } from "./FileActions";
 // Export to a readable file (34a to 34c), on the session whose Settings opened it. 34a warns that anyone who gets the file can read everything in it, then asks for
 // the vault's password. What is typed is the form's own state and is wiped from it the moment it is sent; the page learns the folder, counts and the titles of the
 // rows whose values have line breaks, and sends none of it back. 34b is the refusals (said on the form, in the table's words) and the cloud question, which
-// answers by a token and never sends the password again. 34c says to delete the file and empty the Recycle Bin, and offers Show in Explorer by the handle the
+// answers by a token and never sends the password again. 34c says to delete the file, then delete it from the Recycle Bin too, and offers Show in Explorer by the handle the
 // shell gave (as Save all's summary does). Every refusal goes through `messageFor`.
 
 /**
@@ -164,7 +164,7 @@ function Form({ data, flow }: { data: SessionData; flow: Extract<Flow, { phase: 
 }
 
 /**
- * 34c: the file was written. It says where, how many items and stored files, that the file isn't protected (delete it, and empty the Recycle Bin), and, when
+ * 34c: the file was written. It says where, how many items and stored files, that the file isn't protected (delete it, then delete it from the Recycle Bin too), and, when
  * there are any, the items whose values have line breaks, which another app may change. Show in Explorer opens the folder by the shell's handle (the page holds
  * only the folder to read, and no command takes it back); Done puts the handle away. Focus is on the heading as it appears, so what to do next is read first.
  */

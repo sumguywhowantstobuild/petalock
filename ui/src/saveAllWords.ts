@@ -6,7 +6,7 @@ import { messageFor, messageText } from "./messages";
 
 /** The design's warning, word for word: the copies are not encrypted. Said with every summary that holds a copy. */
 export const UNENCRYPTED_WARNING =
-  "These copies aren't encrypted, so anyone who can reach this folder can open them. Delete them when you're finished, and empty the Recycle Bin. Your vault still has its own copies.";
+  "These copies aren't encrypted, so anyone who can reach this folder can open them. Delete them when you're finished, then delete them from the Recycle Bin too. Your vault still has its own copies.";
 
 /** The line about the laptop under the bar, as drawn (Saving). */
 export const KEEP_OPEN =

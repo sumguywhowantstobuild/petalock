@@ -47,7 +47,8 @@ const IN_A_VAULT_FOLDER = "Petalock won't save that inside a vault's folder. Cho
 const IN_THE_STATE_FOLDER = "Petalock won't save that in its own settings folder. Choose another folder.";
 const CLOUD_TITLE = "This folder is synced to the cloud";
 const CLOUD_WORDS = "This file would be uploaded unprotected.";
-const DELETE_IT = "This file isn't protected. Delete it once you're done with it, and empty the Recycle Bin.";
+// Task 13k: only this file leaves the Recycle Bin; the bin itself is never emptied.
+const DELETE_IT = "This file isn't protected. Delete it once you're done with it, then delete it from the Recycle Bin too.";
 const LINE_BREAKS = "Another app may change the line breaks in the values of these items when it reads the file.";
 const EXPIRED = "That took too long, so nothing was saved. Choose Export again.";
 
@@ -546,7 +547,7 @@ test("a_closed_picker_writes_nothing_and_says_nothing", { timeout: 20_000 }, asy
   expect(sent("export_repick")).toHaveLength(1);
 });
 
-test("afterwards_says_to_delete_the_file_and_empty_the_recycle_bin", { timeout: 20_000 }, async () => {
+test("afterwards_says_to_delete_the_file_then_delete_it_from_the_recycle_bin", { timeout: 20_000 }, async () => {
   const vaults = mine();
   await unlocked(vaults);
   const panel = await toTheEnd();
@@ -554,7 +555,7 @@ test("afterwards_says_to_delete_the_file_and_empty_the_recycle_bin", { timeout: 
   // Where it went, how much, and what was left out.
   expect(within(panel).getByText(`Saved in ${SAVED_FOLDER}.`)).toBeTruthy();
   expect(within(panel).getByText("7 items saved. 1 stored file left out.")).toBeTruthy();
-  // The file isn't protected: delete it, and empty the Recycle Bin.
+  // The file isn't protected: delete it, then delete it from the Recycle Bin too.
   expect(within(panel).getByText(DELETE_IT)).toBeTruthy();
   // The items whose values have line breaks, by title, with one sentence about them.
   expect(within(panel).getByText(LINE_BREAKS)).toBeTruthy();

@@ -145,10 +145,10 @@ holds them.
 Export in Settings writes your logins, keys and notes to a file that other programs can read. **That file isn't
 protected: anyone who gets it can read every password in it.** Petalock warns you first.
 
-When you are done with the file, delete it, then empty the Recycle Bin. A deleted file can also stay behind on an SSD, or
-in a cloud service's older versions. Don't open the file in a spreadsheet: a value that starts with `=` can be run as a
-formula. Don't save it in a folder that a cloud service syncs: it would be uploaded unprotected, and Petalock asks first
-if you do. Stored files and earlier passwords aren't in an export.
+When you are done with the file, delete it, then select it in the Recycle Bin and delete it permanently. A deleted file
+can also stay behind on an SSD, or in a cloud service's older versions. Don't open the file in a spreadsheet: a value
+that starts with `=` can be run as a formula. Don't save it in a folder that a cloud service syncs: it would be uploaded
+unprotected, and Petalock asks first if you do. Stored files and earlier passwords aren't in an export.
 
 ## What Petalock can't protect against
 

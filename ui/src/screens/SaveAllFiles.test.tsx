@@ -53,7 +53,7 @@ const RECORDING = { file_id: itemId(0xc4), name: "demo-recording-demo.mp4", leng
 const TOTAL = HANDOVER.length + CONTRACT.length + ARCHIVE.length + RECORDING.length;
 
 const WARNING =
-  "These copies aren't encrypted, so anyone who can reach this folder can open them. Delete them when you're finished, and empty the Recycle Bin. Your vault still has its own copies.";
+  "These copies aren't encrypted, so anyone who can reach this folder can open them. Delete them when you're finished, then delete them from the Recycle Bin too. Your vault still has its own copies.";
 const KEEP_OPEN =
   "Keep the laptop open. Windows locking or sleeping stops this. Files already saved stay there, and a file only appears once it's whole and checked.";
 
