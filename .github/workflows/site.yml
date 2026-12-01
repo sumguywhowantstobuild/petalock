@@ -8,6 +8,12 @@ name: Site
 # only main and which alone holds the Cloudflare token. And the repository variable SITE_DEPLOY: until it is `on`, the
 # build and its tests run on every such push and nothing is uploaded.
 #
+# The deploy key is a Cloudflare API token with one permission, "Cloudflare Pages: Edit", on the one Cloudflare account,
+# kept only as the `site` environment's secret CLOUDFLARE_API_TOKEN. Cloudflare cannot narrow it to one Pages project,
+# so it reaches every Pages project on that account. It expires after 90 days: before then, create a new token the same
+# way, replace the secret, and revoke the old token in Cloudflare. A token that has expired stops the upload and leaves the
+# last good page live. The account id is the repository variable CLOUDFLARE_ACCOUNT_ID; it is not a secret.
+#
 # Two jobs, each holding only what it needs:
 #   build   reads the repository and the release's attestations, holds no secret. In order: straight after the checkout,
 #           before any of the repository's code or packages run, the uploader's package files (site-deploy/) are kept as
