@@ -29,6 +29,7 @@ import { pathToFileURL } from "node:url";
 
 /** The jobs of ci.yml's push run that must all have succeeded (the names GitHub's API lists them under). */
 export const CI_JOBS = [
+  "CI plan",
   "Rust: format, lint, test (windows)",
   "Rust: format, lint, test (linux)",
   "UI: lint, test, build",
