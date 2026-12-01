@@ -45,7 +45,7 @@ describe("thin_path_create_lock_unlock_add_copy_autolock", () => {
   // shipped app. Calibration returns the floor itself only where one floor run takes a second or more (it grows memory while
   // a run is under half the one-second target, then passes while under the target): the margin is the gap between that
   // and one floor run. Measured, one floor run took 32 to 35 ms in a release build on the 16-core development PC
-  // (2026-12-01); the runner's own figure is recorded in the CI speed plan after the first CI run. The proof is the build-time guard
+  // (2026-12-01); the runner's own figure is not printed, but this check passed there (CI run 46589249480). The proof is the build-time guard
   // (scripts/test-cost-guard.mjs); this would see a build that slipped past it.
   it("the_release_app_calibrates_new_vaults", async () => {
     const [header] = vaultHeaders(env.PETALOCK_E2E_VAULT_FOLDER);

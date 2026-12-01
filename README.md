@@ -129,7 +129,7 @@ cargo test -p petalock-core --locked --features test-internals   # every engine 
 To run the app, use `cargo tauri dev` from `crates/petalock-desktop` (the Tauri command-line tool is
 in [docs/SETUP.md](docs/SETUP.md#desktop-app-tauri)).
 
-The same checks that CI runs on every pull request and every push to `main`, all in one command that runs them side by side where it can:
+The same checks that CI runs on every push to `main` and on pull requests (one that changes only files on the skip list in `scripts/ci-plan.mjs`, such as docs and the site, skips the Rust, installer and end-to-end jobs), all in one command that runs them side by side where it can:
 
 ```
 node scripts/check.mjs       # add --no-scan to leave out the security scan
@@ -197,7 +197,7 @@ The design asks for five things before a release counts as "reviewed"
 
 | # | Condition | Today |
 |---|---|---|
-| 1 | All tests pass in CI, the security tests included | Every pull request and every push to `main` runs them. For a release, its record names the CI run on its exact commit and every job's result. |
+| 1 | All tests pass in CI, the security tests included | Every push to `main` runs them, and every pull request that changes more than the skip list in `scripts/ci-plan.mjs` (docs, the site and a few top-level documents). For a release, its record names the CI run on its exact commit and every job's result. |
 | 2 | The security scan (gitleaks, semgrep, osv-scanner) is clean, or each finding is triaged in writing | Every pull request and every push to `main` runs it. Each accepted finding is written down with its reason and an expiry date (`osv-scanner.toml`); a release's record lists each one's disposition. |
 | 3 | Every change merged through a pull request, with a Greptile review (an automated code reviewer) and the owner's approval | `main` takes changes only through pull requests with the required checks green. For a release, its record lists each pull request since the last record, with its review and approval, and any exception. |
 | 4 | A written walk-through of `SECURITY.md` against the code, checking R1 to R7, signed off before each release | Not done yet: it is done for each release candidate, against its exact commit, in its record. |

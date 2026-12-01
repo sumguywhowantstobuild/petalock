@@ -18,8 +18,9 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.petalock-core]
 opt-level = 3
-# Every test vault derives its key with Argon2 at the cheapest settings a read accepts (64 MiB, 3 passes: the floor, which
-# only test code switches on, see `vault::kdf_cost` in petalock-core; the shipped app calibrates to about a second), and
+# Test vaults made through the test helpers derive their key with Argon2 at the cheapest settings a read accepts (64 MiB,
+# 3 passes: the floor, which only test code switches on, see `vault::kdf_cost` in petalock-core; the shipped app and the
+# tests of real calibration calibrate to about a second), and
 # unoptimised the tests still spent most of their time there. Measured 2026-11-16 (8 cores), when test vaults were made at
 # real settings: `cargo test --locked` took 744 s, and 345 s with these two optimised. Measured 2026-12-01 on one 16-core
 # PC, tests compiled first, `cargo test --workspace --locked --no-fail-fast`: 600 s with test vaults at real settings,
