@@ -36,7 +36,7 @@ export function parseHeaders(text) {
 
 // ---- the server -------------------------------------------------------------------------------------------------
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png" };
 
 /** The file a request path names under `dir`, or null: `/x/` is `/x/index.html`, a path that leaves `dir` is nothing. */
 function fileFor(dir, pathname) {
@@ -129,9 +129,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Starts the driver and one headless Edge session (scrollbars hidden, so a window width is a layout width). Returns the
- * client; `quit()` ends the session and the driver.
+ * client; `quit()` ends the session and the driver. With `downloadDir` (an existing folder) the browser saves downloads there
+ * without asking where, so a test can list the folder to see that a download began.
  */
-export async function openBrowser({ driver }) {
+export async function openBrowser({ driver, downloadDir }) {
   // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process -- the same driver file, one fixed argument
   const versionRun = spawnSync(driver, ["--version"], { encoding: "utf8", windowsHide: true, timeout: 30_000 });
   const driverVersion = /(\d+\.\d+\.\d+\.\d+)/.exec(versionRun.status === 0 ? versionRun.stdout : "")?.[1];
@@ -164,7 +165,10 @@ export async function openBrowser({ driver }) {
       capabilities: {
         alwaysMatch: {
           browserName: "MicrosoftEdge",
-          "ms:edgeOptions": { args: ["--headless=new", "--hide-scrollbars", "--disable-gpu", "--no-first-run", "--no-default-browser-check"] },
+          "ms:edgeOptions": {
+            args: ["--headless=new", "--hide-scrollbars", "--disable-gpu", "--no-first-run", "--no-default-browser-check"],
+            ...(downloadDir === undefined ? {} : { prefs: { "download.default_directory": downloadDir, "download.prompt_for_download": false, "download.directory_upgrade": true } }),
+          },
           "ms:loggingPrefs": { performance: "ALL", browser: "ALL" },
         },
       },
@@ -213,12 +217,21 @@ export async function openBrowser({ driver }) {
       const entries = await call("POST", at("/se/log"), { type: "performance" });
       const requests = [];
       const failed = [];
+      const downloads = [];
       for (const entry of entries) {
         const event = JSON.parse(entry.message).message;
         if (event.method === "Network.requestWillBeSent") requests.push({ url: event.params.request.url, type: event.params.type ?? "", redirect: event.params.redirectResponse !== undefined });
         if (event.method === "Network.loadingFailed") failed.push({ requestId: event.params.requestId, error: event.params.errorText, blocked: event.params.blockedReason ?? null });
+        // the browser's own "a download begins" event, with the file name it suggests (what the person would see in the save prompt)
+        if (event.method === "Page.downloadWillBegin" || event.method === "Browser.downloadWillBegin") downloads.push({ url: event.params.url, filename: event.params.suggestedFilename, at: entry.timestamp });
       }
-      return { requests, failed };
+      return { requests, failed, downloads };
+    },
+    /** Presses the element `selector` names the way WebDriver does: scrolled into view, then a real click at its centre (refused when something covers it). */
+    async click(selector) {
+      const found = await call("POST", at("/element"), { using: "css selector", value: selector });
+      const id = Object.values(found)[0];
+      await call("POST", at(`/element/${id}/click`), {});
     },
     /** The browser's console since the last call, `[{ level, message }]`. */
     async console() {
@@ -227,6 +240,10 @@ export async function openBrowser({ driver }) {
     },
     async screenshot() {
       return Buffer.from(await call("GET", at("/screenshot")), "base64");
+    },
+    /** Presses a key (W3C WebDriver key code, `""` is Tab) the way a person at the keyboard does: down, then up. */
+    async press(key) {
+      await call("POST", at("/actions"), { actions: [{ type: "key", id: "keyboard", actions: [{ type: "keyDown", value: key }, { type: "keyUp", value: key }] }] });
     },
     async quit() {
       await call("DELETE", `/session/${sid}`).catch(() => undefined);

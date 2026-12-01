@@ -136,11 +136,15 @@ function fakeGithub(change = () => {}, { tag = TAG, bytes = INSTALLER_BYTES, pub
   return { fetch, calls, seen, scenario };
 }
 
-/** A copy of site/ with the given release.json text (or none when `null`), and a build into a folder that does not exist yet. */
+/**
+ * A copy of site/ with the given release.json text (or none when `null`), the screenshots in `docs/images/` beside it (the
+ * build reads them from `<site>/../docs/images`), and a build into a folder that does not exist yet.
+ */
 function siteWith(releaseText) {
   const root = tempDir();
   const siteDir = join(root, "site");
   cpSync(SITE, siteDir, { recursive: true });
+  cpSync(IMAGES_DIR, join(root, "docs", "images"), { recursive: true });
   rmSync(join(siteDir, "release.json"), { force: true });
   if (releaseText !== null) writeFileSync(join(siteDir, "release.json"), releaseText);
   return { root, siteDir, outDir: join(root, "out") };
@@ -160,6 +164,7 @@ async function refused(releaseText, github, message, edit = () => {}) {
   const { buildSite, SiteBuildRefused } = await lib();
   const where = siteWith(releaseText);
   edit(where.siteDir);
+  const listed = readdirSync(where.root).sort();
   await assert.rejects(
     () => buildSite({ siteDir: where.siteDir, outDir: where.outDir, fetch: github.fetch }),
     (error) => {
@@ -169,14 +174,28 @@ async function refused(releaseText, github, message, edit = () => {}) {
     },
   );
   assert.equal(existsSync(where.outDir), false, "a refused build leaves no output");
-  assert.deepEqual(readdirSync(where.root).sort(), ["site"], "a refused build leaves nothing beside the site either");
+  assert.deepEqual(readdirSync(where.root).sort(), listed, "a refused build leaves nothing beside the site and its screenshots either");
+  assert.ok(listed.includes("site"));
 }
 
 // The two built states, made once.
 let builtPromise;
 const built = () => (builtPromise ??= (async () => ({ release: await build(choose(TAG)), soon: await build('{"tag": null}\n') }))());
 const read = (dir, file) => readFileSync(join(dir, file), "utf8");
-const PAGES = ["index.html", "guide/index.html", "404.html"];
+/** The five pages (Task 13j): the landing page at `/`, the download page at `/download/`, the start page, the guide, the not-found page. */
+const LANDING = "index.html";
+const DOWNLOAD = "download/index.html";
+const START = "download/start/index.html";
+const PAGES = [LANDING, DOWNLOAD, START, "guide/index.html", "404.html"];
+/** The screenshots the landing page shows, read from `docs/images/` and published under `img/`. */
+const IMAGE_FILES = ["vault.png", "item.png", "files.png", "backup.png"];
+const IMAGES_DIR = join(ROOT, "docs", "images");
+/** The maker's GitHub profile, and the five SECURITY.md sections "How it's built" and the fine print link to (exact addresses, never a prefix). */
+const PROFILE = "https://github.com/sumguywhowantstobuild";
+const SECURITY_ANCHORS = ["how-petalock-encrypts", "how-the-app-is-locked-down", "how-this-is-checked", "honest-limits", "what-petalock-does-not-protect-against"];
+const securityLink = (anchor) => `${GITHUB}/blob/main/SECURITY.md#${anchor}`;
+/** The address a page is served at, from its file. */
+const pathOf = (file) => `/${file.replace(/index\.html$/, "")}`;
 const appendCss = (dir, css) => writeFileSync(join(dir, "styles.css"), `${read(dir, "styles.css")}\n${css}\n`);
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -191,7 +210,15 @@ function tags(html) {
     if (name === undefined) return "";
     const attrs = {};
     for (const m of (attrText ?? "").matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
-      attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? "";
+      const key = m[1].toLowerCase();
+      // a browser keeps the FIRST of two attributes of one name and decodes character references before it reads a value, so a
+      // reader that kept the last, or compared the text as written, could inspect another instruction than the one visitors get:
+      // a duplicate is refused, a value is decoded, and a reference this reader cannot decode (a named one it does not know, or a
+      // bare "&") is refused rather than guessed
+      assert.equal(Object.hasOwn(attrs, key), false, `a duplicate attribute "${key}" on <${name}>: a browser keeps the first, a reader that keeps the last would see another page`);
+      const raw = m[2] ?? m[3] ?? m[4] ?? "";
+      assert.equal(/&(?!(?:#\d+|#x[0-9a-fA-F]+|lt|gt|quot|apos|nbsp|amp);)/.test(raw), false, `an attribute value of <${name}> with a character reference this reader cannot decode: ${raw.slice(0, 60)}`);
+      attrs[key] = decode(raw);
     }
     out.push({ name: name.toLowerCase(), attrs, closing: closing === "/" });
     return "";
@@ -201,15 +228,10 @@ function tags(html) {
 }
 
 const INLINE = /<\/?(?:a|strong|em|span|code|b|i|small|label|abbr|kbd)(?:\s[^>]*)?>/gi;
+const NAMED_REFERENCES = { lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", amp: "&" };
+/** Character references decoded in one pass (so `&#38;lt;` is the text `&lt;`, not `<`). */
 const decode = (s) =>
-  s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&");
+  s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(lt|gt|quot|apos|nbsp|amp));/gi, (_, dec, hex, named) => (named !== undefined ? NAMED_REFERENCES[named.toLowerCase()] : String.fromCodePoint(dec !== undefined ? Number(dec) : parseInt(hex, 16))));
 /** Text compared as the design says: straight and curly quotes the same, white space collapsed. */
 const norm = (s) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 /** The words a visitor reads, and the text boxes' words, from one page. */
@@ -287,7 +309,7 @@ test("deploy_build_hashes_the_real_installer", async () => {
   const github = fakeGithub();
   const token = `MU-token-${randomBytes(6).toString("hex")}`;
   const { outDir, github: used } = await build(choose(TAG), github, token);
-  const page = readFileSync(join(outDir, "index.html"), "utf8");
+  const page = readFileSync(join(outDir, DOWNLOAD), "utf8");
   const fingerprint = sha256(INSTALLER_BYTES);
   // the fingerprint on the page, in groups of eight, is the hash of the bytes the storage served
   const groups = [...page.matchAll(/<span class="fp-group">([0-9a-f]{8})<\/span>/g)].map((m) => m[1]);
@@ -328,7 +350,7 @@ test("the_public_address_is_what_is_hashed", async () => {
   );
   // and with a decoy at the API address and the genuine pair at the public address, the page carries the public bytes' hash
   const { outDir } = await build(choose(TAG), fakeGithub((s) => (s.apiInstaller = other)));
-  assert.ok(read(outDir, "index.html").includes(sha256(INSTALLER_BYTES).slice(0, 8)));
+  assert.ok(read(outDir, DOWNLOAD).includes(sha256(INSTALLER_BYTES).slice(0, 8)));
 });
 
 test("a_download_redirect_goes_only_to_githubs_release_storage", async () => {
@@ -341,7 +363,7 @@ test("a_download_redirect_goes_only_to_githubs_release_storage", async () => {
   // the hosts GitHub's release downloads use are accepted
   for (const host of ["https://release-assets.githubusercontent.com/MU", "https://objects.githubusercontent.com/MU"]) {
     const built = await build(choose(TAG), fakeGithub((s) => (s.storage = host)));
-    assert.ok(existsSync(join(built.outDir, "index.html")), host);
+    assert.ok(existsSync(join(built.outDir, DOWNLOAD)), host);
   }
 });
 
@@ -349,7 +371,7 @@ test("a_second_tagged_release_fills_its_own_page", async () => {
   // finding 14: another version, file name, size, date and digest; nothing of the first fixture may appear
   const github = fakeGithub(() => {}, { tag: TAG2, bytes: INSTALLER2_BYTES, published: "2027-03-02T23:59:59Z" });
   const { outDir } = await build(choose(TAG2), github);
-  const page = read(outDir, "index.html");
+  const page = read(outDir, DOWNLOAD);
   const text = visibleText(page);
   const size = `${(Math.round(INSTALLER2_BYTES.length / 100_000) / 10).toFixed(1)} MB`;
   assert.ok(text.includes(`Version ${VERSION2} · ${size} · 2 March 2027 · Release notes`), text.slice(0, 500));
@@ -382,7 +404,7 @@ function walk(dir, base = dir) {
     .sort();
 }
 
-const EXPECTED_FILES = ["404.html", "_headers", "fonts/LICENSE-geist-mono.txt", "fonts/LICENSE-geist.txt", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "guide/index.html", "index.html", "styles.css"];
+const EXPECTED_FILES = ["404.html", "_headers", "download/index.html", "download/start/index.html", "fonts/LICENSE-geist-mono.txt", "fonts/LICENSE-geist.txt", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "guide/index.html", "img/backup.png", "img/files.png", "img/item.png", "img/vault.png", "index.html", "styles.css"];
 
 test("only_the_expected_files_are_copied_and_each_must_be_a_regular_file", async () => {
   // finding 13: exactly two fonts and two licences; an extra file is not published; a missing file or a link is refused
@@ -396,7 +418,7 @@ test("only_the_expected_files_are_copied_and_each_must_be_a_regular_file", async
   assert.deepEqual(walk(extra.outDir), EXPECTED_FILES);
 
   const none = fakeGithub();
-  for (const file of ["fonts/LICENSE-geist.txt", "fonts/LICENSE-geist-mono.txt", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "styles.css", "_headers", "index.html", "guide/index.html", "404.html"]) {
+  for (const file of ["fonts/LICENSE-geist.txt", "fonts/LICENSE-geist-mono.txt", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "styles.css", "_headers", ...PAGES]) {
     await refused('{"tag": null}\n', none, /site\/.*(missing|regular)/i, (siteDir) => rmSync(join(siteDir, ...file.split("/")))).catch((error) => {
       error.message = `${file} missing: ${error.message}`;
       throw error;
@@ -551,7 +573,7 @@ test("a_swapped_or_malformed_release_is_refused", async () => {
   assert.ok(refusedCount >= 35, `only ${String(refusedCount)} refusals were tried`);
   // and the same harness lets the good release through, so a refusal above is about the fault and not the harness
   const control = await build(choose(TAG));
-  assert.ok(existsSync(join(control.outDir, "index.html")));
+  assert.ok(existsSync(join(control.outDir, DOWNLOAD)));
   // the matching digests GitHub supplies are accepted, and so is a sidecar in capitals (finding 20: PowerShell prints them so;
   // the file name and the single line stay strict, which the refusals above show)
   const agreeing = await build(
@@ -564,7 +586,7 @@ test("a_swapped_or_malformed_release_is_refused", async () => {
   );
   // the eight displayed groups, joined, are the computed digest in lower case (compared whole: no case-based negative check,
   // which a digest whose first characters are all digits would defeat)
-  const shown = [...read(agreeing.outDir, "index.html").matchAll(/<span class="fp-group">([0-9a-fA-F]{8})<\/span>/g)].map((m) => m[1]);
+  const shown = [...read(agreeing.outDir, DOWNLOAD).matchAll(/<span class="fp-group">([0-9a-fA-F]{8})<\/span>/g)].map((m) => m[1]);
   assert.equal(shown.length, 8);
   assert.equal(shown.join(""), hash);
   // a release.json that names no real tag shape is refused before GitHub is asked
@@ -578,7 +600,7 @@ test("a_swapped_or_malformed_release_is_refused", async () => {
 test("coming_soon_only_from_an_explicit_null", async () => {
   const { soon, release } = await built();
   assert.equal(soon.github.calls.length, 0, "no tag, no question to GitHub");
-  const page = read(soon.outDir, "index.html");
+  const page = read(soon.outDir, DOWNLOAD);
   const text = visibleText(page);
   assert.ok(text.includes("Coming soon"));
   assert.ok(text.includes("The first preview isn't out yet."));
@@ -590,8 +612,8 @@ test("coming_soon_only_from_an_explicit_null", async () => {
   assert.equal(soonLabels.length, 2, "both download buttons become the label");
   assert.ok(soonLabels.every((m) => m[1] === "span"), "the label is plain text");
   // the build with a tag differs
-  assert.ok(visibleText(read(release.outDir, "index.html")).includes("Download for Windows"));
-  assert.equal(visibleText(read(release.outDir, "index.html")).includes("Coming soon"), false);
+  assert.ok(visibleText(read(release.outDir, DOWNLOAD)).includes("Download for Windows"));
+  assert.equal(visibleText(read(release.outDir, DOWNLOAD)).includes("Coming soon"), false);
 
   // the only file that gives this page is exactly {"tag": null}; everything else stops the build with no output
   const never = fakeGithub();
@@ -638,7 +660,7 @@ test("download_link_is_the_fixed_github_release_address", async () => {
   });
   const { outDir } = await build(choose(TAG), github);
   const want = `${GITHUB}/releases/download/${TAG}/${INSTALLER}`;
-  const page = read(outDir, "index.html");
+  const page = read(outDir, DOWNLOAD);
   const buttons = tags(page).filter((t) => t.name === "a" && t.attrs.href?.includes("/releases/download/"));
   assert.equal(buttons.length, 2, "the opening's button and step 1's");
   for (const b of buttons) assert.equal(b.attrs.href, want);
@@ -652,37 +674,75 @@ test("download_link_is_the_fixed_github_release_address", async () => {
 /**
  * Reads every page and the style sheet of a built site and returns what it counted and every fault: no script, no handler,
  * no style attribute or element, no `src`-like attribute, no `@import`, no `url()` but the two fonts of this site, no
- * protocol-relative address, no `link` but this site's style sheet; links to other sites are only to this repository.
+ * protocol-relative address, no `link` but this site's style sheet; links to other sites are only to this repository and
+ * the maker's profile (exactly). Task 13j widens it in exactly two places: an `<img>` on the landing page whose `src` is
+ * exactly one of the four screenshots (its `srcset` and every other `src` still fault), and one `<meta http-equiv="refresh">`:
+ * given `refresh` (the verified installer address of a release build) the build must hold exactly one, in the start page's
+ * `<head>`, with a delay of 0 and exactly that address; given none (the before-release build) it must hold none.
  */
-function checkNothingFromElsewhere(dir) {
+const SCREENSHOT_SRCS = IMAGE_FILES.map((name) => `/img/${name}`);
+/**
+ * The complete GitHub addresses a page may carry (review finding 7: never "the repository as a prefix"): the profile, the
+ * repository, its releases list, one release's page, one installer, SECURITY.md plain or at one of the five sections, and the
+ * release workflow's identity the guide's check names. An address that merely begins with one of these is not one of them.
+ */
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ALLOWED_GITHUB_URL = [
+  escapeRe(PROFILE),
+  escapeRe(GITHUB),
+  `${escapeRe(GITHUB)}/releases`,
+  `${escapeRe(GITHUB)}/releases/tag/v\\d+\\.\\d+\\.\\d+`,
+  `${escapeRe(GITHUB)}/releases/download/v\\d+\\.\\d+\\.\\d+/Petalock_\\d+\\.\\d+\\.\\d+_x64-setup\\.exe`,
+  `${escapeRe(GITHUB)}/blob/main/SECURITY\\.md(?:#(?:${SECURITY_ANCHORS.join("|")}))?`,
+  `${escapeRe(GITHUB)}/\\.github/workflows/release\\.yml@refs/heads/main`,
+].join("|");
+const URL_END = "(?![A-Za-z0-9_#/@-]|\\.[A-Za-z0-9])";
+const ALLOWED_URL_IN_TEXT = new RegExp(`(?:${ALLOWED_GITHUB_URL})${URL_END}`, "g");
+const ALLOWED_URL_AS_LINK = new RegExp(`^(?:${ALLOWED_GITHUB_URL})$`);
+function checkNothingFromElsewhere(dir, { refresh = null } = {}) {
   const faults = [];
-  const counted = { tags: 0, attributes: 0, urls: 0, pages: 0 };
+  const counted = { tags: 0, attributes: 0, urls: 0, pages: 0, images: 0, refreshes: 0, paths: [] };
   for (const file of PAGES) {
     counted.pages += 1;
+    counted.paths.push(pathOf(file));
     const html = read(dir, file);
-    if (/\/\/[A-Za-z0-9.-]+\.[a-z]/.test(html.replace(/https:\/\/github\.com\/sumguywhowantstobuild\/petalock/g, ""))) {
+    // only the complete addresses above are left out of the scan for another site's address, in links and in prose alike
+    if (/\/\/[A-Za-z0-9.-]+\.[a-z]/.test(html.replace(ALLOWED_URL_IN_TEXT, ""))) {
       faults.push(`${file}: an address to another site in the text`);
     }
+    let inHead = false;
     for (const t of tags(html)) {
+      if (t.name === "head") inHead = !t.closing;
       if (t.closing) continue;
       counted.tags += 1;
-      if (["script", "iframe", "object", "embed", "base", "form", "style", "img", "audio", "video", "source", "track", "frame", "frameset", "applet", "portal", "svg:use"].includes(t.name)) faults.push(`${file}: a <${t.name}>`);
-      if (t.name === "meta" && /refresh|content-security|set-cookie/i.test(`${t.attrs["http-equiv"] ?? ""}`)) faults.push(`${file}: a meta ${t.attrs["http-equiv"]}`);
+      if (["script", "iframe", "object", "embed", "base", "form", "style", "audio", "video", "source", "track", "frame", "frameset", "applet", "portal", "svg:use"].includes(t.name)) faults.push(`${file}: a <${t.name}>`);
+      if (t.name === "img") {
+        counted.images += 1;
+        if (file !== LANDING) faults.push(`${file}: an <img> outside the landing page`);
+        if (!SCREENSHOT_SRCS.includes(t.attrs.src ?? "")) faults.push(`${file}: an <img> whose src is ${JSON.stringify(t.attrs.src ?? null)}, not one of the four screenshots`);
+      }
+      if (t.name === "meta" && /content-security|set-cookie/i.test(`${t.attrs["http-equiv"] ?? ""}`)) faults.push(`${file}: a meta ${t.attrs["http-equiv"]}`);
+      if (t.name === "meta" && /^\s*refresh\s*$/i.test(`${t.attrs["http-equiv"] ?? ""}`)) {
+        counted.refreshes += 1;
+        if (refresh === null) faults.push(`${file}: a meta refresh where there is no release`);
+        else if (file !== START || !inHead || t.attrs.content !== `0;url=${refresh}`) faults.push(`${file}: a meta refresh that is not the start page's, at delay 0, to ${refresh} (${JSON.stringify(t.attrs.content ?? null)}${inHead ? "" : ", outside the head"})`);
+      }
       if (t.name === "use" || t.name === "image" || t.name === "foreignobject") faults.push(`${file}: an svg <${t.name}>`);
       if (t.name === "link" && !(t.attrs.rel === "stylesheet" && t.attrs.href === "/styles.css")) faults.push(`${file}: a <link> other than the site's style sheet: ${JSON.stringify(t.attrs)}`);
       for (const [name, value] of Object.entries(t.attrs)) {
         counted.attributes += 1;
         if (/^on/.test(name)) faults.push(`${file}: an ${name} handler`);
-        if (["style", "src", "srcset", "poster", "data", "ping", "background", "manifest", "formaction", "action", "xlink:href", "imagesrcset", "integrity"].includes(name)) faults.push(`${file}: a ${name} attribute on <${t.name}>`);
+        if (["style", "src", "srcset", "poster", "data", "ping", "background", "manifest", "formaction", "action", "xlink:href", "imagesrcset", "integrity"].includes(name) && !(name === "src" && t.name === "img" && SCREENSHOT_SRCS.includes(value))) faults.push(`${file}: a ${name} attribute on <${t.name}>`);
         if (/url\s*\(/i.test(value) || /^\s*(?:javascript|data|blob|file|ftp|http):/i.test(value) || /^\s*\/\//.test(value)) faults.push(`${file}: ${name}="${value.slice(0, 50)}" on <${t.name}>`);
         if (name === "href") {
           counted.urls += 1;
-          const ok = value.startsWith("#") || value.startsWith("/") || (t.name === "a" && (value === GITHUB || value.startsWith(`${GITHUB}/`)));
-          if (!ok) faults.push(`${file}: a link to ${value.slice(0, 60)}`);
+          const ok = value.startsWith("#") || value.startsWith("/") || (t.name === "a" && ALLOWED_URL_AS_LINK.test(value));
+          if (!ok) faults.push(`${file}: a link to ${value.slice(0, 140)}`);
         }
       }
     }
   }
+  if (refresh !== null && counted.refreshes !== 1) faults.push(`the release build holds ${String(counted.refreshes)} meta refreshes, not exactly one`);
   const css = read(dir, "styles.css");
   if (/@import/i.test(css)) faults.push("styles.css: an @import");
   if (/image-set|expression\s*\(|-moz-binding|behavior\s*:/i.test(css)) faults.push("styles.css: an image-set or script-like value");
@@ -697,14 +757,114 @@ function checkNothingFromElsewhere(dir) {
   return { counted, faults };
 }
 
+/** The installer's one address in the release build: the start page's refresh must point exactly here. */
+const INSTALLER_URL = `${GITHUB}/releases/download/${TAG}/${INSTALLER}`;
+
 test("site_loads_nothing_from_elsewhere", async () => {
   const { release, soon } = await built();
+  // review finding 8: the guard is given what the build says it built (its state and the verified installer's address from the
+  // resolved release), not a constant, and the five paths it visited are pinned in each state
+  const { publicUrl } = await lib();
+  const expectedPaths = ["/", "/download/", "/download/start/", "/guide/", "/404.html"];
+  const refreshOf = (built1) => (built1.result.release === null ? null : publicUrl(built1.result.release.tag, built1.result.release.file));
+  assert.equal(refreshOf(release), INSTALLER_URL);
+  assert.equal(refreshOf(soon), null);
+  assert.deepEqual([release.result.state, soon.result.state], ["release", "soon"]);
   for (const which of [release, soon]) {
-    const { counted, faults } = checkNothingFromElsewhere(which.outDir);
+    const { counted, faults } = checkNothingFromElsewhere(which.outDir, { refresh: refreshOf(which) });
     assert.deepEqual(faults, []);
-    assert.equal(counted.pages, 3);
+    assert.deepEqual(counted.paths, expectedPaths, `${which.result.state}: the five pages the guard visited`);
+    assert.ok(PAGES.every((file) => which.result.files.includes(file)), `${which.result.state}: the build wrote all five pages`);
+    assert.equal(counted.pages, 5, "all five pages");
+    assert.equal(counted.images, 7, "the landing page's seven images: the opening, three screens and three close-ups");
+    assert.equal(counted.refreshes, refreshOf(which) === null ? 0 : 1);
     assert.ok(counted.tags > 300 && counted.attributes > 300 && counted.urls > 20, `the check looked at too little: ${JSON.stringify(counted)}`);
   }
+  // the second resolved release goes through the whole guard with its own address; the first release's address, planted as the
+  // refresh's (or given as the expected one), is a fault
+  const second = await build(choose(TAG2), fakeGithub(() => {}, { tag: TAG2, bytes: INSTALLER2_BYTES }));
+  const secondUrl = refreshOf(second);
+  assert.equal(secondUrl, `${GITHUB}/releases/download/${TAG2}/${INSTALLER2}`);
+  const onSecond = checkNothingFromElsewhere(second.outDir, { refresh: secondUrl });
+  assert.deepEqual(onSecond.faults, [], "the second release, with its own address");
+  assert.deepEqual(onSecond.counted.paths, expectedPaths);
+  assert.equal(onSecond.counted.refreshes, 1);
+  assert.ok(checkNothingFromElsewhere(second.outDir, { refresh: INSTALLER_URL }).faults.some((f) => /a meta refresh that is not the start page's/.test(f)), "the first release's address given for the second build is refused");
+  const stale = tempDir();
+  cpSync(second.outDir, stale, { recursive: true });
+  writeFileSync(join(stale, START), read(stale, START).replace(`content="0;url=${secondUrl}"`, `content="0;url=${INSTALLER_URL}"`));
+  assert.ok(checkNothingFromElsewhere(stale, { refresh: secondUrl }).faults.some((f) => /a meta refresh that is not the start page's/.test(f)), "a stale first-release address planted in the second build's refresh");
+  // Task 13j: the two widened places each refuse what they must (every case is run on a copy of the release build, and the
+  // same copy unchanged is clean). Each fault is named by what it should be reported as.
+  const plantedFaults = (file, edit, options = { refresh: INSTALLER_URL }) => {
+    const copy = tempDir();
+    cpSync(release.outDir, copy, { recursive: true });
+    const before = read(copy, file);
+    const after = edit(before);
+    assert.notEqual(after, before, `the planted change to ${file} changed nothing`);
+    writeFileSync(join(copy, file), after);
+    return checkNothingFromElsewhere(copy, options).faults;
+  };
+  const startPage = read(release.outDir, START);
+  const refreshTag = `<meta http-equiv="refresh" content="0;url=${INSTALLER_URL}">`;
+  assert.ok(startPage.includes(refreshTag), "the release start page holds the one refresh, as the design writes it");
+  const firstImage = /<img [^>]*src="\/img\/vault\.png"/.exec(read(release.outDir, LANDING))?.[0];
+  assert.ok(firstImage, "the landing page's opening shows vault.png");
+  const faultCases = [
+    ["an img from another site", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/vault.png", "https://example.com/x.png")), /an <img> whose src|another site/],
+    ["an img of another file of this site", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/vault.png", "/img/other.png")), /an <img> whose src is "\/img\/other\.png"/],
+    ["an img that is a data: address", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/vault.png", "data:image/png;base64,AAAA")), /an <img> whose src|data:/],
+    ["an img with a srcset", LANDING, (h) => h.replace(firstImage, `${firstImage} srcset="/img/item.png 2x"`), /srcset attribute/],
+    ["an img outside the landing page", DOWNLOAD, (h) => h.replace("</main>", '<img src="/img/vault.png" alt="" width="1280" height="800"></main>'), /an <img> outside the landing page/],
+    ["an img on the start page", START, (h) => h.replace("</main>", '<img src="/img/item.png" alt="" width="1280" height="800"></main>'), /an <img> outside the landing page/],
+    ["a link to another profile", LANDING, (h) => h.replace(`href="${PROFILE}"`, 'href="https://github.com/someoneelse"'), /a link to https:\/\/github\.com\/someoneelse|another site/],
+    ["a link to a lookalike of the profile", LANDING, (h) => h.replace(`href="${PROFILE}"`, `href="${PROFILE}x"`), /a link to|another site/],
+    ["a wrong refresh address", START, (h) => h.replace(refreshTag, refreshTag.replace(INSTALLER_URL, `${GITHUB}/releases/download/${TAG}/Petalock_9.9.9_x64-setup.exe`)), /a meta refresh that is not the start page's/],
+    ["a refresh with a delay", START, (h) => h.replace(refreshTag, refreshTag.replace('content="0;', 'content="3;')), /a meta refresh that is not the start page's/],
+    ["a refresh to another site", START, (h) => h.replace(refreshTag, refreshTag.replace(INSTALLER_URL, "https://example.invalid/x.exe")), /a meta refresh that is not|another site/],
+    ["a second refresh", START, (h) => h.replace(refreshTag, `${refreshTag}\n${refreshTag}`), /2 meta refreshes, not exactly one/],
+    ["a refresh on another page", DOWNLOAD, (h) => h.replace("</head>", `${refreshTag}\n</head>`), /a meta refresh that is not the start page's/],
+    ["a refresh on the landing page", LANDING, (h) => h.replace("</head>", `${refreshTag}\n</head>`), /a meta refresh that is not the start page's|2 meta refreshes/],
+    // review finding 7: complete addresses, not the repository as a prefix: a wrong anchor in a link, a wrong anchor and a
+    // path of the repository in prose, and a link under the repository that is none of the allowed pages
+    ["a SECURITY.md link with an anchor outside the five", LANDING, (h) => h.replace(securityLink("honest-limits"), securityLink("honest-limits-2")), /a link to .*honest-limits-2/],
+    ["a longer anchor (no prefix match)", LANDING, (h) => h.replace(securityLink("honest-limits"), `${securityLink("honest-limits")}x`), /a link to .*honest-limitsx/],
+    ["a wrong SECURITY.md address in prose", DOWNLOAD, (h) => h.replace("</main>", `<p>See ${securityLink("no-such-section")} for more.</p></main>`), /an address to another site in the text/],
+    ["a link to an issue of the repository", LANDING, (h) => h.replace(`href="${GITHUB}"`, `href="${GITHUB}/issues/1"`), /a link to .*issues\/1/],
+    ["a refresh in the start page's body", START, (h) => h.replace(refreshTag, "").replace("</main>", `${refreshTag}</main>`), /outside the head/],
+    ["no refresh in the release build", START, (h) => h.replace(refreshTag, ""), /0 meta refreshes, not exactly one/],
+  ];
+  for (const [what, file, edit, want] of faultCases) {
+    const faults = plantedFaults(file, edit);
+    assert.ok(faults.some((f) => want.test(f)), `${what}: not caught as expected: ${JSON.stringify(faults)}`);
+  }
+  // the guard as it was accepted every address under the repository: those four planted addresses all passed it
+  const prefixOnly = (url) => url === PROFILE || url === GITHUB || url.startsWith(`${GITHUB}/`);
+  for (const url of [securityLink("honest-limits-2"), `${securityLink("honest-limits")}x`, `${GITHUB}/issues/1`]) assert.equal(prefixOnly(url), true, `the old rule accepted ${url}`);
+  for (const url of [securityLink("honest-limits"), securityLink("how-this-is-checked"), GITHUB, PROFILE, `${GITHUB}/releases`, INSTALLER_URL, `${GITHUB}/releases/tag/${TAG}`, `${GITHUB}/blob/main/SECURITY.md`]) assert.equal(ALLOWED_URL_AS_LINK.test(url), true, `the new rule keeps ${url}`);
+  for (const url of [securityLink("honest-limits-2"), `${securityLink("honest-limits")}x`, `${GITHUB}/issues/1`, `${GITHUB}/`, `${PROFILE}/`, `${GITHUB}/releases/download/${TAG}/other.exe`]) assert.equal(ALLOWED_URL_AS_LINK.test(url), false, `the new rule refuses ${url}`);
+  // review finding 1: the reader must see the instruction a browser gets. Two attributes of one name (a browser keeps the first),
+  // and a character reference in a navigation attribute (a browser decodes it first) must not hide a refresh from the guard.
+  const legacyRefreshes = (html) => [...html.matchAll(/<meta\s+http-equiv="([^"]*)"/gi)].filter((m) => /^\s*refresh\s*$/i.test(m[1])).length;
+  const encodedSecond = (h) => h.replace(refreshTag, `${refreshTag}\n<meta http-equiv="re&#102;resh" content="0;url=${INSTALLER_URL}">`);
+  assert.equal(legacyRefreshes(encodedSecond(startPage)), 1, "the reader as it was (the text as written) counts one refresh: the encoded second one evades it");
+  assert.ok(plantedFaults(START, encodedSecond).some((f) => /2 meta refreshes, not exactly one/.test(f)), "a second refresh written with a character reference is counted");
+  assert.ok(plantedFaults(START, (h) => h.replace(refreshTag, '<meta http-equiv="&#x72;efresh" content="0;url=https://example.invalid/x">')).length >= 1, "a hex reference in http-equiv");
+  assert.deepEqual(plantedFaults(START, (h) => h.replace(refreshTag, refreshTag.replace('content="0;', 'content="0&#59;'))), [], "the same instruction written with a reference for the semicolon is the same instruction");
+  assert.throws(() => plantedFaults(START, (h) => h.replace(refreshTag, `<meta http-equiv="refresh" content="0;url=${INSTALLER_URL}" content="0;url=https://example.invalid/x">`)), /duplicate attribute "content"/, "two content attributes (a browser keeps the first)");
+  assert.throws(() => plantedFaults(START, (h) => h.replace(refreshTag, `<meta http-equiv="refresh" http-equiv="x" content="0;url=${INSTALLER_URL}">`)), /duplicate attribute "http-equiv"/);
+  assert.throws(() => plantedFaults(LANDING, (h) => h.replace(`href="${PROFILE}"`, `href="${PROFILE}" href="https://example.invalid/"`)), /duplicate attribute "href"/);
+  assert.throws(() => plantedFaults(START, (h) => h.replace(refreshTag, refreshTag.replace('content="0;url=', 'content="0;url=&colon;//'))), /character reference this reader cannot decode/, "a named reference the reader does not know is refused, not guessed");
+  assert.equal(decode("&#38;lt;"), "&lt;", "decoded once, not twice");
+  // no change at all is clean; the same refresh in the before-release build is a fault (none is allowed there)
+  assert.deepEqual(plantedFaults(LANDING, (h) => `${h}\n`), []);
+  const soonFaults = (() => {
+    const copy = tempDir();
+    cpSync(soon.outDir, copy, { recursive: true });
+    writeFileSync(join(copy, START), read(copy, START).replace("</head>", `${refreshTag}\n</head>`));
+    return checkNothingFromElsewhere(copy, { refresh: null }).faults;
+  })();
+  assert.ok(soonFaults.some((f) => /where there is no release/.test(f)), JSON.stringify(soonFaults));
   // the check fires on a planted fault: an outside font in the style sheet, then an outside script and an inline style
   const planted = tempDir();
   cpSync(release.outDir, planted, { recursive: true });
@@ -712,17 +872,17 @@ test("site_loads_nothing_from_elsewhere", async () => {
   const fonts = css.match(/src\s*:\s*url\(["']?\/fonts\/[^)]*\)/g);
   assert.ok(fonts && fonts.length >= 2, "the style sheet loads the two fonts");
   writeFileSync(join(planted, "styles.css"), css.replace(fonts[0], 'src:url("https://fonts.example.invalid/geist.woff2")'));
-  const first = checkNothingFromElsewhere(planted);
+  const first = checkNothingFromElsewhere(planted, { refresh: INSTALLER_URL });
   assert.ok(first.faults.length >= 1 && first.faults.some((f) => /fonts\.example\.invalid|font source|another site/.test(f)), `the outside font was not caught: ${JSON.stringify(first.faults)}`);
   writeFileSync(join(planted, "styles.css"), css);
-  assert.deepEqual(checkNothingFromElsewhere(planted).faults, [], "undoing the fault is clean again");
-  const page = read(planted, "index.html");
+  assert.deepEqual(checkNothingFromElsewhere(planted, { refresh: INSTALLER_URL }).faults, [], "undoing the fault is clean again");
+  const page = read(planted, DOWNLOAD);
   // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- a planted fault in a temporary copy, which the check must catch
-  writeFileSync(join(planted, "index.html"), page.replace("</body>", '<script src="https://x.example.invalid/a.js"></script><p style="color:red">x</p></body>'));
-  const second = checkNothingFromElsewhere(planted);
-  assert.ok(second.faults.some((f) => /<script>/.test(f)) && second.faults.some((f) => /style attribute/.test(f)) && second.faults.some((f) => /src attribute/.test(f)), JSON.stringify(second.faults));
+  writeFileSync(join(planted, DOWNLOAD), page.replace("</body>", '<script src="https://x.example.invalid/a.js"></script><p style="color:red">x</p></body>'));
+  const withScript = checkNothingFromElsewhere(planted, { refresh: INSTALLER_URL });
+  assert.ok(withScript.faults.some((f) => /<script>/.test(f)) && withScript.faults.some((f) => /style attribute/.test(f)) && withScript.faults.some((f) => /src attribute/.test(f)), JSON.stringify(withScript.faults));
   // the picture and the band are drawn in the page, not fetched
-  assert.ok(counted_svg(read(release.outDir, "index.html")) >= 3, "the download page draws its picture, its band and two marks inline");
+  assert.ok(counted_svg(read(release.outDir, DOWNLOAD)) >= 3, "the download page draws its picture, its band and two marks inline");
 });
 
 /** How many inline `<svg>` a page has. */
@@ -764,7 +924,8 @@ const WORDS = {
     "Windows 11, 64-bit",
     "An early preview, said plainly",
     "Unsigned Petalock has no code-signing certificate yet, so Windows can't tell who made the file. Your browser and Windows may warn you before it runs.",
-    "Not independently audited No outside security firm has checked Petalock's code yet. The code is public, so anyone can read it.",
+    // Task 13j: "yet" suggested an audit is coming; SECURITY.md and the landing page say none is planned
+    "Not independently audited No outside security firm has checked Petalock's code, and none is planned. The code is public, so anyone can read it.",
     "Three steps to install",
     "Get Petalock only from petalock.arielmaningas.com or github.com/sumguywhowantstobuild/petalock.",
     "Setup needs the internet only if your PC lacks Microsoft Edge WebView2, which Windows 11 includes: setup then gets it from Microsoft. Petalock has no online features: it sends nothing about you or your vaults anywhere.",
@@ -813,9 +974,11 @@ const WORDS = {
   guide: [
     "Guide",
     // finding 8: before the install instructions, in both states
-    "Petalock is an early preview: it is unsigned and has not been independently audited.",
+    // Task 13j: the stop sentence is gone and the audit fact says no audit is planned
+    "Petalock is an early preview: it is unsigned and has not been independently audited. No independent audit is planned.",
     "Get Petalock only from petalock.arielmaningas.com or github.com/sumguywhowantstobuild/petalock.",
     "Windows 11, 64-bit is the only tested setup. Windows 10 (64-bit) should work but hasn't been tested.",
+    "If GitHub shows an error instead of downloading, go back and use the download page.",
     // amendment 2026-11-28: the install line, and the check's new first paragraph and meaning of True
     "Get the installer from the download page and open it. Checking its fingerprint first is optional (the next section).",
     "Optional. If you downloaded the file from petalock.arielmaningas.com or Petalock’s GitHub releases, you can skip this. For a copy from anywhere else, the simplest is to download it again from the download page; to use that copy anyway, check it first: for the version the download page offers, with the lines below; for any other version, against that release’s own fingerprint (Going back, below).",
@@ -918,8 +1081,8 @@ function openingProblems(html) {
 test("pages_say_what_the_design_says", async () => {
   const { release, soon } = await built();
   const facts = releaseFacts();
-  const downloadRelease = read(release.outDir, "index.html");
-  const downloadSoon = read(soon.outDir, "index.html");
+  const downloadRelease = read(release.outDir, DOWNLOAD);
+  const downloadSoon = read(soon.outDir, DOWNLOAD);
   const guide = read(release.outDir, "guide/index.html");
   const guideSoon = read(soon.outDir, "guide/index.html");
   const notFound = read(release.outDir, "404.html");
@@ -1008,59 +1171,121 @@ test("pages_say_what_the_design_says", async () => {
   assert.equal(missingWords("", WORDS.common).missing.length, WORDS.common.length, "an empty page says none of it");
 });
 
-test("every_link_resolves", async () => {
-  const { release, soon } = await built();
-  const externalFor = (tag) => ({
-    download: `${GITHUB}/releases/download/${tag}/${INSTALLER}`,
-    notes: `${GITHUB}/releases/tag/${tag}`,
-    releases: `${GITHUB}/releases`,
-    source: GITHUB,
-    security: `${GITHUB}/blob/main/SECURITY.md`,
-  });
-  const allowed = { release: new Set(Object.values(externalFor(TAG))), soon: new Set([externalFor(TAG).releases, externalFor(TAG).source, externalFor(TAG).security]) };
-  const siteFiles = (dir) => new Set(PAGES.concat(["styles.css"]).map((f) => f.replace(/index\.html$/, "")).map((f) => `/${f}`));
+/** The outside addresses a built site may link to, by state: the release's own, the repository's, the maker's profile, and the five SECURITY.md sections (each address exact, never a prefix). */
+const externalFor = (tag) => ({
+  download: `${GITHUB}/releases/download/${tag}/${INSTALLER}`,
+  notes: `${GITHUB}/releases/tag/${tag}`,
+  releases: `${GITHUB}/releases`,
+  source: GITHUB,
+  security: `${GITHUB}/blob/main/SECURITY.md`,
+  profile: PROFILE,
+});
+const allowedLinks = (state) => new Set([...(state === "release" ? Object.values(externalFor(TAG)) : [externalFor(TAG).releases, externalFor(TAG).source, externalFor(TAG).security, PROFILE]), ...SECURITY_ANCHORS.map(securityLink)]);
+
+/**
+ * What is wrong with the links of the five built pages in `dir`: an outside link that is not one of the addresses the state
+ * may have, an internal link to a page that is not in the build, and one to an anchor that page does not have. Returns the
+ * problems and how many internal and outside links it looked at.
+ */
+function linkProblems(dir, state) {
+  const problems = [];
   let internal = 0;
   let external = 0;
-  for (const [name, where] of [["release", release], ["soon", soon]]) {
-    const idsByPath = { "/": idsOf(read(where.outDir, "index.html")), "/guide/": idsOf(read(where.outDir, "guide/index.html")), "/404.html": idsOf(read(where.outDir, "404.html")) };
-    const exists = siteFiles(where.outDir);
-    for (const file of PAGES) {
-      const here = file === "index.html" ? "/" : file === "guide/index.html" ? "/guide/" : "/404.html";
-      for (const t of tags(read(where.outDir, file))) {
-        const href = t.attrs.href;
-        if (t.closing || href === undefined || t.name === "link") continue;
-        if (href.startsWith("https://")) {
-          external += 1;
-          assert.ok(allowed[name].has(href), `${name} ${file}: ${href} is not one of the addresses this page may link to`);
-          assert.ok(href.startsWith(`${GITHUB}`), href);
-        } else {
-          internal += 1;
-          const [path, fragment] = href.startsWith("#") ? [here, href.slice(1)] : [href.split("#")[0], href.split("#")[1]];
-          assert.ok(exists.has(path), `${name} ${file}: ${href} points at a page that does not exist`);
-          if (fragment !== undefined) assert.ok(idsByPath[path].includes(fragment), `${name} ${file}: ${href} points at an anchor that does not exist`);
-        }
+  const idsByPath = Object.fromEntries(PAGES.map((file) => [pathOf(file), idsOf(read(dir, file))]));
+  const allowed = allowedLinks(state);
+  for (const file of PAGES) {
+    const here = pathOf(file);
+    for (const t of tags(read(dir, file))) {
+      const href = t.attrs.href;
+      if (t.closing || href === undefined || t.name === "link") continue;
+      if (href.startsWith("https://")) {
+        external += 1;
+        if (!allowed.has(href)) problems.push(`${state} ${file}: ${href} is not one of the addresses this page may link to`);
+      } else {
+        internal += 1;
+        const [path, fragment] = href.startsWith("#") ? [here, href.slice(1)] : [href.split("#")[0], href.split("#")[1]];
+        if (idsByPath[path] === undefined) problems.push(`${state} ${file}: ${href} points at a page that does not exist`);
+        else if (fragment !== undefined && !idsByPath[path].includes(fragment)) problems.push(`${state} ${file}: ${href} points at an anchor that does not exist`);
       }
     }
   }
-  assert.ok(internal >= 30 && external >= 8, `too few links were looked at: ${String(internal)} and ${String(external)}`);
+  return { problems, internal, external };
+}
+
+test("every_link_resolves", async () => {
+  const { release, soon } = await built();
+  let internal = 0;
+  let external = 0;
+  for (const [name, where] of [["release", release], ["soon", soon]]) {
+    const result = linkProblems(where.outDir, name);
+    assert.deepEqual(result.problems, []);
+    internal += result.internal;
+    external += result.external;
+  }
+  assert.ok(internal >= 80 && external >= 40, `too few links were looked at: ${String(internal)} and ${String(external)}`);
+  // Task 13j: the guard widened by exactly the profile and the five SECURITY.md sections; each of these planted faults is caught,
+  // and the same copy with no change is clean
+  const planted = (file, edit) => {
+    const copy = tempDir();
+    cpSync(release.outDir, copy, { recursive: true });
+    const before = read(copy, file);
+    const after = edit(before);
+    assert.notEqual(after, before, "the planted change changed nothing");
+    writeFileSync(join(copy, file), after);
+    return linkProblems(copy, "release").problems;
+  };
+  const anyOf = (problems, pattern) => problems.some((p) => pattern.test(p));
+  assert.ok(anyOf(planted(LANDING, (h) => h.replace(`href="${PROFILE}"`, 'href="https://github.com/someoneelse"')), /someoneelse/), "a link to another GitHub profile");
+  assert.ok(anyOf(planted(LANDING, (h) => h.replace(`href="${PROFILE}"`, `href="${PROFILE}/"`)), /not one of the addresses/), "the profile with a slash is not the profile");
+  assert.ok(anyOf(planted(LANDING, (h) => h.replace(securityLink("honest-limits"), securityLink("honest-limits-2"))), /honest-limits-2/), "a SECURITY.md anchor outside the five");
+  assert.ok(anyOf(planted(LANDING, (h) => h.replace(securityLink("honest-limits"), `${securityLink("honest-limits")}x`)), /honest-limitsx/), "a longer anchor is not the anchor (no prefix match)");
+  assert.ok(anyOf(planted(DOWNLOAD, (h) => h.replace('href="/guide/#delete-a-vault"', 'href="/guide/#no-such-section"')), /anchor that does not exist/), "an anchor that is not there");
+  assert.ok(anyOf(planted(START, (h) => h.replace('href="/download/#check"', 'href="/download/#nothing"')), /anchor that does not exist/), "the start page's link to the check");
+  assert.ok(anyOf(planted("404.html", (h) => h.replace('href="/download/"', 'href="/gone/"')), /page that does not exist/), "a page that is not built");
+  assert.deepEqual(planted(LANDING, (h) => `${h}\n`), [], "no change is quiet");
   // finding 21: each named link goes where its name says, wherever it appears (not merely to an allowed address)
-  const byName = (tag) => ({ "Release notes": externalFor(tag).notes, "Older versions": externalFor(tag).releases, "releases list": externalFor(tag).releases, "Source code": externalFor(tag).source, "Security policy": externalFor(tag).security, "download page": "/", "Download": "/", "Guide": "/guide/", "Read the guide": "/guide/", "Go to the download page": "/", "Step by step in the guide": "/guide/#delete-a-vault", "Which warnings mean stop?": "#open" });
+  const byName = (tag, state) => ({
+    "Release notes": externalFor(tag).notes,
+    "Older versions": externalFor(tag).releases,
+    "releases list": externalFor(tag).releases,
+    "Source code": externalFor(tag).source,
+    "Security policy": externalFor(tag).security,
+    "download page": "/download/",
+    Download: "/download/",
+    Petalock: "/",
+    Guide: "/guide/",
+    "Read the guide": "/guide/",
+    "Go to the download page": "/download/",
+    "Back to the download page": "/download/",
+    "Step 2 on the download page": "/download/#check",
+    "step 2 on the download page": "/download/#check",
+    "Step by step in the guide": "/guide/#delete-a-vault",
+    "Which warnings mean stop?": "#open",
+    "Download for Windows": state === "release" ? "/download/start/" : "/download/",
+    "Ariel Maningas": PROFILE,
+    "How it encrypts": securityLink("how-petalock-encrypts"),
+    "How the app is locked down": securityLink("how-the-app-is-locked-down"),
+    "How this is checked": securityLink("how-this-is-checked"),
+    "Honest limits": securityLink("honest-limits"),
+    "Everything it doesn't protect against": securityLink("what-petalock-does-not-protect-against"),
+    "Download it here": externalFor(tag).download,
+  });
   let named = 0;
   for (const [name, where, tag] of [["release", release, TAG], ["soon", soon, null]]) {
-    const expect = byName(tag ?? TAG);
+    const expect = byName(tag ?? TAG, name);
     if (tag === null) expect["Release notes"] = externalFor(TAG).releases;
     for (const file of PAGES) {
       for (const m of read(where.outDir, file).matchAll(/<a\s([^>]*)>([\s\S]*?)<\/a>/g)) {
         const label = norm(decode(m[2].replace(/<[^>]*>/g, "")));
         const href = /href="([^"]*)"/.exec(m[1])?.[1];
         if (!(label in expect)) continue;
-        if (label === "Download" && href?.includes("/releases/download/")) continue; // step 1's button
+        if ((label === "Download" || label === "Download for Windows") && href?.includes("/releases/download/")) continue; // the download page's own buttons
         assert.equal(href, expect[label], `${name} ${file}: "${label}" goes to ${String(href)}, not ${expect[label]}`);
         named += 1;
       }
     }
   }
-  assert.ok(named >= 30, `only ${String(named)} named links were checked`);
+  assert.ok(named >= 60, `only ${String(named)} named links were checked`);
   // and a swap is caught: the guide's Security policy sent to the releases list fails the same comparison
   const swapped = read(release.outDir, "guide/index.html").replace(`href="${externalFor(TAG).security}"`, `href="${externalFor(TAG).releases}"`);
   const swappedLink = [...swapped.matchAll(/<a\s([^>]*)>([\s\S]*?)<\/a>/g)].find((m) => m[2].includes("Security policy"));
@@ -1069,8 +1294,8 @@ test("every_link_resolves", async () => {
   const github = fakeGithub();
   assert.equal(github.scenario.release.html_url, externalFor(TAG).notes);
   assert.ok(existsSync(join(ROOT, "SECURITY.md")));
-  // every link of the page named in the design is there: notes, older versions, source, security (footer), in this order
-  const footer = read(release.outDir, "index.html").split("<footer")[1];
+  // every link of the download page's footer named in the design is there: notes, older versions, source, security, in this order
+  const footer = read(release.outDir, DOWNLOAD).split("<footer")[1];
   const order = [...footer.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(order, [externalFor(TAG).notes, externalFor(TAG).releases, externalFor(TAG).source, externalFor(TAG).security]);
 });
@@ -1078,6 +1303,39 @@ test("every_link_resolves", async () => {
 test("the_guide_document_points_to_the_page", () => {
   const text = readFileSync(join(ROOT, "docs", "GUIDE.md"), "utf8");
   assert.match(text, /https:\/\/petalock\.arielmaningas\.com\/guide\//);
+});
+
+test("guide_md_points_at_download", () => {
+  // Task 13j: the four "download page" links of docs/GUIDE.md go to /download/ (the moved page), none to the landing page
+  const text = readFileSync(join(ROOT, "docs", "GUIDE.md"), "utf8");
+  const links = [...text.matchAll(/\[download page\]\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.deepEqual(links, Array(4).fill("https://petalock.arielmaningas.com/download/"), "exactly four, each the download page");
+  assert.equal(/\]\(https:\/\/petalock\.arielmaningas\.com\/?\)/.test(text), false, "no link to the bare site address (the landing page) is left");
+  // the check fires on a wrong address, a fifth link and no change
+  assert.notDeepEqual([...text.replace("https://petalock.arielmaningas.com/download/", "https://petalock.arielmaningas.com/").matchAll(/\[download page\]\(([^)]*)\)/g)].map((m) => m[1]), links);
+  assert.equal([...`${text}\n[download page](https://petalock.arielmaningas.com/download/)`.matchAll(/\[download page\]\(([^)]*)\)/g)].length, 5);
+});
+
+test("security_anchors_exist", async () => {
+  // plan review M3: a fixed list; each is a link on the landing page (both states) and a heading anchor in SECURITY.md
+  const { release, soon } = await built();
+  const security = readFileSync(join(ROOT, "SECURITY.md"), "utf8");
+  // GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens
+  const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-");
+  const anchors = [...security.matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1]));
+  assert.ok(anchors.length >= 20, `only ${String(anchors.length)} headings were read`);
+  for (const anchor of SECURITY_ANCHORS) {
+    assert.ok(anchors.includes(anchor), `SECURITY.md has no heading for #${anchor}`);
+    for (const where of [release, soon]) {
+      const links = tags(read(where.outDir, LANDING)).filter((t) => t.name === "a" && t.attrs.href === securityLink(anchor));
+      assert.ok(links.length >= 1, `the landing page does not link #${anchor}`);
+    }
+  }
+  // the check fires: a renamed heading, and a page with the plain SECURITY.md link only
+  const renamed = [...security.replace("## Honest limits", "## Honest limitations").matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1]));
+  assert.equal(renamed.includes("honest-limits"), false);
+  const plain = tags(read(release.outDir, LANDING).replaceAll(securityLink("honest-limits"), `${GITHUB}/blob/main/SECURITY.md`)).filter((t) => t.name === "a" && t.attrs.href === securityLink("honest-limits"));
+  assert.equal(plain.length, 0);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1116,7 +1374,7 @@ const RUN_ANYWAY_CONDITION = ["Otherwise, if the file came from", FAILED_CHECK, 
 const RUN_ANYWAY = "choose More info, then Run anyway, for that screen only.";
 const RELEASES_URL = "https://github.com/sumguywhowantstobuild/petalock/releases";
 /** The only place a copy may be checked against (review finding 4), and the Markdown link that names the official releases (finding 2). */
-const COPY_CHECK = "against the fingerprint on petalock.arielmaningas.com for the version it offers, or the .sha256 file on that version's release page at github.com/sumguywhowantstobuild/petalock/releases for any other version, never a checksum that came with the copy.";
+const COPY_CHECK = "against the fingerprint on petalock.arielmaningas.com/download/ for the version it offers, or the .sha256 file on that version's release page at github.com/sumguywhowantstobuild/petalock/releases for any other version, never a checksum that came with the copy.";
 const RELEASES_LINK = `or [Petalock's releases on GitHub](${RELEASES_URL})`;
 /** The approved optional-check sentences of each Markdown document (review finding 6), by document. */
 const OPTIONAL_SENTENCES = {
@@ -1181,22 +1439,29 @@ test("the_file_check_is_optional_in_every_place_and_the_stops_stay", async () =>
   const guideNeeds = [OFFICIAL_SENTENCE, FALSE_GUIDE, STOP_RULE, ...RUN_ANYWAY_CONDITION, RUN_ANYWAY, ...OPTIONAL_SENTENCES.guide];
   // each of the five surfaces (download page and hosted guide in both states), then the 404 page, which only carries no old gate
   const surfaces = [
-    ["download page", pageViews(read(release.outDir, "index.html")), pageNeeds, "<strong>"],
-    ["download page (soon)", pageViews(read(soon.outDir, "index.html")), pageNeeds, "<strong>"],
+    ["download page", pageViews(read(release.outDir, DOWNLOAD)), pageNeeds, "<strong>"],
+    ["download page (soon)", pageViews(read(soon.outDir, DOWNLOAD)), pageNeeds, "<strong>"],
     ["hosted guide", pageViews(read(release.outDir, "guide/index.html")), guideNeeds, "<strong>"],
     ["hosted guide (soon)", pageViews(read(soon.outDir, "guide/index.html")), guideNeeds, "<strong>"],
     ["docs/GUIDE.md", markdownViews(readFileSync(join(ROOT, "docs", "GUIDE.md"), "utf8")), guideNeeds, "**"],
     ["README.md", markdownViews(readFileSync(join(ROOT, "README.md"), "utf8")), ["petalock.arielmaningas.com", "github.com/sumguywhowantstobuild/petalock/releases", STOP_RULE, ...OPTIONAL_SENTENCES.readme], "**"],
     ["SECURITY.md", markdownViews(readFileSync(join(ROOT, "SECURITY.md"), "utf8")), ["Get Petalock only from petalock.arielmaningas.com or Petalock's releases on GitHub", FALSE_SECURITY, STOP_RULE, FAILED_CHECK, ...OPTIONAL_SENTENCES.security], "**"],
   ];
-  const notFound = pageViews(read(release.outDir, "404.html"));
+  // the pages that only carry no old gate: the 404 page, the landing page and the start page (both states)
+  const gateOnly = [
+    ["404 page", pageViews(read(release.outDir, "404.html"))],
+    ["landing page", pageViews(read(release.outDir, LANDING))],
+    ["landing page (soon)", pageViews(read(soon.outDir, LANDING))],
+    ["start page", pageViews(read(release.outDir, START))],
+    ["start page (soon)", pageViews(read(soon.outDir, START))],
+  ].map(([name, views]) => [name, views, [], "<strong>"]);
   let compared = 0;
   let required = 0;
-  for (const [name, views, needs, bold] of [...surfaces, ["404 page", notFound, [], "<strong>"]]) {
-    assert.ok(views[0].length > 200, `${name}: only ${String(views[0].length)} characters were read`);
+  for (const [name, views, needs, bold] of [...surfaces, ...gateOnly]) {
+    assert.ok(views[0].length > (needs.length === 0 ? 100 : 200), `${name}: only ${String(views[0].length)} characters were read`);
     assert.deepEqual(gatesIn(views), [], `${name} still makes the check a gate`);
     compared += OLD_GATES.length;
-    if (name === "404 page") continue;
+    if (needs.length === 0) continue;
     assert.deepEqual(lacks(views, needs, bold), [], `${name} lacks what the amendment requires`);
     required += needs.length + 2;
   }
@@ -1234,7 +1499,7 @@ test("the_file_check_is_optional_in_every_place_and_the_stops_stay", async () =>
   const markdown = (file) => readFileSync(join(ROOT, file), "utf8");
   const needsOf = Object.fromEntries(surfaces.map(([name, , needs]) => [name, needs]));
   const guideMd = markdown("docs/GUIDE.md");
-  const originalInstall = guideMd.replace(/and open it\. Checking its fingerprint\s+first is optional \(the next\s+section\)\./, ", check its fingerprint (the next section), then open it.");
+  const originalInstall = guideMd.replace(/and open it\. Checking its\s+fingerprint\s+first is optional \(the next\s+section\)\./, ", check its fingerprint (the next section), then open it.");
   assert.notEqual(originalInstall, guideMd, "the guide's Install sentence was found to put the old one back");
   const originalViews = markdownViews(originalInstall);
   assert.deepEqual(gatesIn(originalViews), ["check its fingerprint (the next section), then open it"], "the original Install sentence is a gate");
@@ -1251,6 +1516,574 @@ test("the_file_check_is_optional_in_every_place_and_the_stops_stay", async () =>
   assert.notEqual(noSecurityPolicy, security, "SECURITY.md's optional-check paragraph was found to remove");
   assert.ok(lacks(markdownViews(noSecurityPolicy), needsOf["SECURITY.md"], "**").length >= 2, "removing SECURITY.md's optional-check sentences was not noticed");
   assert.deepEqual(gatesIn(markdownViews(security.replace("Petalock's releases on GitHub", "this repository's releases"))), ["this repository's releases"], "a fork's identity in the exception is found");
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 13j: the landing page (`/`), the start page (`/download/start/`) and the download page at `/download/`. The words are
+// the design's "The words" and "The start page" (docs/design/2026-12-01-landing-page-design.md), word for word.
+
+const LANDING_TITLE = "Petalock: password manager and file vault for Windows";
+const LANDING_DESCRIPTION = "A password manager and file vault for Windows that keeps logins, keys, notes and files encrypted on your own PC. Early preview, free and open source.";
+const LANDING_ALTS = [
+  "A vault with keys from a project's .env, logins and a note",
+  "A login open, its password hidden",
+  "Close-up: the password field, hidden, with Copy and Reveal",
+  "A login with its attached files",
+  "Close-up: a login's attached files, each with Open and Save a copy",
+  "Settings: back up, test a backup, restore, export",
+  "Close-up: Back up, Test a backup and Restore in Settings",
+];
+const LANDING_WORDS = {
+  common: [
+    "Early preview · Unsigned · Not independently audited",
+    "Passwords, keys and files. On your PC, encrypted.",
+    "A password manager and file vault for Windows. No server, no account, no cloud.",
+    "Download for Windows",
+    "Read the guide",
+    "Every name, address and key in these pictures is made up.",
+    "Passwords, hidden until you ask Passwords stay hidden until you ask. Copy one and it clears from the clipboard after 30 seconds (you can change it), and it stays out of Windows clipboard history.",
+    "Real files, next to the logins Real files next to the logins: contracts, designs, archives, encrypted in pieces. Open one or save a copy.",
+    "Backups you can test Back up a vault to one encrypted file, test it without restoring, and restore it when you need it. The vault it replaces is kept.",
+    "Made for every day",
+    "Keys and .env files API keys grouped by project. Paste in a project's whole .env, or take it out again. A shortcut saves a key you just copied.",
+    "Locks itself After 5 minutes without keyboard or mouse use anywhere in Windows (you can change it; long jobs such as adding files or a backup pause the count while they run), and when Windows locks or sleeps.",
+    "Separate vaults Each with its own password: one for work, one for home. Keep several open and switch between them.",
+    "A way back in A 24-word recovery key, shown once, opens a vault if you forget its password.",
+    "The fine print, up front",
+    "Protects against",
+    "A stolen copy of a vault folder: without the password or the recovery key it shows no titles, usernames, file names or contents, only the vault's name, its password-guessing settings, counts, sizes and dates.",
+    "Changed bytes: a changed byte in a vault's items, files or header is detected, then refused or warned about.",
+    "Guessing: each guess takes about a second on the PC that made the vault, and at least 64 MiB of memory.",
+    "Doesn't protect against",
+    "Malware on your PC while a vault is open: it can read what Petalock can.",
+    "Someone who has your password or recovery key.",
+    "A weak password: it makes guessing slow, not impossible.",
+    "Someone with an old copy of the vault and its old password or recovery key: changing them doesn't lock that person out, and they can read current and future items and files too if they get copies of them.",
+    "Someone who can write to the vault folder putting back an older copy of an item, or deleting one.",
+    "Copies Windows makes of memory, such as the page file. Turn on BitLocker or Device encryption.",
+    "Not in this preview",
+    "Unsigned. Windows can't tell who made the file, so it may warn you before it runs.",
+    "Not independently audited. No independent security expert has audited the code, and no audit is planned. The code is public.",
+    "No automatic updates. Install a new version over the old one; your vaults stay.",
+    "Windows 11 only. 64-bit. Windows 10 should work but hasn't been tested.",
+    // below all three columns (review finding 11), so no reader leaves for GitHub before the last disclosure group
+    "Everything it doesn't protect against",
+    "How it's built",
+    "No home-made encryption Argon2id and XChaCha20-Poly1305 from well-reviewed Rust libraries; only the small encoding around them is ours. Costs: Fewer choices: the format follows what those libraries do. How it encrypts",
+    "The window never holds a vault or file key The screens talk to Rust through a locked-down bridge: every command is checked there, vault and file keys never cross it, and the screens can't hand Rust a file path. Costs: More code at the bridge, written once. How the app is locked down",
+    "Tested on the real app Every change runs the tests on Windows and Linux, a security scan, end-to-end tests that drive the release app, and the installer on a fresh test machine. Costs: Slow checks: minutes on every change. How this is checked",
+    "Honest instead of audited Before each release the security notes are walked through against the code, and the known limits are written down. Costs: It is not an audit, and says so. Honest limits",
+    "Made by Ariel Maningas",
+    "Petalock",
+    "Download · Guide · Source code · Security policy",
+    "Free and open source (MIT). Made by Ariel Maningas. This site runs no scripts and loads nothing from other sites; the installer itself downloads from GitHub.",
+  ],
+  release: (v) => [`Free and open source · Version ${v.version} · Windows 11, 64-bit`],
+  soon: ["Free and open source · Windows 11, 64-bit · The first preview isn't out yet."],
+};
+
+/**
+ * The page's words in the order they are on the page (review finding 9): the skip link, the top bar, the opening, the meta line,
+ * then the rest. The reader that gives the page's words joins inline tags without a space, so the four top-bar links and the two
+ * buttons, which sit back to back, read as one word each.
+ */
+function landingExpected(state, facts) {
+  const c = LANDING_WORDS.common;
+  const meta = state === "release" ? LANDING_WORDS.release(facts)[0] : LANDING_WORDS.soon[0];
+  return ["Skip to content", "PetalockDownloadGuideSource code", ...c.slice(0, 3), "Download for WindowsRead the guide", meta, ...c.slice(5)];
+}
+
+/**
+ * What differs between a page's complete words and the design's, in order: a phrase that moved to another list, a sentence that
+ * was added, one that went. `[]` when the page says exactly the design's words and nothing else.
+ */
+function fullTextProblems(html, expected) {
+  const got = visibleText(html);
+  const want = norm(expected.join(" "));
+  if (got === want) return [];
+  let i = 0;
+  while (i < got.length && got[i] === want[i]) i += 1;
+  return [`the page's words differ from the design's at character ${String(i)}: the page has "${got.slice(Math.max(0, i - 30), i + 60)}", the design "${want.slice(Math.max(0, i - 30), i + 60)}"`];
+}
+
+/** What is wrong with the landing page of one state, by the design's words: every word in order and no other, the title, the description, the seven alt texts. */
+function landingProblems(html, state, facts) {
+  const problems = [];
+  const words = [...LANDING_WORDS.common, ...(state === "release" ? LANDING_WORDS.release(facts) : LANDING_WORDS.soon)];
+  const { missing } = missingWords(html, words);
+  for (const m of missing) problems.push(`missing: ${m}`);
+  problems.push(...fullTextProblems(html, landingExpected(state, facts)));
+  if (titleOf(html) !== LANDING_TITLE) problems.push(`title: ${titleOf(html)}`);
+  const description = tags(html).find((t) => t.name === "meta" && t.attrs.name === "description")?.attrs.content;
+  if (norm(decode(description ?? "")) !== LANDING_DESCRIPTION) problems.push(`description: ${String(description)}`);
+  const alts = tags(html).filter((t) => t.name === "img").map((t) => norm(decode(t.attrs.alt ?? "")));
+  if (JSON.stringify(alts) !== JSON.stringify(LANDING_ALTS)) problems.push(`alt texts: ${JSON.stringify(alts)}`);
+  return problems;
+}
+
+test("landing_words_are_exact", async () => {
+  const { release, soon } = await built();
+  const facts = releaseFacts();
+  const lookedAt = [];
+  for (const [state, where] of [["release", release], ["soon", soon]]) {
+    const html = read(where.outDir, LANDING);
+    assert.deepEqual(landingProblems(html, state, facts), [], `the landing page, ${state} state`);
+    lookedAt.push(LANDING_WORDS.common.length + 1 + 2 + LANDING_ALTS.length);
+    // the other state's meta line is not on the page
+    const other = state === "release" ? LANDING_WORDS.soon : LANDING_WORDS.release(facts);
+    assert.equal(missingWords(html, other).missing.length, other.length, `the landing page in the ${state} state carries the other state's meta line`);
+  }
+  assert.ok(lookedAt.reduce((a, b) => a + b, 0) >= 80, "enough phrases were compared");
+  // the check fires on one changed word of each kind, and is quiet on no change
+  const html = read(release.outDir, LANDING);
+  assert.ok(landingProblems(html.replace("No server, no account, no cloud.", "No server, no account, no cloud!"), "release", facts).length >= 1, "a changed word in the lead is found");
+  assert.ok(landingProblems(html.replace("<title>Petalock: password manager", "<title>Petalock: a password manager"), "release", facts).some((p) => p.startsWith("title")), "a changed title is found");
+  assert.ok(landingProblems(html.replace("Early preview, free and open source.", "Early preview."), "release", facts).some((p) => p.startsWith("description")), "a changed description is found");
+  assert.ok(landingProblems(html.replace("A login open, its password hidden", "A login"), "release", facts).some((p) => p.startsWith("alt texts")), "a changed alt text is found");
+  assert.ok(landingProblems(html.replace("Copy one and it clears from the clipboard after 30 seconds", "Copy one and it clears from the clipboard after 60 seconds"), "release", facts).length >= 1, "a changed number is found");
+  assert.ok(landingProblems("", "release", facts).length > 40, "an empty page says none of it");
+  assert.deepEqual(landingProblems(`${html}\n`, "release", facts), [], "no change is quiet");
+  // review finding 9: a limitation moved to the protections, an unapproved claim added, and the full-limits link back inside the
+  // middle column. Every phrase is still on the page in each, so the presence test is blind to them; the ordered full text is not.
+  const malware = "<li>Malware on your PC while a vault is open: it can read what Petalock can.</li>";
+  assert.ok(html.includes(malware));
+  const moved = html.replace(malware, "").replace("<h3>Protects against</h3><ul>", `<h3>Protects against</h3><ul>${malware}`);
+  assert.notEqual(moved, html);
+  assert.deepEqual(missingWords(moved, LANDING_WORDS.common).missing, [], "the old presence test passes a limitation moved under 'Protects against'");
+  assert.ok(landingProblems(moved, "release", facts).some((p) => /differ from the design's/.test(p)), "the moved limitation is found");
+  const appended = html.replace("</main>", "<p>Petalock has been fully audited.</p></main>");
+  assert.deepEqual(missingWords(appended, LANDING_WORDS.common).missing, [], "the old presence test passes an appended claim");
+  assert.ok(landingProblems(appended, "release", facts).some((p) => /differ from the design's/.test(p)), "the appended claim is found");
+  const linkParagraph = /<p class="all">[\s\S]*?<\/p>/.exec(html)?.[0];
+  assert.ok(linkParagraph, "the full-limits link paragraph");
+  const inMiddle = html.replace(linkParagraph, "").replace("</ul>", `</ul>${linkParagraph}`);
+  assert.ok(landingProblems(inMiddle, "release", facts).some((p) => /differ from the design's/.test(p)), "the link moved back before 'Not in this preview' is found");
+  // and after the three columns, as designed (finding 11): the link follows the last disclosure of the third column
+  assert.ok(html.indexOf('class="all"') > html.indexOf("Windows 11 only."), "the full-limits link comes after the last disclosure group");
+  assert.ok(/<\/div>\s*<p class="all">/.test(html), "the link paragraph follows the closed columns");
+  // the state decides the meta line and the button's target, nothing else: the two pages differ only there
+  const strip = (h) => norm(h.replace(/<\!--[\s\S]*?-->/g, ""));
+  assert.notEqual(strip(read(release.outDir, LANDING)), strip(read(soon.outDir, LANDING)));
+  const dropState = (h) => strip(h).replace(/Free and open source · (Version [\d.]+ · Windows 11, 64-bit|Windows 11, 64-bit · The first preview isn't out yet\.)/g, "META").replace(/href="\/download\/(start\/)?"/g, 'href="DL"');
+  assert.equal(dropState(read(release.outDir, LANDING)), dropState(read(soon.outDir, LANDING)), "only the meta line and the download button's address differ between the two states");
+});
+
+test("landing_never_links_an_installer", async () => {
+  const { release, soon } = await built();
+  const check = (html, state) => {
+    const problems = [];
+    const links = tags(html).filter((t) => t.name === "a");
+    for (const a of links) {
+      if (a.attrs.href?.includes("/releases") || a.attrs.href?.includes("Petalock_") || a.attrs.href?.includes(".exe")) problems.push(`links ${a.attrs.href}`);
+    }
+    if (!links.some((a) => a.attrs.href === "/download/")) problems.push("no link to /download/");
+    const buttons = links.filter((a) => /\bbtn\b/.test(a.attrs.class ?? ""));
+    if (buttons.length < 2) problems.push(`only ${String(buttons.length)} buttons`);
+    const allowed = state === "release" ? ["/download/start/", "/guide/"] : ["/download/", "/guide/"];
+    for (const b of buttons) if (!allowed.includes(b.attrs.href)) problems.push(`a button goes to ${String(b.attrs.href)}`);
+    if (!buttons.some((b) => b.attrs.href === allowed[0])) problems.push("no download button");
+    return problems;
+  };
+  assert.deepEqual(check(read(release.outDir, LANDING), "release"), [], "the release-state build, where an installer address exists to leak");
+  assert.deepEqual(check(read(soon.outDir, LANDING), "soon"), []);
+  // the check fires: the installer's address on the button, a releases link, a button to the wrong page, and no change at all
+  const html = read(release.outDir, LANDING);
+  assert.ok(check(html.replace('href="/download/start/"', `href="${INSTALLER_URL}"`), "release").some((p) => /links https:/.test(p)), "the installer on the button");
+  assert.ok(check(html.replace(`href="${GITHUB}"`, `href="${GITHUB}/releases"`), "release").some((p) => /\/releases/.test(p)), "a link to the releases list");
+  assert.ok(check(html.replace('href="/download/start/"', 'href="/download/"'), "release").length >= 1, "the release state's button sent to the download page");
+  assert.ok(check(read(soon.outDir, LANDING).replace('<a class="btn" href="/download/">', '<a class="btn" href="/download/start/">'), "soon").length >= 1, "the start page offered before the release");
+  assert.deepEqual(check(`${html}\n`, "release"), []);
+  // the installer's address is on the download page and the start page only
+  for (const file of PAGES) {
+    assert.equal(read(release.outDir, file).includes("/releases/download/"), file === DOWNLOAD || file === START, `${file}: where the installer's address is`);
+    assert.equal(read(soon.outDir, file).includes("/releases/download/"), false, `${file}: no installer address before the release`);
+  }
+  // before the first release nothing links the start page
+  // (review finding 12: by the link's resolved path, so "/download/start/#main" or "?x" is the start page too)
+  const linksStart = (html) => tags(html).some((t) => t.name === "a" && t.attrs.href !== undefined && new URL(t.attrs.href, "https://site.invalid/").pathname.replace(/index\.html$/, "").replace(/\/?$/, "/") === "/download/start/");
+  for (const file of PAGES) assert.equal(linksStart(read(soon.outDir, file)), false, `${file} links the start page before the release`);
+  const soonLanding = read(soon.outDir, LANDING);
+  for (const planted of ["/download/start/#main", "/download/start/?x=1", "/download/start", "/download/start/index.html#a"]) {
+    assert.equal(linksStart(soonLanding.replace("</main>", `<p><a href="${planted}">x</a></p></main>`)), true, `a planted link ${planted}`);
+  }
+  assert.equal(linksStart(soonLanding), false, "no change is quiet");
+  assert.equal(linksStart(read(release.outDir, LANDING)), true, "in the release state the landing page does link it");
+});
+
+test("landing_is_built_as_designed", async () => {
+  // what the words test cannot see: the images, the headings, the order, the classes the style sheet needs
+  const { release } = await built();
+  const html = read(release.outDir, LANDING);
+  const all = tags(html);
+  const body = all.find((t) => t.name === "body");
+  assert.ok(/\blanding\b/.test(body.attrs.class ?? ""), "the landing class is on the body");
+  for (const file of PAGES.filter((f) => f !== LANDING)) assert.equal(/<body[^>]*\blanding\b/.test(read(release.outDir, file)), false, `${file} must not carry the landing class`);
+  const imgs = all.filter((t) => t.name === "img");
+  assert.equal(imgs.length, 7);
+  assert.deepEqual(imgs.map((i) => i.attrs.src), ["/img/vault.png", "/img/item.png", "/img/item.png", "/img/files.png", "/img/files.png", "/img/backup.png", "/img/backup.png"]);
+  for (const img of imgs) assert.deepEqual([img.attrs.width, img.attrs.height], ["1280", "800"], `${img.attrs.src}: its own size, so nothing jumps`);
+  assert.equal(imgs[0].attrs.loading, undefined, "the opening's image loads at once");
+  assert.deepEqual(imgs.slice(1).map((i) => i.attrs.loading), Array(6).fill("lazy"), "the six tour images load lazily");
+  assert.equal(all.filter((t) => t.attrs.loading !== undefined && t.name !== "img").length, 0);
+  // the stage is a figure with the caption as its figcaption, the opening's image inside it
+  assert.ok(/<figure[^>]*>[\s\S]*src="\/img\/vault\.png"[\s\S]*<figcaption[^>]*>Every name, address and key in these pictures is made up\.<\/figcaption>[\s\S]*<\/figure>/.test(html), "the stage is a figure with its figcaption");
+  // the three scenes: an <h2> each (the tour has no heading of its own), the text before the images in every scene, the close-up second
+  const scenes = html.split('<article class="scene').slice(1).map((chunk) => chunk.split("</article>")[0]);
+  assert.equal(scenes.length, 3);
+  for (const [i, scene] of scenes.entries()) {
+    assert.ok(/<h2[ >]/.test(scene.split("<img")[0]), `scene ${String(i)}: its <h2> comes before its images`);
+    assert.ok(scene.indexOf("<p") < scene.indexOf("<img"), `scene ${String(i)}: its text comes before its images`);
+    assert.equal((scene.match(/<img/g) ?? []).length, 2, `scene ${String(i)}: a screen and its close-up`);
+  }
+  assert.deepEqual([...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => norm(m[1])), ["Passwords, hidden until you ask", "Real files, next to the logins", "Backups you can test", "Made for every day", "The fine print, up front", "How it's built"]);
+  assert.equal(/<h3[^>]*>\s*(Passwords, hidden|Real files|Backups you)/.test(html), false, "the tour's scene headings are h2, not h3");
+  // each close-up has a class of its own (the style sheet gives it its region); no inline numbers
+  assert.equal(all.filter((t) => t.attrs.style !== undefined).length, 0);
+  const zoomClasses = [...html.matchAll(/<div class="(zoom [^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(zoomClasses).size, 3, `three close-ups, each with its own class: ${JSON.stringify(zoomClasses)}`);
+  // the brand is the current page's link; the opening's headline has its break
+  assert.ok(/<a class="brand" href="\/" aria-current="page">/.test(html));
+  assert.ok(/Passwords, keys and files\.<br>/.test(html), "the headline's line break (dropped on a phone by the style sheet)");
+});
+
+/** The start page's words, by state. The "Before you open it" paragraphs are compared with the download page's step, below. */
+const START_WORDS = {
+  common: ["Back to the download page · Read the guide"],
+  release: (v) => [
+    ...START_WORDS.common,
+    "Your download is starting",
+    `Petalock ${v.version} for Windows 11, 64-bit · ${v.size}. Didn't start? Download it here.`,
+    "Early preview · Unsigned and not independently audited.",
+    "Before you open it",
+    "Check the file first (optional)",
+    "If this download came from petalock.arielmaningas.com or Petalock's GitHub releases, you can skip this. A copy you got anywhere else: download it again from here, or check it against the fingerprint for its version before you open it. Step 2 on the download page shows how, in about a minute.",
+  ],
+  soon: ["The first preview isn't out yet", "When it is, this page starts the download.", "Go to the download page"],
+};
+
+/** The paragraphs of the download page's "Open it" step (without its heading) and the start page's "Before you open it" section, as written. */
+const openStepOf = (downloadHtml) => /<li id="open">([\s\S]*?)<\/li>/.exec(downloadHtml)?.[1].replace("<h3>Open it</h3>", "") ?? "";
+const beforeYouOpenOf = (startHtml) => /<h2>Before you open it<\/h2>([\s\S]*?)<h2>Check the file first \(optional\)<\/h2>/.exec(startHtml)?.[1] ?? "";
+/** What differs between the two, `[]` when only the named change does: "step 2" becomes "step 2 on the download page", linked to /download/#check. */
+function openStepProblems(downloadHtml, startHtml) {
+  const step = openStepOf(downloadHtml);
+  const section = beforeYouOpenOf(startHtml);
+  if (!step.includes("<p") || !section.includes("<p")) return ["a section was not found"];
+  const named = "it printed True in step 2,";
+  if (!step.includes(named)) return [`the download page's step lost "${named}"`];
+  const want = step.replace(named, 'it printed True in <a href="/download/#check">step 2 on the download page</a>,');
+  return norm(want) === norm(section) ? [] : ["the start page's text is not the download page's step with the one named change"];
+}
+
+test("start_page_starts_the_verified_download", async () => {
+  const { release, soon } = await built();
+  const facts = releaseFacts();
+  const page = read(release.outDir, START);
+  const early = read(soon.outDir, START);
+  // the words, both states
+  assert.deepEqual(missingWords(page, START_WORDS.release(facts)).missing, []);
+  assert.deepEqual(missingWords(early, START_WORDS.soon).missing, []);
+  assert.equal(titleOf(page), "Petalock: your download is starting");
+  assert.equal(titleOf(early), "Petalock: the first preview isn't out yet");
+  assert.deepEqual([...page.matchAll(/<h1[^>]*>([^<]*)<\/h1>/g)].map((m) => norm(m[1])), ["Your download is starting"]);
+  assert.deepEqual([...early.matchAll(/<h1[^>]*>([^<]*)<\/h1>/g)].map((m) => norm(m[1])), ["The first preview isn't out yet"]);
+  // exactly one refresh, at delay 0, to the verified installer address (the one the download page's button uses); none before the release
+  const refreshes = (html) => tags(html).filter((t) => t.name === "meta" && /^refresh$/i.test(t.attrs["http-equiv"] ?? ""));
+  assert.deepEqual(refreshes(page).map((t) => t.attrs.content), [`0;url=${INSTALLER_URL}`]);
+  assert.deepEqual(refreshes(early), []);
+  for (const file of PAGES.filter((f) => f !== START)) assert.deepEqual(refreshes(read(release.outDir, file)), [], `${file} holds a refresh`);
+  const buttons = tags(read(release.outDir, DOWNLOAD)).filter((t) => t.name === "a" && t.attrs.href?.includes("/releases/download/")).map((t) => t.attrs.href);
+  assert.deepEqual(buttons, [INSTALLER_URL, INSTALLER_URL], "the download page's two buttons carry the same address");
+  // the fallback link is the same address, and the heading, the version line and the link are inside <main>
+  const fallback = tags(page).filter((t) => t.name === "a" && t.attrs.href === INSTALLER_URL);
+  assert.equal(fallback.length, 1, "one fallback link");
+  assert.equal(early.includes("/releases/download/"), false, "no installer address anywhere before the release");
+  const main = /<main[^>]*>([\s\S]*)<\/main>/.exec(page)?.[1] ?? "";
+  assert.ok(main.includes("<h1") && main.includes("Your download is starting") && main.includes(`href="${INSTALLER_URL}"`) && main.includes("for Windows 11, 64-bit"), "the heading, the version line and the fallback link are inside <main>");
+  const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(page)?.[1] ?? "";
+  assert.ok(header.includes("<nav") && !/<h1|<p[ >]/.test(header), "the header holds only the top bar");
+  // search engines: noindex in both states; no aria-current on it (this page is not /download/)
+  for (const html of [page, early]) {
+    assert.ok(tags(html).some((t) => t.name === "meta" && t.attrs.name === "robots" && t.attrs.content === "noindex"), "noindex");
+    assert.equal(html.includes("aria-current"), false, "no aria-current on the start page");
+    assert.ok(tags(html).some((t) => t.name === "a" && t.attrs.href === "/download/" && /\bhere\b/.test(t.attrs.class ?? "")), "Download is drawn as the current section");
+  }
+  // the "Before you open it" text equals the download page's "Open it" step apart from the named change (both states of the download page)
+  assert.deepEqual(openStepProblems(read(release.outDir, DOWNLOAD), page), []);
+  assert.deepEqual(openStepProblems(read(soon.outDir, DOWNLOAD), page), [], "the soon state's download page has the same step");
+  assert.ok(openStepProblems(read(release.outDir, DOWNLOAD), page.replace("Choose to keep it, and only for that notice.", "Choose to keep it.")).length >= 1, "a drifted word on the start page is found");
+  assert.ok(openStepProblems(read(release.outDir, DOWNLOAD).replace("Choose to keep it, and only for that notice.", "Choose to keep it."), page).length >= 1, "a drifted word on the download page is found");
+  assert.ok(openStepProblems(read(release.outDir, DOWNLOAD), page.replace("step 2 on the download page</a>", "step 2</a>")).length >= 1, "the named change is part of it");
+  assert.ok(openStepProblems(read(release.outDir, DOWNLOAD), "").length >= 1, "an empty page is not equal");
+  // the words fire: one changed word in each state
+  assert.ok(missingWords(page.replace("Your download is starting", "Your download starts"), START_WORDS.release(facts)).missing.length >= 1);
+  assert.ok(missingWords(early.replace("When it is, this page starts the download.", "When it is, this starts the download."), START_WORDS.soon).missing.length === 1);
+  // review finding 9: the start page's complete words, in order, in both states (a word list that only checks presence lets
+  // an added line of installer guidance, or a stop rule moved after Run anyway, through)
+  const footerWords = ["Petalock", "Release notes · Older versions · Source code · Security policy", "Petalock is free and open source (MIT). Made by Ariel Maningas."];
+  const startExpected = (state, downloadHtml) =>
+    state === "release"
+      ? [
+          "Skip to content", "PetalockDownloadGuideSource code", "Your download is starting",
+          `Petalock ${facts.version} for Windows 11, 64-bit · ${facts.size}. Didn't start? Download it here.`,
+          "Early preview · Unsigned and not independently audited.", "Before you open it",
+          norm(visibleText(openStepOf(downloadHtml))).replace("it printed True in step 2,", "it printed True in step 2 on the download page,"),
+          "Check the file first (optional)", START_WORDS.release(facts).at(-1), "Back to the download page · Read the guide", ...footerWords,
+        ]
+      : ["Skip to content", "PetalockDownloadGuideSource code", "The first preview isn't out yet", "When it is, this page starts the download.", "Go to the download page", ...footerWords];
+  assert.deepEqual(fullTextProblems(page, startExpected("release", read(release.outDir, DOWNLOAD))), []);
+  assert.deepEqual(fullTextProblems(early, startExpected("soon", read(soon.outDir, DOWNLOAD))), []);
+  const downloadHtml = read(release.outDir, DOWNLOAD);
+  assert.ok(fullTextProblems(page.replace("</main>", "<p>Turn off Windows Defender first.</p></main>"), startExpected("release", downloadHtml)).length === 1, "an added line of installer guidance");
+  assert.ok(fullTextProblems(early.replace("</main>", "<p>Download it from a mirror.</p></main>"), startExpected("soon", downloadHtml)).length === 1, "an added line before the release");
+  const stopP = /<p class="stop"><strong>[\s\S]*?<\/strong><\/p>/.exec(page)[0];
+  assert.ok(fullTextProblems(page.replace(stopP, "").replace("<h2>Check the file first (optional)</h2>", `${stopP}<h2>Check the file first (optional)</h2>`), startExpected("release", downloadHtml)).length === 1, "the stop rule moved after Run anyway");
+  assert.ok(fullTextProblems(page.replace("Check the file first (optional)", "Check the file first"), startExpected("release", downloadHtml)).length === 1, "a changed heading");
+  // a second release gives its own address (nothing of the first)
+  const second = await build(choose(TAG2), fakeGithub(() => {}, { tag: TAG2, bytes: INSTALLER2_BYTES }));
+  const secondPage = read(second.outDir, START);
+  assert.deepEqual(refreshes(secondPage).map((t) => t.attrs.content), [`0;url=${GITHUB}/releases/download/${TAG2}/${INSTALLER2}`]);
+  assert.equal(secondPage.includes(INSTALLER), false, "nothing of the first release");
+  assert.ok(visibleText(secondPage).includes(`Petalock ${VERSION2} for Windows 11, 64-bit`));
+});
+
+test("download_page_lives_at_download", async () => {
+  const { release, soon } = await built();
+  for (const where of [release, soon]) {
+    const html = read(where.outDir, DOWNLOAD);
+    // the steps are on the download page and no longer on the landing page
+    assert.ok(idsOf(html).includes("check") && idsOf(html).includes("open"), "step 2 and step 3 keep their anchors under /download/");
+    assert.equal(idsOf(read(where.outDir, LANDING)).includes("check"), false, "the landing page is not the download page");
+    assert.deepEqual(openingProblems(html), []);
+    assert.equal(titleOf(html), "Petalock: download for Windows");
+    // its brand links to the landing page; "Download" is its current page's link
+    assert.ok(/<a class="brand" href="\/">/.test(html), "the brand goes to /");
+    assert.equal(tags(html).filter((t) => t.attrs["aria-current"] !== undefined).length, 1);
+    assert.ok(tags(html).some((t) => t.name === "a" && t.attrs.href === "/download/" && t.attrs["aria-current"] === "page"));
+    // the one word change
+    const text = visibleText(html);
+    assert.ok(text.includes("No outside security firm has checked Petalock's code, and none is planned. The code is public, so anyone can read it."));
+    assert.equal(text.includes("Petalock's code yet"), false, "the old 'yet' is gone");
+  }
+});
+
+test("top_bar_has_three_links_on_every_page", async () => {
+  const { release, soon } = await built();
+  // the current page's link: the brand on the landing page, Download on the download page, Guide on the guide; none on the other two
+  const current = { [LANDING]: "Petalock", [DOWNLOAD]: "Download", "guide/index.html": "Guide", [START]: null, "404.html": null };
+  const problems = (html, file) => {
+    const out = [];
+    const nav = /<nav class="top" aria-label="Main">([\s\S]*?)<\/nav>/.exec(html)?.[1];
+    if (nav === undefined) return ["no top bar"];
+    const links = [...nav.matchAll(/<a\s([^>]*)>([\s\S]*?)<\/a>/g)].map((m) => ({ label: norm(decode(m[2].replace(/<[^>]*>/g, ""))), href: /href="([^"]*)"/.exec(m[1])?.[1], current: /aria-current="page"/.test(m[1]) }));
+    if (JSON.stringify(links.map((l) => [l.label, l.href])) !== JSON.stringify([["Petalock", "/"], ["Download", "/download/"], ["Guide", "/guide/"], ["Source code", GITHUB]])) out.push(`links: ${JSON.stringify(links)}`);
+    if (/hide-s/.test(html)) out.push("a hide-s class is left");
+    const marked = links.filter((l) => l.current).map((l) => l.label);
+    if (JSON.stringify(marked) !== JSON.stringify(current[file] === null ? [] : [current[file]])) out.push(`aria-current on ${JSON.stringify(marked)}`);
+    if ((html.match(/aria-current/g) ?? []).length !== marked.length) out.push("aria-current somewhere else on the page");
+    return out;
+  };
+  let looked = 0;
+  for (const where of [release, soon]) {
+    for (const file of PAGES) {
+      assert.deepEqual(problems(read(where.outDir, file), file), [], file);
+      looked += 1;
+    }
+  }
+  assert.equal(looked, 10);
+  // the check fires: a missing link, a wrong target, a leftover hide-s, a second aria-current, none at all, and no change
+  const guide = read(release.outDir, "guide/index.html");
+  assert.ok(problems(guide.replace('<a href="/guide/" aria-current="page">Guide</a>', ""), "guide/index.html").length >= 1, "a missing Guide link");
+  assert.ok(problems(guide.replace('<a href="/download/">Download</a>', '<a href="/">Download</a>'), "guide/index.html").length >= 1, "Download to the wrong page");
+  assert.ok(problems(guide.replace('<a href="/guide/" aria-current="page">', '<a class="hide-s" href="/guide/" aria-current="page">'), "guide/index.html").length >= 1, "a leftover hide-s");
+  assert.ok(problems(guide.replace('<a href="/download/">', '<a href="/download/" aria-current="page">'), "guide/index.html").length >= 1, "two links marked current");
+  assert.ok(problems(guide.replace(' aria-current="page"', ""), "guide/index.html").length >= 1, "no link marked current");
+  assert.ok(problems(read(release.outDir, START).replace('<a class="here" href="/download/">', '<a class="here" href="/download/" aria-current="page">'), START).length >= 1, "the start page must not mark Download current");
+  assert.ok(problems(read(release.outDir, "404.html"), "guide/index.html").length >= 1, "the other page's expectation does not fit");
+  assert.deepEqual(problems(guide, "guide/index.html"), []);
+});
+
+test("screenshots_come_from_docs_images", async () => {
+  const { release } = await built();
+  // the four files reach img/ byte for byte, and nothing else of docs/images does
+  for (const name of IMAGE_FILES) assert.ok(readFileSync(join(release.outDir, "img", name)).equals(readFileSync(join(IMAGES_DIR, name))), `img/${name} is docs/images/${name}`);
+  const extra = siteWith('{"tag": null}\n');
+  writeFileSync(join(extra.root, "docs", "images", "extra.png"), "MU");
+  const { buildSite } = await lib();
+  await buildSite({ siteDir: extra.siteDir, outDir: extra.outDir, fetch: fakeGithub().fetch });
+  assert.deepEqual(walk(join(extra.outDir, "img")), [...IMAGE_FILES].sort(), "an extra file in docs/images is not published");
+  const none = fakeGithub();
+  const wrong = async (what, edit, message) => {
+    await refused('{"tag": null}\n', none, message, (siteDir) => edit(dirname(siteDir), siteDir)).catch((error) => {
+      error.message = `${what}: ${error.message}`;
+      throw error;
+    });
+  };
+  const outside = tempDir("images-outside-");
+  for (const name of IMAGE_FILES) cpSync(join(IMAGES_DIR, name), join(outside, name));
+  // a missing file, one of each of the four
+  for (const name of IMAGE_FILES) await wrong(`${name} missing`, (root) => rmSync(join(root, "docs", "images", name)), /docs\/images\/.*(missing|regular)/);
+  // a folder where a file belongs (not a regular file)
+  await wrong("a folder as a file", (root) => {
+    rmSync(join(root, "docs", "images", "item.png"));
+    mkdirSync(join(root, "docs", "images", "item.png"));
+  }, /docs\/images\/item\.png.*(missing|regular)/);
+  // docs/images as a junction to a complete folder elsewhere, and docs itself as a junction to a complete tree
+  await wrong("docs/images a junction", (root) => {
+    rmSync(join(root, "docs", "images"), { recursive: true });
+    symlinkSync(outside, join(root, "docs", "images"), "junction");
+  }, /docs\/images.*(regular|link|missing)/);
+  await wrong("docs a junction", (root) => {
+    const tree = tempDir("docs-outside-");
+    cpSync(join(root, "docs"), tree, { recursive: true });
+    rmSync(join(root, "docs"), { recursive: true });
+    symlinkSync(tree, join(root, "docs"), "junction");
+  }, /docs.*(regular|link|missing)/);
+  await wrong("docs missing", (root) => rmSync(join(root, "docs"), { recursive: true }), /docs.*(missing|regular)/);
+  // review finding 2: the folder that holds both site/ and docs/ is itself a junction to a complete tree (a custom --site path
+  // under a linked folder): every check below it would pass, so it is checked first
+  const real = siteWith('{"tag": null}\n');
+  const holder = tempDir("linked-root-");
+  const linkedRoot = join(holder, "linked-root");
+  symlinkSync(real.root, linkedRoot, "junction");
+  const fromLinked = fakeGithub();
+  await assert.rejects(
+    () => buildSite({ siteDir: join(linkedRoot, "site"), outDir: join(holder, "out"), fetch: fromLinked.fetch }),
+    (error) => /folder that holds site\/ and docs\/|not a regular folder/.test(error.message) && error.name !== "AssertionError",
+  );
+  assert.equal(existsSync(join(holder, "out")), false, "a linked shared folder leaves no output");
+  assert.deepEqual(fromLinked.calls, [], "and nothing was asked of GitHub");
+  // the same tree reached by its real path builds (so the refusal above is about the link, not the tree)
+  await buildSite({ siteDir: join(real.root, "site"), outDir: join(holder, "out-real"), fetch: fromLinked.fetch });
+  assert.ok(existsSync(join(holder, "out-real", "img", "vault.png")));
+  let fileLink = "not tried";
+  try {
+    await wrong("a file symlink", (root) => {
+      rmSync(join(root, "docs", "images", "vault.png"));
+      symlinkSync(join(outside, "vault.png"), join(root, "docs", "images", "vault.png"), "file");
+    }, /docs\/images\/vault\.png.*(regular|link|missing)/);
+    fileLink = "refused";
+  } catch (error) {
+    if (error?.code === "EPERM" || error?.code === "EACCES") fileLink = "this account may not make file links";
+    else throw error;
+  }
+  console.log(`# screenshot file symlink case: ${fileLink}`);
+  // and the same harness lets the unchanged copy through (so a refusal above is about the fault)
+  const control = siteWith('{"tag": null}\n');
+  await buildSite({ siteDir: control.siteDir, outDir: control.outDir, fetch: none.fetch });
+  assert.ok(existsSync(join(control.outDir, "img", "vault.png")));
+});
+
+test("live_checks_allow_exactly_the_installer_request", () => {
+  // review finding 3: the release-state start page requests GitHub by itself; the live pass mark must say that is the one allowed
+  // request off the site, and that everything else stays on the site's own address (not "no request to another site")
+  const needs = ["every page resource (style sheet, fonts, screenshots) from the site's own address on all five pages", "the only request to another site the one the release-state start page makes by itself", "the verified installer's address on GitHub and the redirect GitHub answers it with, to its release storage"];
+  const problems = (text) => {
+    const flat = norm(text);
+    return [...needs.filter((n) => !flat.includes(n)).map((n) => `missing: ${n}`), ...(/no request to another site(?! the one)/.test(flat) ? ["still says no request to another site"] : [])];
+  };
+  for (const file of ["RELEASING.md", "docs/releases/TEMPLATE.md"]) {
+    const text = readFileSync(join(ROOT, file), "utf8");
+    assert.deepEqual(problems(text), [], file);
+    // the check fires on the old sentence, on the boundary taken out, and is quiet on no change
+    assert.ok(problems(`${text}\nno request to another site\n`).some((p) => /still says/.test(p)), `${file}: the old sentence added back`);
+    assert.ok(problems(norm(text).replace(needs[1], "no request to another site")).length >= 1, `${file}: the old wording`);
+    assert.ok(problems(norm(text).replace(needs[2], "")).length >= 1, `${file}: the redirect not named`);
+    assert.deepEqual(problems(`${text}\n`), []);
+  }
+});
+
+test("site_redeploys_on_a_screenshot_change", () => {
+  const text = siteYml();
+  const { block } = wfTriggers(text);
+  const push = wfUnder(block, block.findIndex((l) => l === "  push:"));
+  assert.ok(wfList(push, "paths").includes("docs/images/**"), "a changed screenshot redeploys the site");
+  // the check fires when the line is taken out, and on no change it passes
+  wfRefuses(checkRunsOnlyFromMain, text, "      - docs/images/**\n", "");
+  checkRunsOnlyFromMain(text);
+});
+
+test("stop_line_is_gone", async () => {
+  // C3 change: neither wording of the stop sentence on any built page (both states) or in the four documents; "No independent
+  // audit is planned." where the design adds it
+  const { release, soon } = await built();
+  const SENTENCES = ["Don't store real passwords in it yet", "Please don't keep your real passwords in it yet"];
+  const flat = (s) => norm(s).replace(/[*`]/g, "");
+  const gone = (text) => SENTENCES.filter((sentence) => flat(text).includes(sentence));
+  const documents = Object.fromEntries(["README.md", "CHANGELOG.md", "SECURITY.md", "docs/GUIDE.md"].map((file) => [file, readFileSync(join(ROOT, file), "utf8")]));
+  let looked = 0;
+  for (const [name, where] of [["release", release], ["soon", soon]]) {
+    for (const file of PAGES) {
+      assert.deepEqual(gone(visibleText(read(where.outDir, file))), [], `${name} ${file}`);
+      assert.deepEqual(gone(read(where.outDir, file)), [], `${name} ${file} (as written)`);
+      looked += 1;
+    }
+  }
+  for (const [file, text] of Object.entries(documents)) {
+    assert.deepEqual(gone(text), [], file);
+    looked += 1;
+  }
+  assert.equal(looked, 14);
+  // "No independent audit is planned." where the design adds it
+  const PLANNED = "No independent audit is planned.";
+  const guideHtml = read(release.outDir, "guide/index.html");
+  for (const [what, text] of [["CHANGELOG.md", documents["CHANGELOG.md"]], ["docs/GUIDE.md", documents["docs/GUIDE.md"]], ["the hosted guide", visibleText(guideHtml)], ["the hosted guide (soon)", visibleText(read(soon.outDir, "guide/index.html"))], ["SECURITY.md's opening", documents["SECURITY.md"].split("\n## ")[0]]]) {
+    assert.ok(flat(text).includes(PLANNED), `${what} lacks "${PLANNED}"`);
+  }
+  assert.ok(flat(documents["README.md"]).includes("none is planned"), "the README already says none is planned");
+  // the check fires: each wording planted in a page and in a document is found (also broken over two lines, as a Markdown file
+  // wraps it, and with curly quotes), and no change is quiet
+  for (const sentence of SENTENCES) {
+    assert.deepEqual(gone(`${visibleText(guideHtml)} ${sentence}. More.`), [sentence], `a planted "${sentence}" in a page`);
+    assert.deepEqual(gone(`${documents["README.md"]}\n\n> **${sentence}.**\n`), [sentence], `a planted "${sentence}" in a document`);
+    assert.deepEqual(gone(sentence.replace("real passwords", "real\n  passwords")), [sentence], "a sentence broken over two lines is still found");
+    assert.deepEqual(gone(sentence.replace("'", "’")), [sentence], "with a curly apostrophe");
+  }
+  assert.deepEqual(gone(visibleText(guideHtml)), []);
+  assert.deepEqual(gone(documents["README.md"]), []);
+  assert.ok(!flat(visibleText(guideHtml).replace(PLANNED, "")).includes(PLANNED), "the 'planned' check fires when the sentence is removed");
+});
+
+test("no_inline_style", async () => {
+  // no built page has a <style> element or a style attribute (the Content Security Policy allows the one style sheet only)
+  const { release, soon } = await built();
+  const problems = (html) => tags(html).filter((t) => !t.closing && (t.name === "style" || t.attrs.style !== undefined)).map((t) => `<${t.name}${t.attrs.style !== undefined ? ' style=""' : ""}>`);
+  let looked = 0;
+  for (const where of [release, soon]) {
+    for (const file of PAGES) {
+      assert.deepEqual(problems(read(where.outDir, file)), [], file);
+      looked += 1;
+    }
+  }
+  assert.equal(looked, 10);
+  // the check fires on each, and is quiet on no change
+  const landing = read(release.outDir, LANDING);
+  assert.deepEqual(problems(landing.replace("</head>", "<style>p{color:red}</style></head>")), ["<style>"]);
+  assert.deepEqual(problems(landing.replace('<img class="', '<img style="width:1px" class="')), ['<img style="">']);
+  assert.deepEqual(problems(landing.replace('<body class="landing">', '<body class="landing" style="margin:0">')), ['<body style="">']);
+  assert.deepEqual(problems(landing), []);
+});
+
+test("landing_rules_are_scoped_to_the_landing_class", async () => {
+  // the landing page's rules go into the one style sheet, each under `.landing` (the download page already uses `.g4` and must not
+  // change); the rules the other pages share (the top bar, the buttons) stay as they were
+  const css = read(SITE, "styles.css");
+  const rules = [...css.matchAll(/([^{}@]+)\{[^{}]*\}/g)].map((m) => m[1].trim());
+  assert.ok(rules.length > 100, `only ${String(rules.length)} rules were read`);
+  const landingOnly = ["scene", "depth", "zoom", "stage", "win", "bd", "tiles", "b4", "f3", "cin", "cap", "maker", "cost", "vh2", "vi", "band2", "hc3", "cta2", "meta2", "all"];
+  const bare = [];
+  for (const selectorList of rules) {
+    for (const selector of selectorList.split(",").map((s) => s.trim())) {
+      const classes = [...selector.matchAll(/\.([a-z0-9-]+)/g)].map((m) => m[1]);
+      if (classes.some((c) => landingOnly.includes(c)) && !classes.includes("landing")) bare.push(selector);
+    }
+  }
+  assert.deepEqual(bare, [], "rules of the landing page that are not under .landing");
+  assert.ok(rules.filter((r) => /\.landing\b/.test(r)).length >= 40, "the landing page's rules are there");
+  // the check fires on a bare rule, and not on a scoped one
+  const scoped = (sheet) => [...sheet.matchAll(/([^{}@]+)\{[^{}]*\}/g)].map((m) => m[1].trim()).filter((s) => /\.scene\b/.test(s) && !/\.landing\b/.test(s));
+  assert.deepEqual(scoped(".scene h2{x:y}"), [".scene h2"]);
+  assert.deepEqual(scoped(".landing .scene h2{x:y}"), []);
 });
 
 test("the_command_builds_and_refuses_as_the_function_does", () => {
@@ -1292,27 +2125,50 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
   const servers = [];
   let headers;
 
+  /** Where the browser saves a download (only the start page's tests download anything). */
+  const downloads = tempDir("browser-downloads-");
+
   before(async () => {
     headers = parseHeaders(readFileSync(join(SITE, "_headers"), "utf8"));
-    browser = await openBrowser({ driver });
+    browser = await openBrowser({ driver, downloadDir: downloads });
   });
   after(async () => {
     await browser?.quit();
     await Promise.all(servers.map((s) => s.close()));
   });
 
-  const pageUrls = async () => {
+  /** The release build's one refresh, as the start page holds it. */
+  const REFRESH_TAG = `<meta http-equiv="refresh" content="0;url=${INSTALLER_URL}">`;
+
+  /**
+   * Every page, by name, with the origin that serves it. The release-state start page is served with its refresh held back
+   * (a page that left for the installer's address could not be measured, and the real address is GitHub's); the start page that
+   * does start the download is tested on its own, below.
+   */
+  let pagesOnce;
+  const allPageUrls = () => (pagesOnce ??= servePages());
+  const servePages = async () => {
     const { release, soon } = await built();
-    const sr = await serve(release.outDir, { headers });
+    const held = tempDir();
+    cpSync(release.outDir, held, { recursive: true });
+    assert.ok(read(held, START).includes(REFRESH_TAG), "the release start page holds its refresh, so it can be held back");
+    writeFileSync(join(held, START), read(held, START).replace(REFRESH_TAG, ""));
+    const sr = await serve(held, { headers });
     const ss = await serve(soon.outDir, { headers });
     servers.push(sr, ss);
     return [
-      ["download", `${sr.origin}/`, sr],
-      ["download-soon", `${ss.origin}/`, ss],
+      ["landing", `${sr.origin}/`, sr],
+      ["landing-soon", `${ss.origin}/`, ss],
+      ["download", `${sr.origin}/download/`, sr],
+      ["download-soon", `${ss.origin}/download/`, ss],
+      ["start", `${sr.origin}/download/start/`, sr],
+      ["start-soon", `${ss.origin}/download/start/`, ss],
       ["guide", `${sr.origin}/guide/`, sr],
       ["notfound", `${sr.origin}/404.html`, sr],
     ];
   };
+  /** The download page, the guide and the not-found page: the pages the older tests were written for. */
+  const pageUrls = async () => (await allPageUrls()).filter(([name]) => ["download", "download-soon", "guide", "notfound"].includes(name));
 
   /** The guide in the Coming soon state (the other page lists carry it only in the released state). */
   const guideSoonUrl = async () => {
@@ -1332,22 +2188,28 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
 
   test("site_loads_nothing_from_elsewhere (browser load: every request recorded)", async () => {
     let total = 0;
-    for (const [name, url, server] of await pageUrls()) {
+    // the pages that show no line of code need only the text font (the not-found page, the landing page and the start page before the release)
+    const textFontOnly = ["notfound", "landing", "landing-soon", "start-soon"];
+    const visited = [];
+    for (const [name, url, server] of (await allPageUrls()).filter(([n]) => n !== "start")) {
+      visited.push(name);
       await open(url);
       const { requests, failed } = await browser.requests();
       const origin = new URL(url).origin;
       assert.ok(requests.length >= 3, `${name}: only ${String(requests.length)} requests were recorded (the page, its style sheet and a font at least)`);
-      assert.ok(requests.filter((r) => r.url.endsWith(".woff2")).length >= (name === "notfound" ? 1 : 2), `${name}: the fonts were not requested (text font, and the mono font where a line of code is shown)`);
+      assert.ok(requests.filter((r) => r.url.endsWith(".woff2")).length >= (textFontOnly.includes(name) ? 1 : 2), `${name}: the fonts were not requested (text font, and the mono font where a line of code is shown)`);
       for (const r of requests) assert.ok(r.url.startsWith(`${origin}/`), `${name}: a request to ${r.url}`);
       assert.deepEqual(failed, [], `${name}: a request failed or was blocked`);
       const severe = (await browser.console()).filter((m) => m.level === "SEVERE" && !/favicon/.test(m.message) && !(name === "notfound" && /404/.test(m.message)));
       assert.deepEqual(severe, [], `${name}: the console holds errors (a blocked request reads like this)`);
       assert.ok(await browser.run("return document.fonts.check('16px Geist')"), `${name}: the text font is not used`);
-      if (name !== "notfound") assert.ok(await browser.run("return document.fonts.check('16px \"Geist Mono\"')"), `${name}: the mono font is not used`);
+      if (!textFontOnly.includes(name)) assert.ok(await browser.run("return document.fonts.check('16px \"Geist Mono\"')"), `${name}: the mono font is not used`);
+      if (name.startsWith("landing")) assert.ok(requests.some((r) => r.url === `${origin}/img/vault.png`), `${name}: the opening's screenshot was not requested`);
       assert.equal(server.requests.every((p) => !p.includes("..")), true);
       total += requests.length;
     }
-    assert.ok(total >= 16);
+    assert.deepEqual(visited, ["landing", "landing-soon", "download", "download-soon", "start-soon", "guide", "notfound"]);
+    assert.ok(total >= 21);
   });
 
   test("the browser load's recorder sees a request to another site (planted fault)", async () => {
@@ -1521,8 +2383,8 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       appendCss(dir, css);
     };
     const fixtures = [
-      ["the qualifying clause, display:none, on the download page", "download", "index.html", "Otherwise, if the file came from", "for that screen only\\.", ".gone{display:none}"],
-      ["the failed-check sentence, visibility:hidden, on the download page", "download", "index.html", "If any check you ran on this file failed", "delete it\\.", ".gone{visibility:hidden}"],
+      ["the qualifying clause, display:none, on the download page", "download", DOWNLOAD, "Otherwise, if the file came from", "for that screen only\\.", ".gone{display:none}"],
+      ["the failed-check sentence, visibility:hidden, on the download page", "download", DOWNLOAD, "If any check you ran on this file failed", "delete it\\.", ".gone{visibility:hidden}"],
       ["the qualifying clause, display:none, on the guide", "guide", "guide/index.html", "Otherwise, if the file came from", "for that screen only\\.", ".gone{display:none}"],
       ["the failed-check sentence, visibility:hidden, on the guide", "guide", "guide/index.html", "If any check you ran on this file failed", "delete it\\.", ".gone{visibility:hidden}"],
     ];
@@ -1532,7 +2394,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       hideClause(copy, file, start, end, css);
       const fixture = await serve(copy, { headers });
       servers.push(fixture);
-      await open(`${fixture.origin}${kind === "guide" ? "/guide/" : "/"}`);
+      await open(`${fixture.origin}${kind === "guide" ? "/guide/" : "/download/"}`);
       assert.ok((await clauseProblems(CLAUSES[kind])).length >= 1, `${what} was not caught`);
       // the paragraph around it is still on screen, so the paragraph test of the safety instructions alone would not notice
       assert.deepEqual((await safetyProblems(SAFETY[kind])).problems, [], `${what}: the paragraph test passes, which is why the clause test exists`);
@@ -1542,7 +2404,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     cpSync(release.outDir, clean, { recursive: true });
     const quiet = await serve(clean, { headers });
     servers.push(quiet);
-    for (const [path, kind] of [["/", "download"], ["/guide/", "guide"]]) {
+    for (const [path, kind] of [["/download/", "download"], ["/guide/", "guide"]]) {
       await open(`${quiet.origin}${path}`);
       assert.deepEqual(await clauseProblems(CLAUSES[kind]), []);
     }
@@ -1572,14 +2434,14 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       ["display:none", (dir) => appendCss(dir, ".stop{display:none}")],
       ["visibility:hidden", (dir) => appendCss(dir, ".stop{visibility:hidden}")],
       ["font-size:0", (dir) => appendCss(dir, ".stop{font-size:0;height:0;overflow:hidden}")],
-      ["the hidden attribute", (dir) => writeFileSync(join(dir, "index.html"), read(dir, "index.html").replaceAll('<p class="stop">', '<p class="stop" hidden>'))],
+      ["the hidden attribute", (dir) => writeFileSync(join(dir, DOWNLOAD), read(dir, DOWNLOAD).replaceAll('<p class="stop">', '<p class="stop" hidden>'))],
     ]) {
       const copy = tempDir();
       cpSync(release.outDir, copy, { recursive: true });
       edit(copy);
       const hidden = await serve(copy, { headers });
       servers.push(hidden);
-      await open(`${hidden.origin}/`);
+      await open(`${hidden.origin}/download/`);
       const { problems } = await safetyProblems(SAFETY.download);
       assert.ok(problems.length >= 1, `a stop line hidden by ${what} was not caught`);
     }
@@ -1588,14 +2450,14 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     cpSync(release.outDir, clean, { recursive: true });
     const quiet = await serve(clean, { headers });
     servers.push(quiet);
-    await open(`${quiet.origin}/`);
+    await open(`${quiet.origin}/download/`);
     assert.deepEqual((await safetyProblems(SAFETY.download)).problems, []);
     assert.equal(orderProblem((await safetyProblems(SAFETY.download)).tops), "");
 
     // negative fixtures for the order: the warnings' stop rule moved to after Run anyway is caught on both pages, and the
     // same pages unmoved are in order
     for (const [path, file, safety, before] of [
-      ["/", "index.html", SAFETY.download, '<p class="dim">These notices mean'],
+      ["/download/", DOWNLOAD, SAFETY.download, '<p class="dim">These notices mean'],
       ["/guide/", "guide/index.html", SAFETY.guide, "<p>If Smart App Control is on"],
     ]) {
       const moved = tempDir();
@@ -1674,7 +2536,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       ["transparent bold text", "download", (dir) => appendCss(dir, ".stop strong{color:transparent}")],
       ["zero-size bold text", "download", (dir) => appendCss(dir, ".stop strong{font-size:0}")],
       ["the guide's bold text hidden", "guide", (dir) => appendCss(dir, ".stop strong{visibility:hidden}")],
-      ["the download page's step 3 stop line moved to step 1", "download", (dir) => moveStop(dir, "index.html", "Stop and delete the file if your browser", "#open", '</li>\n<li id="check">')],
+      ["the download page's step 3 stop line moved to step 1", "download", (dir) => moveStop(dir, DOWNLOAD, "Stop and delete the file if your browser", "#open", '</li>\n<li id="check">')],
       ["the guide's warning stop line moved to Install", "guide", (dir) => moveStop(dir, "guide/index.html", "Stop and delete the file if your browser", "#the-warnings", '</section>\n<section id="check-the-file">')],
     ];
     for (const [what, kind, edit] of fixtures) {
@@ -1683,7 +2545,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       edit(copy);
       const fixture = await serve(copy, { headers });
       servers.push(fixture);
-      await open(`${fixture.origin}${kind === "guide" ? "/guide/" : "/"}`);
+      await open(`${fixture.origin}${kind === "guide" ? "/guide/" : "/download/"}`);
       assert.ok((await stopProblems(STOPS[kind])).length >= 1, `${what} was not caught`);
     }
     // and the same fixture without a fault is clean
@@ -1691,7 +2553,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     cpSync(release.outDir, clean, { recursive: true });
     const quiet = await serve(clean, { headers });
     servers.push(quiet);
-    for (const [path, kind] of [["/", "download"], ["/guide/", "guide"]]) {
+    for (const [path, kind] of [["/download/", "download"], ["/guide/", "guide"]]) {
       await open(`${quiet.origin}${path}`);
       assert.deepEqual(await stopProblems(STOPS[kind]), []);
     }
@@ -1701,7 +2563,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     const source = readFileSync(axePath, "utf8");
     let runs = 0;
     const tally = { passes: 0, inapplicable: 0, incomplete: [] };
-    for (const [name, url] of await pageUrls()) {
+    for (const [name, url] of await allPageUrls()) {
       for (const view of VIEWS) {
         for (const scheme of SCHEMES) {
           await open(url, { width: view.width, height: view.height, scheme });
@@ -1716,22 +2578,24 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
         }
       }
     }
-    assert.equal(runs, 16);
+    assert.equal(runs, 32, "eight pages (the landing page, the download page and the start page in both states, the guide, the not-found page), two sizes, two themes");
     // the skipped count the plan asks to record: rules axe could not decide ("incomplete") and rules that did not apply
     console.log(`# axe: ${String(runs)} runs, ${String(tally.passes)} rule passes, ${String(tally.inapplicable)} not applicable, ${String(tally.incomplete.length)} could not be decided${tally.incomplete.length ? `: ${tally.incomplete.join("; ")}` : ""}`);
   });
 
   test("no page scrolls sideways, and the guide's picture shows only from 1024 px", async () => {
     let looked = 0;
-    for (const [name, url] of await pageUrls()) {
+    for (const [name, url] of await allPageUrls()) {
+     for (const scheme of SCHEMES) {
       for (const width of [320, 390, 640, 641, 900, 901, 1023, 1024, 1280, 1536]) {
-        await open(url, { width, height: 800 });
+        // the two required sizes are exactly 1280x800 and 390x844 (review finding 10), in both themes
+        await open(url, { width, height: width === 390 ? 844 : 800, scheme });
         const [scrollWidth, clientWidth] = await browser.run("return [document.documentElement.scrollWidth, document.documentElement.clientWidth]");
-        assert.ok(scrollWidth <= clientWidth, `${name} at ${String(width)}: the page is ${String(scrollWidth)} wide in a window of ${String(clientWidth)}`);
+        assert.ok(scrollWidth <= clientWidth, `${name} ${scheme} at ${String(width)}: the page is ${String(scrollWidth)} wide in a window of ${String(clientWidth)}`);
         // Task 12: the words keep the side margin (16 px on a phone, more above), never touching the window's edge
         const [checked, touching] = await browser.run(
           `const out = []; let n = 0;
-           for (const e of document.querySelectorAll('main p, main h1, main h2, main h3, main li, .hc p, .hc h1, .ghero h1, .ghero p, footer p, footer a')) {
+           for (const e of document.querySelectorAll('main p, main h1, main h2, main h3, main li, .hc p, .hc h1, .ghero h1, .ghero p, footer p, footer a, .btn')) {
              // the lines of words themselves (a range over the element's contents), not the box that holds them and its padding
              const range = document.createRange(); range.selectNodeContents(e);
              const lines = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0); if (lines.length === 0) continue; n += 1;
@@ -1739,7 +2603,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
            }
            return [n, out.slice(0, 3)];`,
         );
-        assert.ok(checked >= (name === "notfound" ? 2 : 5), `${name} at ${String(width)}: only ${String(checked)} blocks of words were measured`);
+        assert.ok(checked >= (["notfound", "start-soon"].includes(name) ? 2 : 5), `${name} at ${String(width)}: only ${String(checked)} blocks of words were measured`);
         assert.deepEqual(touching, [], `${name} at ${String(width)}: words touch the window's edge`);
         looked += 1;
         if (name === "guide") {
@@ -1747,8 +2611,9 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
           assert.equal(shown, width >= 1024, `the guide's picture at ${String(width)}`);
         }
       }
+     }
     }
-    assert.equal(looked, 40);
+    assert.equal(looked, 160, "eight pages at ten widths in two themes");
   });
 
   test("no text sits on the picture's lines", async () => {
@@ -1843,6 +2708,639 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       assert.equal(seen.fill, seen.text, `${name}: the picture's fill is ${seen.fill}, not the system text colour ${seen.text}`);
       if (name === "download") assert.equal(seen.band, "none");
     }
+  });
+
+  // -------------------------------------------------------------------------------------------------------------------
+  // Task 13j in a real browser: the top bar on every page, the landing page alone, the start page.
+
+  /** A copy of the release build with `css` added to the style sheet (a planted fault for a browser check), served. */
+  const plantedBuild = async (css, edit = () => {}) => {
+    const { release } = await built();
+    const copy = tempDir();
+    cpSync(release.outDir, copy, { recursive: true });
+    appendCss(copy, css);
+    edit(copy);
+    const server = await serve(copy, { headers });
+    servers.push(server);
+    return server;
+  };
+
+  /** What is wrong with the top bar of the page now loaded at `width`: all three links and the brand shown, the brand never underlined, the current page's link underlined. */
+  const topBarProblems = async (width) => {
+    const seen = await browser.run(
+      `const nav = document.querySelector('nav.top');
+       const links = [...nav.querySelectorAll('a')].map((a) => {
+         const r = a.getBoundingClientRect();
+         return { text: a.textContent.trim(), shown: a.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }), left: r.left, right: r.right, top: r.top, bottom: r.bottom, line: getComputedStyle(a).textDecorationLine, current: a.getAttribute('aria-current'), here: a.classList.contains('here') };
+       });
+       return { links, hide: document.querySelector('.hide-s') !== null };`,
+    );
+    const out = [];
+    if (JSON.stringify(seen.links.map((l) => l.text)) !== JSON.stringify(["Petalock", "Download", "Guide", "Source code"])) out.push(`the links are ${JSON.stringify(seen.links.map((l) => l.text))}`);
+    for (const l of seen.links) {
+      if (!l.shown || l.right - l.left < 8 || l.bottom - l.top < 8) out.push(`${l.text} is not shown`);
+      else if (l.left < 0 || l.right > width) out.push(`${l.text} is off the screen (${String(Math.round(l.left))}..${String(Math.round(l.right))})`);
+    }
+    const [brand, ...rest] = seen.links;
+    if (brand && brand.line !== "none") out.push(`the brand is underlined (${brand.line})`);
+    for (const l of rest) if ((l.current === "page" || l.here) && l.line !== "underline") out.push(`${l.text} is the current page's link and is not underlined`);
+    if (width <= 640 && rest.length === 3 && !(rest[0].top >= brand.bottom - 1)) out.push("on a phone the three links are not on a second row");
+    if (width > 640 && rest.length === 3 && !(Math.abs(rest[0].top - brand.top) < 20)) out.push("on a wide screen the links are not in the bar's one row");
+    if (seen.hide) out.push("a hide-s element is left");
+    return out;
+  };
+
+  test("top_bar_has_three_links_on_every_page (in the browser: all three shown at 1280x800 and 390x844, the brand never underlined)", async () => {
+    let looked = 0;
+    for (const [name, url] of await allPageUrls()) {
+      for (const view of VIEWS) {
+        for (const scheme of SCHEMES) {
+          await open(url, { width: view.width, height: view.height, scheme });
+          assert.deepEqual(await topBarProblems(view.width), [], `${name} ${view.name} ${scheme}`);
+          looked += 1;
+        }
+      }
+    }
+    assert.equal(looked, 32, "eight pages, two sizes, two themes");
+    // the landing page's brand is the current page's link and is still not underlined, on hover too
+    await open((await allPageUrls())[0][1]);
+    const brand = await browser.run("const a = document.querySelector('nav.top a.brand'); return [a.getAttribute('aria-current'), getComputedStyle(a).textDecorationLine]");
+    assert.deepEqual(brand, ["page", "none"]);
+    // the check fires: a link hidden (the old phone fix), a brand underlined, the page's own link not underlined; and a quiet page is clean
+    const hidden = await plantedBuild(".top a:last-child{display:none}");
+    await open(`${hidden.origin}/guide/`, { width: 390, height: 844 });
+    assert.ok((await topBarProblems(390)).some((p) => /Source code/.test(p)), "a hidden Source code link was not caught");
+    const underlined = await plantedBuild(".top a.brand,.top a.brand[aria-current]{text-decoration:underline !important}");
+    await open(`${underlined.origin}/`);
+    assert.ok((await topBarProblems(1280)).some((p) => /brand is underlined/.test(p)), "an underlined brand was not caught");
+    const plain = await plantedBuild(".top a[aria-current]:not(.brand){text-decoration:none}");
+    await open(`${plain.origin}/download/`);
+    assert.ok((await topBarProblems(1280)).some((p) => /not underlined/.test(p)), "a current link without its underline was not caught");
+    await open(`${plain.origin}/guide/`, { width: 390, height: 844 });
+    assert.ok((await topBarProblems(390)).some((p) => /not underlined/.test(p)));
+  });
+
+  // ---- the landing page alone ----
+
+  /** The design's close-up regions of the screenshot's own pixels: x, y, width, height. */
+  const REGIONS = { "/img/item.png": [896, 180, 368, 184], "/img/files.png": [896, 445, 368, 345], "/img/backup.png": [896, 120, 368, 330] };
+
+  const landing = async () => (await allPageUrls())[0];
+
+  /** What is wrong with the seven images of the landing page now loaded: the loading attributes, then each scrolled into view and waited for. */
+  const imageProblems = async () => {
+    const out = [];
+    // the opening's image has no loading attribute (the browser loads it at once: its property reads "auto"); the six others say lazy
+    const attrs = await browser.run("return [...document.querySelectorAll('img')].map((i) => [i.getAttribute('src'), i.getAttribute('loading'), i.loading])");
+    if (attrs.length !== 7) out.push(`${String(attrs.length)} images, not seven`);
+    attrs.forEach(([src, attribute, property], i) => {
+      if (i === 0 ? attribute !== null || property === "lazy" : attribute !== "lazy" || property !== "lazy") out.push(`${src} loads ${String(attribute ?? property)}`);
+    });
+    const loaded = await browser.runAsync(
+      `const done = arguments[arguments.length - 1]; const imgs = [...document.querySelectorAll('img')]; const out = []; let i = 0;
+       const next = () => {
+         if (i >= imgs.length) return done(out);
+         const img = imgs[i]; img.scrollIntoView({ block: 'center' }); const started = Date.now();
+         const wait = () => {
+           if (img.complete && img.naturalWidth > 0) { out.push([img.getAttribute('src'), img.naturalWidth]); i += 1; next(); }
+           else if (Date.now() - started > 5000) { out.push([img.getAttribute('src'), 0]); i += 1; next(); }
+           else setTimeout(wait, 50);
+         };
+         wait();
+       };
+       next();`,
+    );
+    if (loaded.length !== 7) out.push(`${String(loaded.length)} images were waited for`);
+    for (const [src, width] of loaded) if (width !== 1280) out.push(`${src} came with naturalWidth ${String(width)}`);
+    return out;
+  };
+
+  test("landing: lazy loading on the six tour images only, and all seven images arrive at 1280 wide once scrolled into view (light and dark)", async () => {
+    const [, url] = await landing();
+    for (const scheme of SCHEMES) {
+      await open(url, { scheme });
+      assert.deepEqual(await imageProblems(), [], scheme);
+    }
+    // the check fires: a screenshot that does not exist (it never arrives), and the opening's image set to load lazily
+    const lost = await plantedBuild("", (dir) => rmSync(join(dir, "img", "files.png")));
+    await open(`${lost.origin}/`);
+    assert.ok((await imageProblems()).some((p) => /files\.png came with naturalWidth 0/.test(p)), "a missing screenshot was not caught");
+    const lazyOpening = await plantedBuild("", (dir) => writeFileSync(join(dir, LANDING), read(dir, LANDING).replace('<img class="shot" src="/img/vault.png"', '<img class="shot" loading="lazy" src="/img/vault.png"')));
+    await open(`${lazyOpening.origin}/`);
+    assert.ok((await imageProblems()).some((p) => /vault\.png loads lazy/.test(p)), "a lazy opening image was not caught");
+  });
+
+  /** What is wrong with the close-up boxes of the page now loaded: each shows the design's region of its screenshot (offset and scale). */
+  const regionProblems = () =>
+    browser.run(
+      `const regions = arguments[0]; const out = []; let n = 0;
+       for (const box of document.querySelectorAll('.zoom')) {
+         const img = box.querySelector('img'); const want = regions[img.getAttribute('src')];
+         if (!want) { out.push('no region for ' + img.getAttribute('src')); continue; }
+         const [zx, zy, zw, zh] = want; const b = box.getBoundingClientRect(); const i = img.getBoundingClientRect(); const s = b.width / zw; n += 1;
+         const close = (a, c) => Math.abs(a - c) < 1.5;
+         if (!close(i.width, 1280 * s)) out.push(img.getAttribute('src') + ' scale: ' + i.width + ' not ' + 1280 * s);
+         if (!close(i.left - b.left, -zx * s)) out.push(img.getAttribute('src') + ' x offset: ' + (i.left - b.left) + ' not ' + -zx * s);
+         if (!close(i.top - b.top, -zy * s)) out.push(img.getAttribute('src') + ' y offset: ' + (i.top - b.top) + ' not ' + -zy * s);
+         if (!close(b.height, zh * s)) out.push(img.getAttribute('src') + ' box height: ' + b.height + ' not ' + zh * s);
+       }
+       if (n !== 3) out.push(n + ' close-ups, not three');
+       return out;`,
+      REGIONS,
+    );
+
+  /** What is wrong with the scenes at the width now set: side by side and tilted when `wide`, stacked and flat when not (text first). */
+  const sceneProblems = (wide) =>
+    browser.run(
+      `const wide = arguments[0]; const out = []; const scenes = [...document.querySelectorAll('.scene')];
+       if (scenes.length !== 3) out.push(scenes.length + ' scenes');
+       scenes.forEach((scene, k) => {
+         const tx = scene.querySelector('.tx').getBoundingClientRect(); const depth = scene.querySelector('.depth').getBoundingClientRect(); const img = scene.querySelector('.depth > img');
+         const transform = getComputedStyle(img).transform;
+         if (wide) {
+           const mirrored = k === 1;
+           const apart = mirrored ? depth.right <= tx.left + 2 : tx.right <= depth.left + 2;
+           if (!apart) out.push('scene ' + k + ' is not side by side (text ' + Math.round(tx.left) + '..' + Math.round(tx.right) + ', screen ' + Math.round(depth.left) + '..' + Math.round(depth.right) + ')');
+           if (transform === 'none') out.push('scene ' + k + ' is not tilted');
+         } else {
+           if (!(depth.top >= tx.bottom - 1)) out.push('scene ' + k + ' is not stacked, text first');
+           if (transform !== 'none') out.push('scene ' + k + ' is tilted (' + transform + ')');
+         }
+       });
+       return out;`,
+      wide,
+    );
+
+  test("landing: each close-up shows its region, scenes tilt at 801 and are flat at 800 and 390, close-ups sit under their screen on a phone", async () => {
+    const [, url] = await landing();
+    for (const scheme of SCHEMES) {
+      for (const width of [1280, 801]) {
+        await open(url, { width, height: 900, scheme });
+        assert.deepEqual(await regionProblems(), [], `${scheme} ${String(width)}: close-up regions`);
+        assert.deepEqual(await sceneProblems(true), [], `${scheme} ${String(width)}: tilted, side by side`);
+      }
+      for (const width of [800, 390]) {
+        await open(url, { width, height: width === 390 ? 844 : 900, scheme });
+        assert.deepEqual(await regionProblems(), [], `${scheme} ${String(width)}: close-up regions`);
+        assert.deepEqual(await sceneProblems(false), [], `${scheme} ${String(width)}: stacked, flat`);
+      }
+      // at 390x844 each close-up is under its screenshot, at least 300 px wide, and inside the column, in both themes (review finding 10)
+      await open(url, { width: 390, height: 844, scheme });
+      const phone = await browser.run(
+        `return [...document.querySelectorAll('.scene')].map((s) => { const shot = s.querySelector('.depth > img').getBoundingClientRect(); const z = s.querySelector('.zoom').getBoundingClientRect(); return { under: z.top >= shot.bottom - 1, width: z.width, left: z.left, right: z.right }; });`,
+      );
+      assert.equal(phone.length, 3);
+      for (const [i, z] of phone.entries()) {
+        assert.ok(z.under, `${scheme}: close-up ${String(i)} is not under its screenshot`);
+        assert.ok(z.width >= 300 && z.width <= 369, `${scheme}: close-up ${String(i)} is ${String(z.width)} px wide`);
+        assert.ok(z.left >= 0 && z.right <= 390, `${scheme}: close-up ${String(i)} leaves the screen`);
+      }
+    }
+    // the check fires: a wrong region, a scene that stays tilted on a phone, a close-up that overlaps its screen on a phone
+    const wrongRegion = await plantedBuild(".landing .depth .zoom-pw{--zx:10}");
+    await open(`${wrongRegion.origin}/`);
+    assert.ok((await regionProblems()).some((p) => /x offset/.test(p)), "a wrong region was not caught");
+    const stillTilted = await plantedBuild("@media (max-width:800px){.landing .depth>img{transform:rotateY(-14deg)}}");
+    await open(`${stillTilted.origin}/`, { width: 390, height: 844 });
+    assert.ok((await sceneProblems(false)).some((p) => /tilted/.test(p)), "a tilted scene on a phone was not caught");
+    const overlapping = await plantedBuild("@media (max-width:800px){.landing .depth .zoom{position:absolute;bottom:0;right:0}}");
+    await open(`${overlapping.origin}/`, { width: 390, height: 844 });
+    const over = await browser.run("return [...document.querySelectorAll('.scene')].some((s) => s.querySelector('.zoom').getBoundingClientRect().top < s.querySelector('.depth > img').getBoundingClientRect().bottom - 1)");
+    assert.equal(over, true, "an overlapping close-up on a phone was not caught");
+  });
+
+  /** How many columns the children of `selector` make (distinct left edges). */
+  const columns = (selector) => browser.run(`return new Set([...document.querySelectorAll(${JSON.stringify(`${selector} > *`)})].map((e) => Math.round(e.getBoundingClientRect().left))).size`);
+  /** What is wrong with the columns at the width now set; `want` is [tiles, how it's built, fine print]. */
+  const columnProblems = async (want) => {
+    const got = [await columns(".tiles"), await columns(".b4"), await columns(".f3")];
+    return JSON.stringify(got) === JSON.stringify(want) ? [] : [`columns ${JSON.stringify(got)}, not ${JSON.stringify(want)}`];
+  };
+
+  test("landing: the tiles and 'How it's built' are four columns at 1001 and two at 1000 (one at 640), the fine print three and one", async () => {
+    const [, url] = await landing();
+    for (const scheme of SCHEMES) {
+      for (const [width, want] of [[1280, [4, 4, 3]], [1001, [4, 4, 3]], [1000, [2, 2, 1]], [641, [2, 2, 1]], [640, [1, 1, 1]], [390, [1, 1, 1]]]) {
+        await open(url, { width, height: width === 390 ? 844 : 800, scheme });
+        assert.deepEqual(await columnProblems(want), [], `${scheme} at ${String(width)}`);
+      }
+    }
+    // the check fires: tiles that stay at four columns at 1000
+    const stuck = await plantedBuild("@media (max-width:1000px){.landing .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}");
+    await open(`${stuck.origin}/`, { width: 1000, height: 900 });
+    assert.notDeepEqual(await columnProblems([2, 2, 1]), [], "tiles that stay at four columns were not caught");
+  });
+
+  /** What is wrong with the tile text colours of the page now loaded: the heading #1f2a44 and the paragraph #545e75, in either theme. */
+  const tileColourProblems = () =>
+    browser.run(
+      `const out = []; const tiles = [...document.querySelectorAll('.tiles > *')]; if (tiles.length !== 4) out.push(tiles.length + ' tiles');
+       for (const t of tiles) {
+         const h = getComputedStyle(t.querySelector('h3')).color; const p = getComputedStyle(t.querySelector('p')).color;
+         if (h !== 'rgb(31, 42, 68)') out.push('heading ' + h); if (p !== 'rgb(84, 94, 117)') out.push('paragraph ' + p);
+       }
+       return out;`,
+    );
+
+  test("landing: the tiles' text is #1f2a44 and #545e75 in both themes", async () => {
+    const [, url] = await landing();
+    for (const scheme of SCHEMES) {
+      await open(url, { scheme });
+      assert.deepEqual(await tileColourProblems(), [], scheme);
+    }
+    const faded = await plantedBuild(".landing .tiles p{color:var(--dim) !important}");
+    await open(`${faded.origin}/`, { scheme: "dark" });
+    assert.notDeepEqual(await tileColourProblems(), [], "the dark theme's light paragraph colour on the cream tile was not caught");
+  });
+
+  /** Tab through the page with the keyboard; every stop as `{ band, href, ring, want, focusVisible }` (the ring colour and what `--focus-blue` is). */
+  const tabStops = async () => {
+    await browser.run("window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur();");
+    const stops = [];
+    for (let i = 0; i < 40; i += 1) {
+      await browser.press("");
+      const stop = await browser.run(
+        `const a = document.activeElement; if (!a || a === document.body) return null;
+         const seen = (window.__tabbed ??= new WeakSet()); if (seen.has(a)) return 'again'; seen.add(a);
+         const probe = (name) => { const s = document.createElement('span'); s.style.color = 'var(' + name + ')'; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
+         const css = getComputedStyle(a);
+         return { text: a.textContent.trim().slice(0, 30), href: a.getAttribute('href'), band: a.closest('.bd.blue') ? 'blue' : a.closest('.bd.navy') ? 'navy' : a.closest('footer') ? 'footer' : a.closest('.hero') ? 'hero' : 'paper', focusVisible: a.matches(':focus-visible'), ring: css.outlineColor, style: css.outlineStyle, width: css.outlineWidth, blue: probe('--focus-blue'), paper: probe('--focus') };`,
+      );
+      if (stop === null || stop === "again") break;
+      stops.push(stop);
+    }
+    return stops;
+  };
+  const ringProblems = (stops) => {
+    const out = [];
+    const band = stops.filter((s) => s.band === "blue" || s.band === "navy");
+    if (band.length < 6) out.push(`only ${String(band.length)} links on the blue and navy bands were reached by keyboard`);
+    for (const s of band) {
+      if (!s.focusVisible || s.style !== "solid" || s.width !== "2px") out.push(`${s.text}: no focus ring (${s.style} ${s.width})`);
+      if (s.ring !== s.blue) out.push(`${s.text}: the ring is ${s.ring}, not --focus-blue ${s.blue}`);
+    }
+    const foot = stops.filter((s) => s.band === "footer");
+    if (foot.length < 4) out.push(`only ${String(foot.length)} footer links were reached`);
+    for (const s of foot) if (s.ring !== s.paper || s.ring === s.blue) out.push(`${s.text}: the footer's ring should be the page's own blue, not ${s.ring}`);
+    return out;
+  };
+
+  test("landing: every link on the blue and navy bands shows the --focus-blue ring when tabbed to (light and dark)", async () => {
+    const [, url] = await landing();
+    for (const scheme of SCHEMES) {
+      await open(url, { scheme });
+      const stops = await tabStops();
+      assert.ok(stops.length >= 14, `${scheme}: only ${String(stops.length)} tab stops`);
+      assert.deepEqual(ringProblems(stops), [], scheme);
+    }
+    // the check fires: the band's ring set back to the paper's blue
+    const wrong = await plantedBuild(".landing .bd :focus-visible{outline-color:var(--focus) !important}");
+    await open(`${wrong.origin}/`);
+    assert.ok(ringProblems(await tabStops()).length >= 1, "a wrong ring colour on the bands was not caught");
+  });
+
+  /** What is wrong with the landing page in a contrast theme: the band into blue hidden, each band's 1 px top border, the screenshots' 1 px and the close-ups' 2 px borders. */
+  const contrastProblems = () =>
+    browser.run(
+      `const out = []; if (!matchMedia('(forced-colors: active)').matches) out.push('forced colours are not on');
+       const probe = document.createElement('span'); probe.style.color = 'CanvasText'; document.body.append(probe); const text = getComputedStyle(probe).color; probe.remove();
+       const band2 = document.querySelector('.band2'); if (band2 && getComputedStyle(band2).display !== 'none') out.push('the band into blue is drawn');
+       const bands = [...document.querySelectorAll('.hc3, .bd')]; if (bands.length < 4) out.push(bands.length + ' bands');
+       for (const b of bands) { const c = getComputedStyle(b); if (c.borderTopWidth !== '1px' || c.borderTopStyle !== 'solid' || c.borderTopColor !== text) out.push('a band has no 1px top border (' + c.borderTopWidth + ' ' + c.borderTopStyle + ' ' + c.borderTopColor + ')'); }
+       const shots = [...document.querySelectorAll('img.shot')]; if (shots.length !== 4) out.push(shots.length + ' screenshots');
+       for (const s of shots) { const c = getComputedStyle(s); if (c.borderTopWidth !== '1px' || c.borderTopStyle !== 'solid') out.push('a screenshot has no 1px border'); }
+       const zooms = [...document.querySelectorAll('.zoom')]; if (zooms.length !== 3) out.push(zooms.length + ' close-ups');
+       for (const z of zooms) { const c = getComputedStyle(z); if (c.borderTopWidth !== '2px' || c.borderTopStyle !== 'solid') out.push('a close-up has no 2px border'); }
+       return out;`,
+    );
+
+  test("landing: in a Windows contrast theme the band into blue is hidden and each band, screenshot and close-up has its border", async () => {
+    const [, url] = await landing();
+    await open(url, { width: 1280, height: 900, forced: true });
+    assert.deepEqual(await contrastProblems(), []);
+    const noBorders = await plantedBuild("@media (forced-colors:active){.landing .zoom{border-width:0}.landing .bd{border-top-width:0}}");
+    await open(`${noBorders.origin}/`, { width: 1280, height: 900, forced: true });
+    assert.ok((await contrastProblems()).length >= 2, "missing borders were not caught");
+  });
+
+  test("the download page does not change when the landing page's rules arrive (.g4 keeps its look)", async () => {
+    const pages = await allPageUrls();
+    const dl = pages.find(([name]) => name === "download")[1];
+    await open(dl);
+    const look = await browser.run("const c = getComputedStyle(document.querySelector('.g4 > div')); return [c.borderTopWidth, c.backgroundColor, c.borderRadius, c.paddingTop, c.paddingLeft]");
+    assert.deepEqual(look, ["2px", "rgba(0, 0, 0, 0)", "0px", "16px", "0px"], "the download page's four columns keep their own rules");
+    const four = await columns(".g4");
+    assert.equal(four, 4);
+  });
+
+  // ---- the start page ----
+
+  /** A tiny server for the installer, as GitHub answers it: the installer's address gives a 302 to a second origin, which serves a small file as an attachment under the installer's name. */
+  async function serveInstaller() {
+    const payload = Buffer.from("MZ MU-made-up installer: a few bytes, never run");
+    const counts = { redirects: 0, files: 0 };
+    const storage = createServer((req, res) => {
+      if (req.url === `/storage/${INSTALLER}`) {
+        counts.files += 1;
+        res.statusCode = 200;
+        res.setHeader("content-type", "application/octet-stream");
+        res.setHeader("content-disposition", `attachment; filename="${INSTALLER}"`);
+        res.setHeader("content-length", String(payload.length));
+        res.end(payload);
+      } else {
+        res.statusCode = 404;
+        res.end();
+      }
+    });
+    await new Promise((resolve) => storage.listen(0, "127.0.0.1", resolve));
+    const storageOrigin = `http://127.0.0.1:${String(storage.address().port)}`;
+    const github = createServer((req, res) => {
+      if (req.url === `/${REPO}/releases/download/${TAG}/${INSTALLER}`) {
+        counts.redirects += 1;
+        res.statusCode = 302;
+        res.setHeader("location", `${storageOrigin}/storage/${INSTALLER}`);
+      } else {
+        res.statusCode = 404;
+      }
+      res.end();
+    });
+    await new Promise((resolve) => github.listen(0, "127.0.0.1", resolve));
+    const githubOrigin = `http://127.0.0.1:${String(github.address().port)}`;
+    return {
+      counts,
+      installerUrl: `${githubOrigin}/${REPO}/releases/download/${TAG}/${INSTALLER}`,
+      storageUrl: `${storageOrigin}/storage/${INSTALLER}`,
+      close: () => Promise.all([storage, github].map((s) => new Promise((resolve) => { s.close(resolve); s.closeAllConnections(); }))),
+    };
+  }
+
+  /** The release build with the installer's address (the start page's refresh and its fallback link) pointed at `local`, so the test can answer it; `hold` also removes the refresh. */
+  const startBuildFor = async (local, { hold, css = "" }) => {
+    const { release } = await built();
+    const copy = tempDir();
+    cpSync(release.outDir, copy, { recursive: true });
+    if (css !== "") appendCss(copy, css);
+    const page = read(copy, START);
+    assert.equal(page.split(INSTALLER_URL).length - 1, 2, "the refresh and the fallback link carry the address");
+    let local_page = page.replaceAll(INSTALLER_URL, local);
+    if (hold) local_page = local_page.replace(`<meta http-equiv="refresh" content="0;url=${local}">`, "");
+    assert.equal(local_page.includes("http-equiv"), !hold, "the refresh is there or held back as asked");
+    writeFileSync(join(copy, START), local_page);
+    const server = await serve(copy, { headers });
+    servers.push(server);
+    return server;
+  };
+
+  /** The downloads folder's entries once the browser has had `ms` to start one; the folder is emptied first by the caller. */
+  const settle = async (ms) => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    return readdirSync(downloads).sort();
+  };
+  /**
+   * What the browser reported over the next `ms`, looked at every 150 ms (the driver stamps a log entry when it is read, so a long
+   * silent wait would give every event the time of its end): `{ requests, downloads, failed }`, each in the order seen.
+   */
+  const watch = async (ms) => {
+    const all = { requests: [], downloads: [], failed: [] };
+    const until = Date.now() + ms;
+    do {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const got = await browser.requests();
+      all.requests.push(...got.requests);
+      all.downloads.push(...got.downloads);
+      all.failed.push(...got.failed);
+    } while (Date.now() < until);
+    return all;
+  };
+  const emptyDownloads = () =>readdirSync(downloads).forEach((name) => rmSync(join(downloads, name), { recursive: true, force: true }));
+
+  test("start page: the landing page's button starts one download by itself, the page stays, every request is recorded (release state)", async () => {
+    const installer = await serveInstaller();
+    try {
+      emptyDownloads();
+      const site = await startBuildFor(installer.installerUrl, { hold: false });
+      await open(`${site.origin}/`);
+      await browser.requests();
+      // the landing page's button, pressed once by WebDriver (scrolled into view, a real click at its centre: it fails if something
+      // covers it), with no second click anywhere
+      assert.equal(await browser.run("return document.querySelector('a.btn').getAttribute('href')"), "/download/start/", "the landing page's download button goes to the start page");
+      const pressedAt = Date.now();
+      await browser.click("a.btn");
+      const seen = await watch(4000);
+      const entries = readdirSync(downloads).sort();
+      // the browser followed the refresh: the installer's address was asked once and answered with the redirect, the second origin once
+      assert.equal(installer.counts.redirects, 1, "the installer's address was asked once");
+      assert.equal(installer.counts.files, 1, "the file was served once");
+      // review finding 5: the browser's own "a download begins" event, exactly once, with the exact file name it suggests, within 3 s
+      // of the press (and none more in the second after, which is part of the wait above)
+      assert.equal(seen.downloads.length, 1, `one download-start event: ${JSON.stringify(seen.downloads)}`);
+      assert.equal(seen.downloads[0].filename, INSTALLER, "the suggested file name is the installer's");
+      assert.equal(seen.downloads[0].url, installer.storageUrl, "the download is the redirect's target");
+      assert.ok(seen.downloads[0].at >= pressedAt - 500 && seen.downloads[0].at - pressedAt <= 3000, `the download began ${String(seen.downloads[0].at - pressedAt)} ms after the press`);
+      // and one entry in the downloads folder (the browser's partial of it or the finished file), nothing else
+      assert.equal(entries.length, 1, `exactly one file in the downloads folder: ${JSON.stringify(entries)}`);
+      // the address bar still shows the start page, with its heading shown
+      const where = await browser.run("const h = document.querySelector('main h1'); return [location.pathname, h.textContent.trim(), h.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }), h.getBoundingClientRect().height > 10]");
+      assert.deepEqual(where, ["/download/start/", "Your download is starting", true, true]);
+      // every request: page resources only from the site; off the site only the installer's address and its redirect, in that order
+      const { requests } = seen;
+      const foreign = requests.filter((r) => !r.url.startsWith(`${site.origin}/`)).map((r) => r.url);
+      assert.deepEqual(foreign, [installer.installerUrl, installer.storageUrl], "off the site: the installer's address, then its redirect");
+      assert.ok(requests.some((r) => r.url === `${site.origin}/download/start/`), "the start page itself was asked for");
+      assert.ok(requests.filter((r) => r.url.startsWith(`${site.origin}/`) && !/\.(?:css|woff2)$|\/$/.test(r.url)).length === 0, `an unexpected resource of the site: ${JSON.stringify(requests.map((r) => r.url))}`);
+      // axe on this release-state page, its refresh at delay 0 included (it must pass)
+      if (axePath) {
+        const result = await runAxe(browser, readFileSync(axePath, "utf8"));
+        assert.deepEqual(result.violations, [], "axe on the start page that has started a download");
+      }
+      // the console holds no error
+      assert.deepEqual((await browser.console()).filter((m) => m.level === "SEVERE" && !/favicon/.test(m.message)), []);
+      // a second visit downloads again (reloading is accepted, as the design says), so nothing was remembered: the check is the count
+      const before = installer.counts.files;
+      await browser.goto(`${site.origin}/download/start/`);
+      await settle(1500);
+      assert.equal(installer.counts.files, before + 1, "a visit downloads once");
+    } finally {
+      await installer.close();
+    }
+  });
+
+  test("start page: with the refresh held back the page stays quiet, and its fallback link starts the same download when pressed", async () => {
+    const installer = await serveInstaller();
+    try {
+      emptyDownloads();
+      const site = await startBuildFor(installer.installerUrl, { hold: true });
+      await open(`${site.origin}/download/start/`);
+      assert.deepEqual(await settle(1500), [], "nothing downloads by itself without the refresh");
+      assert.deepEqual((await browser.requests()).downloads, [], "no download-start event without the refresh");
+      assert.equal(installer.counts.redirects + installer.counts.files, 0);
+      const fallback = await browser.run("const a = [...document.querySelectorAll('main a')].find((x) => x.textContent.trim() === 'Download it here'); return a ? a.getAttribute('href') : null");
+      assert.equal(fallback, installer.installerUrl, "the fallback link is the installer's address");
+      // pressed by WebDriver with a real click at its centre (review finding 5), once
+      const pressedAt = Date.now();
+      await browser.click("main p a");
+      const seen = await watch(4000);
+      const entries = readdirSync(downloads).sort();
+      assert.equal(installer.counts.redirects, 1);
+      assert.equal(installer.counts.files, 1, "the fallback link started the download");
+      assert.equal(seen.downloads.length, 1, `one download-start event: ${JSON.stringify(seen.downloads)}`);
+      assert.equal(seen.downloads[0].filename, INSTALLER, "the suggested file name is the installer's");
+      assert.ok(seen.downloads[0].at - pressedAt <= 3000 && seen.downloads[0].at >= pressedAt - 500, "within 3 s of the press");
+      assert.equal(entries.length, 1, `exactly one file in the downloads folder: ${JSON.stringify(entries)}`);
+      assert.equal(await browser.run("return location.pathname"), "/download/start/", "the page stays");
+      // the check fires: with the page left as built (the refresh kept), a download starts with no click, so the 'quiet' assertion would fail
+      emptyDownloads();
+      const live = await startBuildFor(installer.installerUrl, { hold: false });
+      const filesBefore = installer.counts.files;
+      await open(`${live.origin}/download/start/`);
+      await settle(2500);
+      assert.equal(installer.counts.files, filesBefore + 1, "the refresh that is not held back starts a download by itself");
+      assert.equal((await browser.requests()).downloads.length, 1, "and the browser reports one download start");
+      // the fallback link covered by another element (the planted fault for 'an inaccessible button'): WebDriver's click is refused,
+      // where a script's .click() would have gone through
+      const covered = await startBuildFor(installer.installerUrl, { hold: true, css: ".shero::after{content:'';position:absolute;inset:0;z-index:9}" });
+      await open(`${covered.origin}/download/start/`);
+      await assert.rejects(() => browser.click("main p a"), /intercepted|not clickable|obscured/i, "a covered button is refused by a real click");
+      assert.equal(await browser.run("document.querySelector('main p a').click(); return true"), true, "a script click would not have noticed");
+    } finally {
+      await installer.close();
+    }
+  });
+
+  // review finding 6: the warnings on the release-state start page are on screen, readable and in order, as on the download page
+  const START_SAFETY = ["Stop and delete the file if your browser", "Your browser may say the file isn't commonly downloaded", "Windows may show", "If Smart App Control is on"];
+  const START_CLAUSES = ["If any check you ran on this file failed, don't run it: delete it.", "Otherwise, if the file came from this site or Petalock's GitHub releases, or it printed True in step 2 on the download page, choose More info, then Run anyway, for that screen only."];
+  const START_STOPS = [["Stop and delete the file if your browser", ".start"]];
+  /** Everything the three existing checks say about the warnings, on the page now loaded: `[]` when all are shown, readable and in order. */
+  const startWarningProblems = async () => {
+    const { problems, tops } = await safetyProblems(START_SAFETY);
+    return [...problems, ...(orderProblem(tops) === "" ? [] : [orderProblem(tops)]), ...(await clauseProblems(START_CLAUSES)), ...(await stopProblems(START_STOPS))];
+  };
+
+  test("start page: the stop rule, the browser notice and the SmartScreen conditions are on screen, readable and in order (and a start-page-only hiding is caught)", async () => {
+    const [, url] = (await allPageUrls()).find(([name]) => name === "start");
+    for (const view of VIEWS) {
+      for (const scheme of SCHEMES) {
+        await open(url, { width: view.width, height: view.height, scheme });
+        assert.deepEqual(await startWarningProblems(), [], `start ${view.name} ${scheme}`);
+      }
+    }
+    // start-page-only faults: each is a rule or an edit that touches the start page and not the download page
+    const faults = [
+      ["the stop rule hidden by display:none", ".start .stop{display:none}", () => {}],
+      ["the bold stop text made invisible", ".start .stop strong{visibility:hidden}", () => {}],
+      ["the Windows paragraph (with Run anyway) hidden", ".start p:nth-of-type(5){visibility:hidden}", () => {}],
+      ["the SmartScreen condition's own sentence hidden", ".start .gone{display:none}", (dir) => writeFileSync(join(dir, START), read(dir, START).replace("Otherwise, if the file came from", '<span class="gone">Otherwise, if the file came from').replace("for that screen only.", "for that screen only.</span>"))],
+      ["the stop rule moved after Run anyway", "", (dir) => {
+        const html = read(dir, START);
+        const stop = /<p class="stop"><strong>[\s\S]*?<\/strong><\/p>\n?/.exec(html)[0];
+        writeFileSync(join(dir, START), html.replace(stop, "").replace("<h2>Check the file first (optional)</h2>", `${stop}<h2>Check the file first (optional)</h2>`));
+      }],
+    ];
+    // (the planted copies hold the refresh back, as the served page does for every test that must stay on it)
+    const holdBack = (dir) => writeFileSync(join(dir, START), read(dir, START).replace(REFRESH_TAG, ""));
+    for (const [what, css, edit] of faults) {
+      const copy = await plantedBuild(css, (dir) => {
+        holdBack(dir);
+        edit(dir);
+      });
+      await open(`${copy.origin}/download/start/`);
+      assert.notDeepEqual(await startWarningProblems(), [], `${what}: not caught`);
+      // and it is the start page only: the download page of the same build is still clean
+      await open(`${copy.origin}/download/`);
+      assert.deepEqual((await safetyProblems(["If it prints False, stop.", "Stop and delete the file if your browser", "Windows may show"])).problems, [], `${what}: the download page is unaffected`);
+    }
+    // no change at all is quiet
+    const quiet = await plantedBuild("", holdBack);
+    await open(`${quiet.origin}/download/start/`);
+    assert.deepEqual(await startWarningProblems(), []);
+  });
+
+  // review finding 4: the guide's (and the start page's) blue header is as tall as its words at phone widths
+  const headerProblems = () =>
+    browser.run(
+      `const out = [];
+       for (const box of document.querySelectorAll('.ghero, .shero')) {
+         const b = box.getBoundingClientRect();
+         for (const e of box.querySelectorAll('h1, p span, p')) {
+           const range = document.createRange(); range.selectNodeContents(e);
+           for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0 && r.bottom > b.bottom + 0.5) out.push(box.className + ': "' + e.textContent.trim().slice(-30) + '" ends at ' + Math.round(r.bottom) + ', below the header (' + Math.round(b.bottom) + ')');
+         }
+       }
+       return out;`,
+    );
+  test("the guide's and the start page's blue header holds its whole introduction at phone widths", async () => {
+    const pages = await allPageUrls();
+    let looked = 0;
+    for (const name of ["guide", "start", "start-soon"]) {
+      const [, url] = pages.find(([n]) => n === name);
+      for (const width of [320, 360, 390, 480, 640, 641, 800]) {
+        for (const scheme of SCHEMES) {
+          await open(url, { width, height: width === 390 ? 844 : 800, scheme });
+          assert.deepEqual(await headerProblems(), [], `${name} at ${String(width)} ${scheme}`);
+          looked += 1;
+        }
+      }
+    }
+    assert.equal(looked, 42);
+    // the check fires: the header fixed at 220 px with its overflow hidden (as it was), at 320 and 390
+    const fixed = await plantedBuild("@media (max-width:640px){.ghero{height:220px !important;min-height:0 !important}}");
+    for (const width of [320, 390]) {
+      await open(`${fixed.origin}/guide/`, { width, height: 844 });
+      assert.notDeepEqual(await headerProblems(), [], `a fixed-height header at ${String(width)} was not caught`);
+    }
+  });
+
+  test("landing: the dividers of 'How it's built' are the theme's own cream at 14% (the light theme's and the dark theme's)", async () => {
+    const [, url] = await landing();
+    // the computed colour as [r, g, b, alpha] whichever way the browser writes it (rgba(...) or color(srgb r g b / a))
+    const channels = (text) => {
+      const n = (text.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+      const scale = text.startsWith("color(") ? 255 : 1;
+      return [n[0] * scale, n[1] * scale, n[2] * scale, n[3] ?? 1];
+    };
+    const colours = async () => {
+      const [got, want, hink] = await browser.run(
+        `const probe = document.createElement('span'); probe.style.color = 'color-mix(in srgb, var(--hink) 14%, transparent)'; document.body.append(probe); const want = getComputedStyle(probe).color; probe.remove();
+         return [getComputedStyle(document.querySelector('.b4')).backgroundColor, want, getComputedStyle(document.documentElement).getPropertyValue('--hink').trim()];`,
+      );
+      return { got, want, hink, same: channels(got).every((v, i) => Math.abs(v - channels(want)[i]) < 0.6 / (i === 3 ? 255 : 1)) };
+    };
+    const seen = {};
+    for (const scheme of SCHEMES) {
+      await open(url, { scheme });
+      const { got, want, hink, same } = await colours();
+      assert.ok(same, `${scheme}: the divider is ${got}, not --hink (${hink}) at 14% (${want})`);
+      seen[scheme] = got;
+    }
+    assert.notEqual(seen.light, seen.dark, "the two themes have their own dividers");
+    // the check fires: the light theme's fixed cream left in place, seen in the dark theme
+    const fixed = await plantedBuild(".landing .b4{background:rgba(244,236,216,.14) !important}");
+    await open(`${fixed.origin}/`, { scheme: "dark" });
+    assert.equal((await colours()).same, false, "a fixed light-theme divider in the dark theme was not caught");
+  });
+
+  test("start page: the engraving shows from 1024 px, takes the system's text colour in a contrast theme, and no text sits on it", async () => {
+    const [, url] = (await allPageUrls()).find(([name]) => name === "start");
+    for (const width of [390, 900, 1023, 1024, 1280, 1536]) {
+      await open(url, { width, height: 900 });
+      const seen = await browser.run(
+        `const pic = document.querySelector('.shero .ht'); const shown = pic !== null && getComputedStyle(pic).display !== 'none';
+         const lines = shown ? pic.querySelector('g').getBoundingClientRect() : null;
+         const words = []; for (const e of document.querySelectorAll('.shero h1, .shero p span, nav.top a')) { const range = document.createRange(); range.selectNodeContents(e); for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) words.push([r.left, r.top, r.right, r.bottom]); }
+         const meets = lines ? words.filter((r) => lines.left < r[2] && r[0] < lines.right && lines.top < r[3] && r[1] < lines.bottom).length : 0;
+         return { shown, meets, words: words.length };`,
+      );
+      assert.equal(seen.shown, width >= 1024, `the engraving at ${String(width)}`);
+      assert.ok(seen.words >= 3, `${String(seen.words)} lines of words were measured`);
+      assert.equal(seen.meets, 0, `text sits on the engraving at ${String(width)}`);
+    }
+    await open(url, { width: 1280, height: 800, forced: true });
+    const forcedLook = await browser.run(
+      `const probe = document.createElement('span'); probe.style.color = 'CanvasText'; document.body.append(probe); const text = getComputedStyle(probe).color; probe.remove();
+       return [getComputedStyle(document.querySelector('.shero .ht path')).fill, text];`,
+    );
+    assert.equal(forcedLook[0], forcedLook[1]);
   });
 });
 
@@ -2013,7 +3511,8 @@ function checkRunsOnlyFromMain(text) {
   const closure = [...new Set([...wfImportClosure("scripts/site-build.mjs"), ...wfImportClosure("scripts/site-verify.mjs")])];
   for (const needed of ["scripts/site-build.mjs", "scripts/site-verify.mjs", "scripts/release-guard.mjs", "scripts/site-picture.mjs"]) assert.ok(closure.includes(needed), `the import walk found ${needed}`);
   // site-deploy/ holds the uploader's package.json and lockfile: a change to the uploader redeploys too.
-  assert.deepEqual(wfList(push, "paths").sort(), ["site/**", "site-deploy/**", SITE_WORKFLOW, ...closure].sort(), "the paths are site/**, site-deploy/**, this file and everything the build and the verify import");
+  // docs/images/** : the landing page shows the README's screenshots, which the build copies from there, so a changed screenshot redeploys
+  assert.deepEqual(wfList(push, "paths").sort(), ["docs/images/**", "site/**", "site-deploy/**", SITE_WORKFLOW, ...closure].sort(), "the paths are docs/images/**, site/**, site-deploy/**, this file and everything the build and the verify import");
 
   const jobs = wfJobs(text);
   assert.deepEqual([...jobs.keys()].sort(), ["build", "deploy"]);
@@ -2042,6 +3541,7 @@ test("deploy_runs_only_from_main_in_the_site_environment", () => {
     ["      - scripts/site-verify.mjs\n", ""],
     ["      - scripts/release-guard.mjs\n", ""],
     ["      - site/**\n", ""],
+    ["      - docs/images/**\n", ""],
     ["      - site-deploy/**\n", ""],
   ]) wfRefuses(checkRunsOnlyFromMain, text, from, to);
 });
@@ -2507,7 +4007,7 @@ test("the_build_refuses_an_installer_that_is_not_the_one_verified", async () => 
       return true;
     });
     assert.equal(existsSync(attempt.where.outDir), false, "a refused build leaves no output");
-    assert.deepEqual(readdirSync(attempt.where.root).sort(), ["site"], "and nothing beside the site");
+    assert.deepEqual(readdirSync(attempt.where.root).sort(), ["docs", "site"], "and nothing beside the site and its screenshots");
   };
 
   // the same bytes in both downloads: built, with the fingerprint of the verified file

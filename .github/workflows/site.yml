@@ -3,8 +3,8 @@ name: Site
 # Builds the public site (site/) from main and, once it has been switched on, uploads it to Cloudflare Pages. Nothing here
 # publishes a release: the page only offers a release that already is public and is named in site/release.json.
 #
-# Who may run this is decided in three places. This file: only a push to main that touches the site or the scripts that make
-# it, never a pull request, a dispatch, a release or a schedule. The GitHub environment `site`, whose deployment rule allows
+# Who may run this is decided in three places. This file: only a push to main that touches the site, the screenshots it shows
+# (docs/images/) or the scripts that make it, never a pull request, a dispatch, a release or a schedule. The GitHub environment `site`, whose deployment rule allows
 # only main and which alone holds the Cloudflare token. And the repository variable SITE_DEPLOY: until it is `on`, the
 # build and its tests run on every such push and nothing is uploaded.
 #
@@ -46,6 +46,7 @@ on:
       - main
     paths:
       - .github/workflows/site.yml
+      - docs/images/**
       - scripts/release-guard.mjs
       - scripts/site-build.mjs
       - scripts/site-picture.mjs

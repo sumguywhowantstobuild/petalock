@@ -1,7 +1,7 @@
 # Security
 
-Petalock is an early preview: its installer is unsigned, and it **has not been independently audited**. Don't store real
-passwords in it yet. This
+Petalock is an early preview: its installer is unsigned, and it **has not been independently audited**. No independent
+audit is planned. This
 file says what Petalock is built to protect, what it does not protect, how it encrypts, and every limit we know about.
 The requirements R1–R7 are defined in the
 [design spec](docs/design/2026-10-07-lockbox-design.md#security-requirements-v1).
@@ -79,7 +79,7 @@ on that commit ([RELEASING.md](RELEASING.md)). You can check the file before you
 ways. It is optional for a file from the download page or
 [Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases). For a copy from anywhere
 else, download a fresh one from either place, or check it before you open it, against the fingerprint on
-`petalock.arielmaningas.com` for the version it offers, or the `.sha256` file on that version's release page at
+`petalock.arielmaningas.com/download/` for the version it offers, or the `.sha256` file on that version's release page at
 `github.com/sumguywhowantstobuild/petalock/releases` for any other version, never a checksum that came with the copy.
 
 **The fingerprint (SHA-256).** The download page shows it, and each release lists it in the file
@@ -911,8 +911,9 @@ app grants only its listed commands. Another job builds the installer from the s
 those exact bytes on a clean runner: the standard folder (a new install, a repair, `/D` naming it), a `/D` that names another
 folder, an uninstall entry that names another folder or is damaged, each state of the standard folder that is refused, who
 may write what setup installed, a list of everything setup wrote, an upgrade between two versions and a downgrade, the
-uninstall with and without the app-data box, junctions, held and read-only copies, and Petalock running during each. The site's tests check the download page's and the guide's words,
-links and headers, and that a page loads nothing from another site. A release is built only by the release workflow,
+uninstall with and without the app-data box, junctions, held and read-only copies, and Petalock running during each. The site's tests check the landing page's, the download page's, the start page's and the guide's words,
+links and headers, that a page loads nothing from another site, and that the one download the site starts by itself (the
+start page's) goes only to the verified installer's address. A release is built only by the release workflow,
 from a protected tag on `main`, after every one of those jobs passed on that commit ([RELEASING.md](RELEASING.md)).
 Per the spec, a release only counts as "reviewed" when a written walk-through of this file against the code is signed
 off first. That walk-through is done for each release candidate, against its exact commit, and kept in its record in

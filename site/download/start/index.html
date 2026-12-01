@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title><!--if:release-->Petalock: your download is starting<!--/if--><!--if:soon-->Petalock: the first preview isn't out yet<!--/if--></title>
+<meta name="robots" content="noindex">
+<!--if:release--><meta http-equiv="refresh" content="0;url={{download_url}}"><!--/if-->
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="shead">
+<nav class="top" aria-label="Main"><a class="brand" href="/">{{{icon_menu}}}Petalock</a><a class="here" href="/download/">Download</a><a href="/guide/">Guide</a><a href="{{repo_url}}">Source code</a></nav>
+</header>
+<main id="main">
+<div class="shero">
+<svg class="ht" viewBox="0 0 1280 300" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">{{{picture_guide}}}</svg>
+<!--if:release--><h1>Your download is starting</h1>
+<p><span>Petalock {{version}} for Windows 11, 64-bit · {{size}}. Didn't start? <a href="{{download_url}}">Download it here</a>.</span></p><!--/if-->
+<!--if:soon--><h1>The first preview isn't out yet</h1>
+<p><span>When it is, this page starts the download.</span></p><!--/if-->
+</div>
+<div class="wrap start">
+<!--if:release-->
+<p class="pill-plain">Early preview · Unsigned and not independently audited.</p>
+<h2>Before you open it</h2>
+<p>Because the file is unsigned and new, you may see warnings. The exact words may differ on your PC.</p>
+<p class="stop"><strong>Stop and delete the file if your browser or a security product says it found malware or a virus, or if Windows asks for administrator permission in any form (a password or a Yes/No prompt): setup never needs it.</strong></p>
+<p>Your browser may say the file isn't commonly downloaded. Choose to keep it, and only for that notice.</p>
+<p>Windows may show “Windows protected your PC”, saying it prevented an unrecognized app from starting. If any check you ran on this file failed, don’t run it: delete it. Otherwise, if the file came from this site or Petalock’s GitHub releases, or it printed True in <a href="/download/#check">step 2 on the download page</a>, choose More info, then Run anyway, for that screen only.</p>
+<p class="dim">These notices mean Windows doesn't know the file yet, not that it found something wrong. A fake copy can show the same notices, so get Petalock only from this site or its GitHub releases.</p>
+<p>If Smart App Control is on, Windows may block Petalock with no Run anyway option. This preview can’t run on that PC until Petalock is signed; we don’t suggest turning Smart App Control off for it.</p>
+<h2>Check the file first (optional)</h2>
+<p>If this download came from petalock.arielmaningas.com or Petalock's GitHub releases, you can skip this. A copy you got anywhere else: download it again from here, or check it against the fingerprint for its version before you open it. <a href="/download/#check">Step 2 on the download page</a> shows how, in about a minute.</p>
+<p><a href="/download/">Back to the download page</a> · <a href="/guide/">Read the guide</a></p>
+<!--/if-->
+<!--if:soon-->
+<p><a class="btn" href="/download/">Go to the download page</a></p>
+<!--/if-->
+</div>
+</main>
+<footer><div class="wrap"><span class="f">{{{icon_foot}}}Petalock</span>
+<ul class="links"><li><a href="{{notes_url}}">Release notes</a></li><li><span aria-hidden="true">·</span> <a href="{{releases_url}}">Older versions</a></li><li><span aria-hidden="true">·</span> <a href="{{repo_url}}">Source code</a></li><li><span aria-hidden="true">·</span> <a href="{{security_url}}">Security policy</a></li></ul>
+<p>Petalock is free and open source (MIT). Made by Ariel Maningas.</p></div></footer>
+</body>
+</html>
