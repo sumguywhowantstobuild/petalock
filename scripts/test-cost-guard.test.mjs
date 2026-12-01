@@ -478,7 +478,11 @@ test("the scan can be handed a file list, so it needs no Git where it does not r
 
 test("the guard's own text names no personal tool folder, and skips no folder by name", () => {
   const script = read("scripts/test-cost-guard.mjs");
-  assert.ok(!script.includes(".claude"), "scripts/test-cost-guard.mjs names a tool's folder");
+  // The folder's name is built from parts, so this public file never holds it whole (and the check below is shown to see it).
+  const toolFolder = [".cl", "aude"].join("");
+  const names = (source) => source.includes(toolFolder);
+  assert.ok(names(`path/${toolFolder}/worktrees`), "the check sees a planted folder name");
+  assert.ok(!names(script), "scripts/test-cost-guard.mjs names a tool's folder");
   assert.ok(!/SKIPPED|node_modules|"dist"/.test(script), "scripts/test-cost-guard.mjs skips folders by name");
 });
 

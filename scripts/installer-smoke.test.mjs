@@ -891,7 +891,9 @@ test("build_installer_smoke_tests_the_exact_bytes_it_built_and_keeps_the_log_on_
 
 test("ci_calls_build_installer_on_every_push_alongside_rust", () => {
   const text = read(CI);
-  const job = between(text, /^ {2}installer:$/m, /^ {2}[a-z0-9-]+:\n|\s*$/, "the installer job");
+  // To the next job's line, or to the end of the file (the job after it, the gate, is the one that waits for every other).
+  const job = between(text, /^ {2}installer:$/m, /^ {2}[a-z0-9-]+:\n|(?![\s\S])/m, "the installer job");
+  assert.ok(job.includes("source: ${{ github.sha }}"), "the installer job was read in full, not cut short");
   // Side by side with the Rust job: the installer's result comes in about 25 minutes, not after the 47-minute Rust job.
   assert.doesNotMatch(job, /needs:/);
   assert.match(job, /uses: \.\/\.github\/workflows\/build-installer\.yml/);

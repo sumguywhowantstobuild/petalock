@@ -38,7 +38,10 @@ then only the Rust tests of the parts named: `engine` (`crates/petalock-core`), 
 with the bridge tests in the release configuration) or `ui` (no Rust tests); join two with a comma, as in `desktop,ui`.
 `engine` and `desktop` together, `all`, or `--short` alone run every check. The short check always runs the scan, so
 it refuses `--no-scan`. When unsure which tests cover a change, run every check. CI runs the full set, the release
-build included, on every push.
+build included, on every pull request and every push to `main`; a branch with no pull request yet gets it from a
+draft pull request or `gh workflow run ci.yml --ref <branch>` (manual runs work once that trigger is on `main`). A
+pull request with a merge conflict gets no run until the conflict is resolved. After a failed run on `main`, use "Re-run
+all jobs", not "Re-run failed jobs": the release guard needs every job on one attempt.
 
 ```
 node scripts/check.mjs --short ui

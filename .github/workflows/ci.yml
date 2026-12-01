@@ -1,18 +1,25 @@
 name: CI
 
+# One run per change: a pull request's checks run once, on the pull request, and main's run once, on the push to main.
+# `push` lists main and nothing else, with no path filter: the release guard reads main's push run for the tagged commit and
+# needs every job of it. `pull_request` has no filter either: a required check a filter left out would stay pending and block
+# the merge. `workflow_dispatch` gives a branch with no pull request a run (once this trigger is on main).
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# One run per branch and event: a newer push cancels the older push run, and a newer pull_request run the older
-# one. Push and pull_request runs never cancel each other: a cancelled required check on the head commit counts as a
+# A pull request's newer run cancels its older one. Every other run (a push to main, a manual run) is alone in its group, named
+# by its own run id, so it is never cancelled or replaced while it waits: a second merge cannot cancel the first one's run, and
+# the release guard needs a finished run for the tagged commit. A cancelled required check on the head commit counts as a
 # failure and blocks the merge.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   rust:
@@ -56,7 +63,10 @@ jobs:
         run: rustup toolchain install
       - name: Show toolchain
         run: rustup show
+      # Saved only from main: a pull request restores main's cache and saves nothing, so its runs do not each store a copy.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
@@ -148,6 +158,30 @@ jobs:
           PETALOCK_SEMGREP: semgrep
         run: node scripts/scan.mjs
 
+  # The site's pages in a real browser, in a job of their own: they need only Node and the UI's packages, so they report in a
+  # few minutes instead of after the Rust job and the end-to-end build. The same test `site.yml` runs before it publishes.
+  site:
+    name: "Site: in a real browser (windows)"
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ui/.node-version
+      # axe-core, which the page tests run in the browser, comes from the UI's dependencies.
+      - name: Install UI dependencies
+        working-directory: ui
+        run: npm ci --ignore-scripts
+      # The download page, guide and not-found page in the runner's Edge: every request same-site, axe at both sizes in
+      # light and dark, the contrast-theme rules (Plan 5 Task 6). Set to fail, not skip, when the driver or axe is missing.
+      - name: The site in a real browser
+        env:
+          PETALOCK_SITE_BROWSER: "1"
+        run: node --test scripts/site.test.mjs
+
   # End-to-end tests on the real app: the shipped (release) build, driven through tauri-driver and the image's Edge
   # WebDriver. Not a required check (branch protection is not changed): a failure shows on the run and is fixed
   # first, but it does not block a merge. After the Rust job, so a build that is already broken is not built again.
@@ -180,6 +214,8 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # tauri-driver is built once and kept: the key names its version, so a new version is a new cache.
       - name: Cache tauri-driver
         id: tauri-driver
@@ -193,7 +229,8 @@ jobs:
       # The driver and the web-view runtime must match in their first three parts (only the last may differ); the run
       # refuses otherwise, and says both. The image's driver follows the image's Edge browser, and the runtime updates on
       # its own, so they can differ: the end-to-end step gets a driver downloaded for the runtime's exact version (the
-      # download step below). The site's browser tests below keep the image's driver, which matches the image's Edge browser.
+      # download step below). The site's browser tests run in their own job (`site`, above) and keep the image's driver, which
+      # matches the image's Edge browser.
       - name: Show the web-view runtime and the Edge WebDriver versions
         shell: pwsh
         run: |
@@ -201,15 +238,9 @@ jobs:
           "WebView2 runtime: $((Get-ItemProperty $key -ErrorAction SilentlyContinue).pv)"
           "EDGEWEBDRIVER: $env:EDGEWEBDRIVER"
           & (Join-Path $env:EDGEWEBDRIVER 'msedgedriver.exe') --version
-      # The download page, guide and not-found page in the runner's Edge: every request same-site, axe at both sizes in
-      # light and dark, the contrast-theme rules (Plan 5 Task 6). Set to fail, not skip, when the driver or axe is missing.
-      - name: The site in a real browser
-        env:
-          PETALOCK_SITE_BROWSER: "1"
-        run: node --test scripts/site.test.mjs
       # The Edge WebDriver for the runtime's exact version, from Microsoft's driver host: its signature must be valid and
       # Microsoft Corporation's before it is used, and it is handed to the end-to-end step alone (scripts/webview-driver.mjs).
-      # Just before that step, so a failed download does not stop the site's browser tests above.
+      # Just before that step, the only one that uses it.
       - name: Download the Edge WebDriver that matches the web-view runtime
         id: webview-driver
         run: node scripts/webview-driver.mjs
@@ -239,3 +270,25 @@ jobs:
     uses: ./.github/workflows/build-installer.yml
     with:
       source: ${{ github.sha }}
+
+  # The one check a merge will need: it runs last, always (even when a job it waits for failed or was cancelled), and passes
+  # only if every other job of this run succeeded; a job that failed, was cancelled or skipped is named. The jobs it waits for
+  # are listed here and in scripts/ci-gate.mjs, and a test keeps the two equal. A pull request runs its own copy of this file
+  # and script: the gate proves what that pull request's files say, and main's push run always uses main's.
+  gate:
+    name: CI gate
+    if: always()
+    needs: [rust, ui, scan, site, e2e, installer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Only the script is needed. The runner's own Node runs it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      # The results arrive as an environment value, never pasted into a command.
+      - name: Every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci-gate.mjs

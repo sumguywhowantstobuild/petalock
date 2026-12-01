@@ -372,10 +372,10 @@ test("the_folder_is_never_inside_the_repository", async () => {
 
 const wfRead = (path) => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n");
 
-/** The e2e job's steps, as `{ name, id, text }` in order, read by indentation (there is no YAML library here). */
-function e2eSteps(text) {
-  const start = text.indexOf("\n  e2e:\n");
-  assert.ok(start >= 0, "the e2e job is in the file");
+/** A job's steps, as `{ name, id, text }` in order, read by indentation (there is no YAML library here). */
+function jobSteps(text, jobId) {
+  const start = text.indexOf(`\n  ${jobId}:\n`);
+  assert.ok(start >= 0, `the ${jobId} job is in the file`);
   const rest = text.slice(start + 1);
   const next = rest.slice(1).search(/^ {2}[A-Za-z0-9_-]+:/m);
   const job = next === -1 ? rest : rest.slice(0, next + 1);
@@ -393,6 +393,8 @@ function e2eSteps(text) {
   return { job, steps };
 }
 
+const e2eSteps = (text) => jobSteps(text, "e2e");
+
 const codeLines = (text) => text.split("\n").filter((line) => !line.trim().startsWith("#"));
 
 function checkEdgeDriverHandOver(text) {
@@ -402,6 +404,12 @@ function checkEdgeDriverHandOver(text) {
   assert.equal(mentions.length, 1, "PETALOCK_EDGEDRIVER is named once in the workflow");
   assert.ok(!codeLines(job.slice(0, job.indexOf("\n    steps:\n"))).some((line) => line.includes("PETALOCK_EDGEDRIVER")), "not job-wide");
   assert.ok(!codeLines(text).some((line) => /GITHUB_ENV/.test(line) && line.includes("EDGEDRIVER")), "not through GITHUB_ENV");
+  // the site's browser tests run in their own job (`site`) and keep the image's driver
+  const siteJob = jobSteps(text, "site");
+  const site = siteJob.steps.find((step) => step.name === "The site in a real browser");
+  assert.ok(site, "the site step is in the site job");
+  assert.ok(!siteJob.job.includes("PETALOCK_EDGEDRIVER"), "the site job is untouched");
+  assert.ok(!steps.some((step) => step.name === "The site in a real browser"), "the site step is no longer in the end-to-end job");
   const at = steps.findIndex((step) => step.text.includes("PETALOCK_EDGEDRIVER"));
   assert.ok(at >= 0);
   const end = steps[at];
@@ -411,11 +419,8 @@ function checkEdgeDriverHandOver(text) {
   assert.ok(given, "its value is a step output named path");
   const source = steps.findIndex((step) => step.id === given[2]);
   assert.ok(source >= 0 && source < at, "the step it comes from has that id and runs before");
-  assert.equal(source, at - 1, "the download is the step just before the End-to-end step, so a failed download does not stop the site's tests");
+  assert.equal(source, at - 1, "the download is the step just before the End-to-end step, the only one that uses it");
   assert.match(steps[source].text, /^ {8}run: node scripts\/webview-driver\.mjs\s*$/m, "that step runs the script");
-  // the site's browser tests keep the image's driver
-  const site = steps.find((step) => step.name === "The site in a real browser");
-  assert.ok(site && !site.text.includes("PETALOCK_EDGEDRIVER"), "the site step is untouched");
   assert.ok(!/share a major version/.test(text), "the versions step no longer claims a major version is enough");
 }
 
@@ -440,11 +445,13 @@ test("the_driver_path_goes_to_the_end_to_end_step_alone", () => {
     text.replace(value, "PETALOCK_X: 1").replace("        run: node scripts/webview-driver.mjs\n", `        run: |\n          node scripts/webview-driver.mjs\n          "PETALOCK_EDGEDRIVER=x" >> $env:GITHUB_ENV\n`),
     // named twice
     text.replace('        run: node --test scripts/site.test.mjs\n', `        run: node --test scripts/site.test.mjs\n        # ${value}\n`).replace("        env:\n          PETALOCK_SITE_BROWSER", `        env:\n          ${value}\n          PETALOCK_SITE_BROWSER`),
-    // the download moved up before the site's browser tests
+    // the download moved away from the End-to-end step, up to before the versions step
     (() => {
       const step = `      - name: Download the Edge WebDriver that matches the web-view runtime\n        id: ${id}\n        run: node scripts/webview-driver.mjs\n`;
       assert.ok(text.includes(step), "the download step is in the file as written");
-      return text.replace(step, "").replace("      # The download page,", `${step}      # The download page,`);
+      const before = "      - name: Show the web-view runtime and the Edge WebDriver versions\n";
+      assert.ok(text.includes(before), "the versions step is in the file as written");
+      return text.replace(step, "").replace(before, `${step}${before}`);
     })(),
     // the step the output comes from does not run the script
     text.replace("        run: node scripts/webview-driver.mjs\n", "        run: node scripts/something-else.mjs\n"),
