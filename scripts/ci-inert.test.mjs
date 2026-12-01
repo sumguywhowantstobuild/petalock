@@ -58,25 +58,39 @@ export function inertMentions(path, text, markers = inertMarkers(), inert = INER
   const quoted = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
   const found = [];
   const comment = commentPattern(path);
-  text.split(/\r?\n/).forEach((raw, index) => {
-    if (comment.test(raw)) return;
-    const line = raw.replace(/https?:\/\/\S+/g, "").replace(/\\\\?/g, "/");
+  // The file's lines with comments emptied (kept as lines, so line numbers stay right), web links removed and backslashes
+  // made slashes.
+  const lines = text.split(/\r?\n/).map((raw) => (comment.test(raw) ? "" : raw.replace(/https?:\/\/\S+/g, "").replace(/\\\\?/g, "/")));
+  lines.forEach((line, index) => {
     const strings = line.match(quoted) ?? [];
     const pieces = LINE_LANGUAGES.test(path) ? [line] : strings;
     for (const piece of pieces) {
       const hit = word.exec(piece);
       if (hit) found.push({ line: index + 1, found: hit[2] });
     }
-    // A bare folder name only as a direct argument of a path call: `join(root, "site")`, `.join("docs")`, `Path::new("docs")`.
-    // As an ordinary string (a search word, a vault name, a piece of a made-up password) it names nothing on disk.
-    for (const call of line.matchAll(/\b(?:join|resolve|Path::new|PathBuf::from)\(([^()]*)\)/g)) {
-      for (const argument of call[1].split(",")) {
-        const inner = argument.trim().replace(/^["'`]|["'`]$/g, "");
-        if (/^["'`]/.test(argument.trim()) && folders.has(inner)) found.push({ line: index + 1, found: `${inner}/` });
-      }
-    }
   });
+  // A bare folder name only as a direct argument of a path call: `join(root, "site")`, `.join("docs")`, `Path::new("docs")`,
+  // also when the call is split over several lines. As an ordinary string (a search word, a vault name, a piece of a made-up
+  // password) it names nothing on disk.
+  const code = lines.join("\n");
+  for (const call of code.matchAll(/\b(?:join|resolve|Path::new|PathBuf::from)\(([^()]*)\)/g)) {
+    const line = code.slice(0, call.index).split("\n").length;
+    for (const argument of call[1].split(",")) {
+      const inner = argument.trim().replace(/^["'`]|["'`]$/g, "");
+      if (/^["'`]/.test(argument.trim()) && folders.has(inner)) found.push({ line, found: `${inner}/` });
+    }
+  }
   return found;
+}
+
+/** Where a job starts in a workflow (0-based line) and its text; `{ start: -1, text: "" }` when there is none. */
+function jobRange(workflow, id) {
+  const lines = workflow.split(/\r?\n/);
+  const start = lines.findIndex((line) => new RegExp(`^  ${escape(id)}:\\s*(#.*)?$`).test(line));
+  if (start === -1) return { start: -1, text: "" };
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^  \S/.test(line));
+  return { start, text: [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join("\n") };
 }
 
 /** The scripts `scripts/*.mjs|ps1` a workflow's text names, as repository paths. */
@@ -86,12 +100,7 @@ export function scriptsNamedIn(text) {
 
 /** The text of one job of a workflow, by its id at two spaces' indent; "" when there is none. */
 export function jobText(workflow, id) {
-  const lines = workflow.split(/\r?\n/);
-  const start = lines.findIndex((line) => new RegExp(`^  ${escape(id)}:\\s*(#.*)?$`).test(line));
-  if (start === -1) return "";
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => /^  \S/.test(line));
-  return [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join("\n");
+  return jobRange(workflow, id).text;
 }
 
 /** `scripts`, with every `./x.mjs` each imports (statically or dynamically), followed until none is new. */
@@ -134,6 +143,15 @@ export function auditHeavyInputs(tracked, read, notReads = NOT_READS) {
   const files = heavyInputs(tracked, read);
   if (!files.some((file) => file.startsWith("crates/"))) throw new Error("no heavy-job inputs found: the audit would pass on nothing");
   const all = files.flatMap((file) => inertMentions(file, read(file)).map((m) => ({ file, ...m })));
+  // The heavy jobs' own steps too (an inline `run:` that copies a page), not only the scripts they name. ci.yml as a whole
+  // is not a heavy input: the always-on jobs (site, scan) read skip-listed files on purpose.
+  const ci = read(".github/workflows/ci.yml");
+  for (const id of HEAVY_JOBS) {
+    const { start, text } = jobRange(ci, id);
+    for (const m of inertMentions(".github/workflows/ci.yml", text)) {
+      all.push({ file: `.github/workflows/ci.yml (job ${id})`, line: start + m.line, found: m.found });
+    }
+  }
   const listed = (m) => notReads.some((n) => n.file === m.file && n.found === m.found);
   const stale = notReads.filter((n) => !all.some((m) => m.file === n.file && m.found === n.found));
   return { files, mentions: all.filter((m) => !listed(m)), stale };
@@ -242,6 +260,21 @@ test("an audit with no inputs fails instead of passing on nothing", () => {
 test("a renamed heavy job stops the audit instead of dropping its scripts", () => {
   const renamed = { ...base, ".github/workflows/ci.yml": CI.replace("  rust:", "  rust-tests:") };
   assert.throws(() => auditHeavyInputs(tracked, fakeRepo(renamed)), /no job rust/);
+});
+
+test("a heavy job's own step that reads a skip-listed file fails the audit; an always-on job's does not", () => {
+  const inline = { ...base, ".github/workflows/ci.yml": CI.replace("      - run: node scripts/e2e.mjs", "      - run: node scripts/e2e.mjs\n      - run: cp docs/GUIDE.md target/") };
+  const { mentions } = auditHeavyInputs(tracked, fakeRepo(inline));
+  assert.ok(mentions.some((m) => m.file === ".github/workflows/ci.yml (job e2e)" && m.found === "docs/" && m.line === 14), JSON.stringify(mentions));
+  const siteOnly = { ...base, ".github/workflows/ci.yml": CI.replace("node --test scripts/site.test.mjs", "node --test scripts/site.test.mjs docs/x") };
+  assert.deepEqual(auditHeavyInputs(tracked, fakeRepo(siteOnly)).mentions, [], "the site job is not a heavy job");
+});
+
+test("a path call split over several lines is caught, at the line where it starts", () => {
+  const text = ["const a = 1;", "const page = join(", "  root,", '  "site",', '  "index.html",', ");"].join("\n");
+  assert.deepEqual(inertMentions("scripts/x.mjs", text), [{ line: 2, found: "site/" }]);
+  const commented = ["// join(", '//   "site",', "// );"].join("\n");
+  assert.deepEqual(inertMentions("scripts/x.mjs", commented), [], "a commented-out call is not a read");
 });
 
 test("a bare import is followed", () => {
