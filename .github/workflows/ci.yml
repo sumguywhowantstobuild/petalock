@@ -169,14 +169,12 @@ jobs:
         run: |
           $bin = Join-Path $env:RUNNER_TEMP 'scan-tools'
           New-Item -ItemType Directory -Force $bin | Out-Null
-          function Get-Verified($url, $sha256, $path) {
-            Invoke-WebRequest $url -OutFile $path
-            if ((Get-FileHash $path -Algorithm SHA256).Hash -ne $sha256) { throw "SHA-256 mismatch for $url" }
-          }
+          # The script tries a failed download again (GitHub's downloads sometimes fail on their own) and refuses a copy whose
+          # SHA-256 differs (Task 13n).
           $zip = Join-Path $bin 'gitleaks.zip'
-          Get-Verified 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip' 'd29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e' $zip
+          ./scripts/get-verified.ps1 -Url 'https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip' -Sha256 'd29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e' -Path $zip
           Expand-Archive $zip -DestinationPath $bin
-          Get-Verified 'https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_windows_amd64.exe' '9964ed64ec9a387391eb4cc006ad5c531154821aef29b793e02c448de4686438' (Join-Path $bin 'osv-scanner.exe')
+          ./scripts/get-verified.ps1 -Url 'https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_windows_amd64.exe' -Sha256 '9964ed64ec9a387391eb4cc006ad5c531154821aef29b793e02c448de4686438' -Path (Join-Path $bin 'osv-scanner.exe')
           "PETALOCK_GITLEAKS=$bin\gitleaks.exe" >> $env:GITHUB_ENV
           "PETALOCK_OSV=$bin\osv-scanner.exe" >> $env:GITHUB_ENV
       - name: Scanner tests

@@ -484,10 +484,11 @@ in the code with a `shortcut:` comment.
   characters is cut (the extension is kept), and a file whose names up to (999) are all taken is skipped and listed. A Stop,
   a lock, a full drive or any failure leaves the files already saved where they are and nothing of the one in progress; a
   damaged file is named and the rest go on. The summary says in so many words that the copies aren't encrypted, to delete
-  them and empty the Recycle Bin when you are done, and it offers Show in Explorer through a handle Petalock holds (never a
-  path from the page). The handle goes when the summary closes, at a lock of that vault, at Lock all, Windows locking or
-  sleep, at close and after five minutes. *Accepted:* these are copies you asked to have in plaintext; once saved, they
-  are ordinary files that nothing in Petalock protects or tracks, and a cloud folder you said yes to will upload them.
+  them when you are done, then delete them from the Recycle Bin too, and it offers Show in Explorer through a handle
+  Petalock holds (never a path from the page). The handle goes when the summary closes, at a lock of that vault, at Lock
+  all, Windows locking or sleep, at close and after five minutes. *Accepted:* these are copies you asked to have in
+  plaintext; once saved, they are ordinary files that nothing in Petalock protects or tracks, and a cloud folder you said
+  yes to will upload them.
 - **What the launch sweep deletes.** Every temp plaintext file is recorded in `pending-outputs.json` (by its random temp
   path, never the original name) before it is created. At launch, an entry is deleted only if it has Petalock's own temp
   name (`.<16 hex>.petalock-partial`, `.<16 hex>.petalock-backup-partial`) or is a folder directly inside `open\`, or is the
