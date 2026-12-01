@@ -143,3 +143,5 @@ Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`. A
 
 **`node --test <folder>/` fails with `Cannot find module` (Node 24)**
 Node 24 treats a folder argument as a file to run. Pass the test files instead: `node --test "scripts/*.test.mjs"`.
+
+<!-- CI try, never merged. -->

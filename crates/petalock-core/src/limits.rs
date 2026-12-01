@@ -85,3 +85,5 @@ mod tests {
         ));
     }
 }
+
+// CI try: docs and Rust together, never merged.
