@@ -95,3 +95,4 @@ two word lists' notices and the installer plugin's notice above.
 
 The UI's build and test tools (Vite, TypeScript, ESLint, Vitest and their helpers, listed in `ui/package.json`) do not
 ship with the app.
+
