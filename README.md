@@ -5,7 +5,7 @@ cloud. Besides passwords and notes, it is meant to store real files such as clie
 archives, grouped by client or project. It is an open-source portfolio project, aiming for production standards: tested,
 documented and honest about its limits.
 
-> **Status: early preview. Unsigned. Not independently audited. Don't store real passwords in it yet.**
+> **Status: early preview. Unsigned. Not independently audited.**
 >
 > No independent security expert has audited Petalock's code or its encryption, and none is planned.
 > The installer has no code signature, so your browser and Windows may warn you before it runs.
@@ -20,7 +20,7 @@ documented and honest about its limits.
 
 ## Download
 
-Get Petalock from its download page, **https://petalock.arielmaningas.com**, or from
+Get Petalock from its download page, **https://petalock.arielmaningas.com/download/**, or from
 [Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases). Nowhere else is official. Until the first
 preview is published, the releases list is empty and the download page offers no file ("Coming soon").
 
@@ -32,8 +32,8 @@ https://github.com/sumguywhowantstobuild/petalock/releases/download/v<version>/P
 
 You can check its fingerprint (SHA-256) before you open it: optional for a file from the download page or
 [Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases). A copy from anywhere else:
-download a fresh one from either, or check it before you open it, against the fingerprint on petalock.arielmaningas.com
-for the version it offers, or the `.sha256` file on that version's release page at
+download a fresh one from either, or check it before you open it, against the fingerprint on
+petalock.arielmaningas.com/download/ for the version it offers, or the `.sha256` file on that version's release page at
 github.com/sumguywhowantstobuild/petalock/releases for any other version, never a checksum that came with the copy. The
 download page gives a PowerShell line that prints `True` when the file matches the fingerprint published for that
 version; each release also lists the fingerprint in its `.sha256` file. If you have GitHub's command-line tool, you can

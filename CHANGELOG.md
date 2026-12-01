@@ -13,7 +13,7 @@ dated and marked as the release. How a release is made is in
 ## [Unreleased]
 
 The first public preview of Petalock, version 0.1: a password manager and encrypted file vault for Windows that keeps
-everything on your own PC. It is unsigned and has not been independently audited. Don't store real passwords in it yet.
+everything on your own PC. It is unsigned and has not been independently audited. No independent audit is planned.
 
 ### Added
 
@@ -44,8 +44,10 @@ everything on your own PC. It is unsigned and has not been independently audited
 - **Uninstalling** from Windows Settings removes the program and the temporary copies of opened files. It never removes a
   vault, the list of vaults or Petalock's settings, and its last page says where the vaults stayed.
 - **The open-source licence texts** of every library and font the installer ships, inside the installer.
-- **A download page and guide** at petalock.arielmaningas.com, with the file's fingerprint and how to check it. Help in
-  the app opens the guide.
+- **A landing page, a download page and a guide** at petalock.arielmaningas.com: the landing page says what Petalock is and
+  where its limits are; the download page (`/download/`) has the file's fingerprint and how to check it; and a short start
+  page (`/download/start/`) starts the verified download by itself with the warnings on screen. Help in the app opens the
+  guide.
 - **Releases** built by GitHub only from a protected tag on `main` after every CI job passed, with a signed build record
   (GitHub artifact attestation) and a SHA-256 file for each installer.
 
