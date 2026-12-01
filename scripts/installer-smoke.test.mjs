@@ -894,11 +894,15 @@ test("ci_calls_build_installer_on_every_push_alongside_rust", () => {
   // To the next job's line, or to the end of the file (the job after it, the gate, is the one that waits for every other).
   const job = between(text, /^ {2}installer:$/m, /^ {2}[a-z0-9-]+:\n|(?![\s\S])/m, "the installer job");
   assert.ok(job.includes("source: ${{ github.sha }}"), "the installer job was read in full, not cut short");
-  // Side by side with the Rust job: the installer's result comes in about 25 minutes, not after the 47-minute Rust job.
-  assert.doesNotMatch(job, /needs:/);
+  // Side by side with the Rust job: the installer's result comes in about 25 minutes, not after the 47-minute Rust job. It waits
+  // for the plan alone (CI speed plan, Task 3: the plan decides whether a pull request needs it) and never for the Rust job.
+  const needs = job.split("\n").filter((line) => /^\s*(?:"needs"|'needs'|needs)\s*:/.test(line));
+  assert.deepEqual(needs, ["    needs: plan"], "the installer waits for the plan and for nothing else");
+  assert.doesNotMatch(job, /needs:.*\brust\b/);
+  assert.match(job, /^ {4}if: needs\.plan\.outputs\.heavy == 'true'$/m, "the installer runs when the plan chose the heavy jobs: always, on main");
   assert.match(job, /uses: \.\/\.github\/workflows\/build-installer\.yml/);
   assert.match(job, /source: \$\{\{ github\.sha \}\}/);
-  for (const key of ["rust:", "ui:", "scan:", "e2e:"]) assert.ok(text.includes(`\n  ${key}\n`), `${key} still there`);
+  for (const key of ["plan:", "rust:", "ui:", "scan:", "e2e:"]) assert.ok(text.includes(`\n  ${key}\n`), `${key} still there`);
 });
 
 // Runner trial 3: a posted BM_CLICK on Finish was dropped. The finished install page's Next press (a BM_CLICK) opens the

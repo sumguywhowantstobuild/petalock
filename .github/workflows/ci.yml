@@ -22,11 +22,39 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Decides whether the heavy jobs (the Rust job, end-to-end and the installer) run. They run on every push to main and every manual
+  # run, and on a pull request unless it targets main and changes only files no heavy job reads (scripts/ci-plan.mjs lists them and
+  # prints each changed file with the rule it matched). The other jobs always run. The gate accepts a skipped heavy job only on a
+  # pull request with a light answer from this job. A pull request runs its own copy of this script: the plan proves what that pull
+  # request's files say, and main's push run always uses main's.
+  plan:
+    name: CI plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.plan.outputs.heavy }}
+      event: ${{ steps.plan.outputs.event }}
+    steps:
+      # The merge commit and its parents: the pull request's own checkout is a merge of the pull request into its base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # The event and the base arrive as environment values, never pasted into the command.
+      - name: Which checks this change needs
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: node scripts/ci-plan.mjs
+
   rust:
     name: "Rust: format, lint, test (${{ matrix.label }})"
+    needs: plan
+    if: needs.plan.outputs.heavy == 'true'
     # Windows is the shipped target; Linux compiles and tests the portable file code too.
-    # Images are pinned so CI changes only when we bump them; the label keeps the check name
-    # (required by branch protection) the same across bumps.
+    # Images are pinned so CI changes only when we bump them; the label keeps the job name (which the
+    # release guard's CI_JOBS lists) the same across bumps.
     strategy:
       fail-fast: false
       matrix:
@@ -39,8 +67,8 @@ jobs:
             # The desktop app is Windows-only; building it on Linux would need WebKitGTK for nothing.
             packages: --workspace --exclude petalock-desktop
     runs-on: ${{ matrix.os }}
-    # The Windows run also builds the UI and a release build of the app. A pull request's first run has no cache
-    # (branch caches do not reach it) and compiles everything, which has run past 45 minutes.
+    # The Windows run also builds the UI and a release build of the app, in about 11 minutes with main's cache (pull
+    # requests restore it; only main saves it). Without it everything compiles, about 7 minutes more.
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -183,15 +211,16 @@ jobs:
         run: node --test scripts/site.test.mjs
 
   # End-to-end tests on the real app: the shipped (release) build, driven through tauri-driver and the image's Edge
-  # WebDriver. Not a required check (branch protection is not changed): a failure shows on the run and is fixed
-  # first, but it does not block a merge. After the Rust job, so a build that is already broken is not built again.
+  # WebDriver. The CI gate needs it, so a failure blocks the merge. After the Rust job, so a build that is already broken
+  # is not built again.
   # The job runs elevated, where WebView2 ignores the driver's settings: the driven launches get WebView2's machine policy
   # for petalock.exe instead, set and removed around each one (e2e/lib/app.mjs).
   e2e:
     name: "End-to-end: the real app (windows)"
-    needs: rust
+    needs: [plan, rust]
+    if: needs.plan.outputs.heavy == 'true'
     runs-on: windows-2025-vs2026
-    # A first run has no cache and builds the app from nothing.
+    # Without main's cache (a first run, or a cache miss) the app builds from nothing.
     timeout-minutes: 60
     env:
       # The marker only this job sets: it skips the swap of a fresh runner's state and allows the clipboard steps. The
@@ -261,24 +290,28 @@ jobs:
           overwrite: true
 
   # The installer, built from this commit and smoke-tested on the bytes that were built (install, upgrade, uninstall, in
-  # a clean per-user setup). Not a required check yet (branch protection is not changed): a failure shows on the run and is
-  # fixed first. Side by side with the Rust job, not after it: the installer's result comes in about 25 minutes instead of
-  # after the 47-minute Rust job, and a commit that fails the Rust job is still red, so it is not released. The workflow it
-  # calls is read-only and is the one the release uses too, so the installer that ships is the one that was tested.
+  # a clean per-user setup). The CI gate needs it, so a failure blocks the merge. Side by side with the Rust job, not after
+  # it: it is the longest job (about 17 minutes) and waiting for Rust would add Rust's time to every run; a commit that
+  # fails the Rust job is still red, so it is not released. The workflow it calls is read-only and is the one the release
+  # uses too, so the installer that ships is the one that was tested.
   installer:
     name: Installer
+    needs: plan
+    if: needs.plan.outputs.heavy == 'true'
     uses: ./.github/workflows/build-installer.yml
     with:
       source: ${{ github.sha }}
 
   # The one check a merge will need: it runs last, always (even when a job it waits for failed or was cancelled), and passes
-  # only if every other job of this run succeeded; a job that failed, was cancelled or skipped is named. The jobs it waits for
-  # are listed here and in scripts/ci-gate.mjs, and a test keeps the two equal. A pull request runs its own copy of this file
-  # and script: the gate proves what that pull request's files say, and main's push run always uses main's.
+  # only if every other job of this run succeeded; a job that failed, was cancelled or skipped is named. The one skip it accepts:
+  # a heavy job (the Rust job, end-to-end, the installer) when the plan said "light" on a pull request. It reads the event from
+  # its own environment, so a push or a manual run is never light. The jobs it waits for are listed here and in
+  # scripts/ci-gate.mjs, and a test keeps the two equal. A pull request runs its own copy of this file and script: the gate proves
+  # what that pull request's files say, and main's push run always uses main's.
   gate:
     name: CI gate
     if: always()
-    needs: [rust, ui, scan, site, e2e, installer]
+    needs: [plan, rust, ui, scan, site, e2e, installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -287,8 +320,9 @@ jobs:
         with:
           sparse-checkout: scripts
           persist-credentials: false
-      # The results arrive as an environment value, never pasted into a command.
+      # The results and the run's own event arrive as environment values, never pasted into a command.
       - name: Every job succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
         run: node scripts/ci-gate.mjs
