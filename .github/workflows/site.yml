@@ -8,18 +8,34 @@ name: Site
 # only main and which alone holds the Cloudflare token. And the repository variable SITE_DEPLOY: until it is `on`, the
 # build and its tests run on every such push and nothing is uploaded.
 #
+# The deploy key is a Cloudflare API token with one permission, "Cloudflare Pages: Edit", on the one Cloudflare account,
+# kept only as the `site` environment's secret CLOUDFLARE_API_TOKEN. Cloudflare cannot narrow it to one Pages project,
+# so it reaches every Pages project on that account. It is made with an explicit expiry (90 days). To renew it before then:
+# create the new token in the same Cloudflare account with the same one permission and an explicit expiry, replace the
+# `site` environment's secret with it, get an upload to run (see below) and confirm that it succeeded, and only then revoke
+# the old token in Cloudflare. A token that has expired or been revoked stops the upload and leaves the previously published
+# page live (before the very first upload there is none: the site is simply not there yet). Never re-run an old run of this
+# workflow: a re-run builds and uploads that old commit again, over a newer page. To get an upload, merge a reviewed change
+# to main that touches one of the paths listed under `on: push: paths` below (a commit that touches none starts no run), and
+# confirm that new run's upload. The account id is the repository variable CLOUDFLARE_ACCOUNT_ID; it is not a secret.
+#
 # Two jobs, each holding only what it needs:
 #   build   reads the repository and the release's attestations, holds no secret. In order: straight after the checkout,
-#           before any of the repository's code or packages run, the uploader's package files (site-deploy/) are kept as
-#           an artifact, so nothing later in the job can change them; the installer the page would offer is downloaded and
-#           its attestation verified, and the digest of that file is written (a failure stops here, nothing is built or
-#           uploaded); the site is built from that choice, and the build stops if the installer it downloads for the page's
-#           fingerprint is not the file that was verified; the site's own tests run in a real browser, on the test suite's
-#           fixture builds (not on the built folder); and the folder the build wrote is kept as an artifact. With
-#           release.json at {"tag": null} (Coming soon) there is no installer and the verify ends at once.
-#   deploy  no checkout and no repository rights: it runs none of the repository's code beside the token. It takes the
-#           two artifacts the build kept (never a rebuild), installs Wrangler from its lockfile (site-deploy/) in a step that
-#           has no token, and uploads in the last step, the only one that sees the token.
+#           before any of the repository's code or packages run, the uploader's package files (site-deploy/) and the
+#           repository's own site/_headers are each kept as an artifact, so nothing later in the job can change them; the
+#           installer the page would offer is downloaded and its attestation verified, and the digest of that file is
+#           written (a failure stops here, nothing is built or uploaded); the site is built from that choice, and the build
+#           stops if the installer it downloads for the page's fingerprint is not the file that was verified; the folder the
+#           build wrote is kept as an artifact at once, before anything else runs; and the site's own tests run in a real
+#           browser, on the test suite's fixture builds (not on the built folder). The job passes the id of each of the
+#           three artifacts on as an output; the deploy job runs only if the whole job succeeded. With release.json at
+#           {"tag": null} (Coming soon) there is no installer and the verify ends at once.
+#   deploy  no checkout and no repository rights: it runs none of the repository's code beside the token. It first checks
+#           that the three ids are plain numbers (an empty id would make the download take every artifact of the run); takes
+#           the three artifacts the build kept (never a rebuild), each by its id and not by its name, so a replaced artifact
+#           fails the download and nothing is uploaded; installs Wrangler from its lockfile (site-deploy/) in a step that has
+#           no token; checks the built folder in a step that has no token (its _headers is the repository's, byte for byte,
+#           and it holds no Pages code or routing file); and uploads in the last step, the only one that sees the token.
 #
 # Changing the Wrangler version: edit site-deploy/package.json, regenerate its lockfile, and commit both in a reviewed
 # commit on main; read the release notes first. The dependency scan reads the lockfile.
@@ -53,6 +69,12 @@ jobs:
     permissions:
       contents: read
       attestations: read
+    # The id of each artifact this job keeps. The deploy job downloads by these ids, never by name: a name can be uploaded
+    # again by a later step of this job, an id cannot be moved to another file.
+    outputs:
+      tools-artifact: ${{ steps.keep-tools.outputs.artifact-id }}
+      headers-artifact: ${{ steps.keep-headers.outputs.artifact-id }}
+      site-artifact: ${{ steps.keep-site.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -60,10 +82,22 @@ jobs:
       # The uploader's package.json and lockfile exactly as checked out, kept before any step that runs repository code, so
       # nothing that runs later in this job can change what the deploy job installs from.
       - name: Keep the uploader's package files for the upload
+        id: keep-tools
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-deploy-tools
           path: site-deploy
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+      # The repository's own _headers, kept at the same moment: the deploy job compares the built folder's _headers with it
+      # (it has no checkout of its own), so the copy must be one that nothing in this job could have touched.
+      - name: Keep the headers file as it was checked out
+        id: keep-headers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-headers
+          path: site/_headers
           retention-days: 7
           if-no-files-found: error
           overwrite: true
@@ -86,11 +120,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/site-build.mjs --out target/site --verified-from "$RUNNER_TEMP/installer"
-      - name: The site in a real browser
-        env:
-          PETALOCK_SITE_BROWSER: "1"
-        run: node --test scripts/site.test.mjs
+      # Kept the moment the build has written it, before the tests (and the test suite's dependencies) run: nothing that runs
+      # later in this job can change what is kept. The tests run on their own fixture builds, not on this folder; the deploy job
+      # runs only if every step of this job, the tests included, succeeded.
       - name: Keep the built site for the upload
+        id: keep-site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site
@@ -98,6 +132,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           overwrite: true
+      - name: The site in a real browser
+        env:
+          PETALOCK_SITE_BROWSER: "1"
+        run: node --test scripts/site.test.mjs
 
   deploy:
     name: Upload the site to Cloudflare Pages
@@ -108,23 +146,72 @@ jobs:
     environment: site
     permissions: {}
     steps:
+      # The first step, before any download. download-artifact given an empty id does not fail: it downloads every artifact of
+      # the run. An output of the build job can come through empty (GitHub drops an output that matches a masked value), so each
+      # id must be a plain number here, or the job stops with nothing uploaded.
+      - name: Check that the build handed over three artifact ids
+        shell: bash
+        env:
+          TOOLS_ARTIFACT: ${{ needs.build.outputs.tools-artifact }}
+          HEADERS_ARTIFACT: ${{ needs.build.outputs.headers-artifact }}
+          SITE_ARTIFACT: ${{ needs.build.outputs.site-artifact }}
+        run: |
+          set -euo pipefail
+          count=0
+          for name in TOOLS_ARTIFACT HEADERS_ARTIFACT SITE_ARTIFACT; do
+            value="${!name-}"
+            case "$value" in
+              ""|*[!0-9]*)
+                echo "::error::Nothing is uploaded: the build job did not hand over a plain artifact id for ${name%_ARTIFACT}."
+                exit 1 ;;
+            esac
+            count=$((count + 1))
+          done
+          echo "The build job handed over $count artifact ids."
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24.22.1"
+      # Each artifact by its id, one id to a step: a replaced artifact is a deleted id, and the download then finds nothing and
+      # fails, so nothing is uploaded. merge-multiple puts the files straight into the folder given.
       - name: Fetch the site the build job built
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: site
+          artifact-ids: ${{ needs.build.outputs.site-artifact }}
+          merge-multiple: true
           path: ${{ runner.temp }}/site
+      - name: Fetch the headers file the build kept
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.headers-artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/site-headers
       - name: Fetch the uploader's package files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: site-deploy-tools
+          artifact-ids: ${{ needs.build.outputs.tools-artifact }}
+          merge-multiple: true
           path: ${{ runner.temp }}/wrangler
       # Every package of Wrangler's tree comes from the lockfile, by hash (npm ci stops if it and package.json disagree); no
       # install script runs, and this step holds no token.
       - name: Install Wrangler from the lockfile
         run: npm ci --prefix "$RUNNER_TEMP/wrangler" --ignore-scripts --no-audit --no-fund
+      # What is about to go live, looked at once more where nothing of the build runs and no token is held. _headers must be the
+      # repository's own file, byte for byte (it carries the page's security headers); and none of the files Cloudflare Pages
+      # would run or use for routing may be in the folder, at the top or deeper, in any capitals. Anything else stops the job.
+      - name: Check the folder that is about to be published
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/site"
+          reference="$RUNNER_TEMP/site-headers/_headers"
+          refuse() { echo "::error::Nothing is uploaded: $1"; exit 1; }
+          [ -d "$site" ] || refuse "the folder the build kept is missing."
+          [ -s "$reference" ] || refuse "the _headers file kept straight after the checkout is missing or empty."
+          cmp -s "$reference" "$site/_headers" || refuse "_headers in the built folder is missing or is not the repository's site/_headers."
+          found="$(find "$site" \( -iname '_worker.js' -o -iname '_routes.json' -o \( -type d -iname 'functions' \) -o -iname '_redirects' \) -print)"
+          [ -z "$found" ] || refuse "the built folder holds Pages code or routing files: $(printf '%s' "$found" | tr '\n' ' ')"
+          count="$(find "$site" -type f | wc -l | tr -d ' ')"
+          echo "The folder holds $count files, its _headers is the repository's own, and it holds no Pages code or routing files."
       # The only step with the token. The account id is not a secret: a variable of the repository or the environment.
       - name: Upload the site to Cloudflare Pages
         env:
