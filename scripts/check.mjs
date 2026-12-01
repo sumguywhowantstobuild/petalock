@@ -157,6 +157,8 @@ export function checks({ scan, areas = null }) {
           "test-internals", "--", "-D", "warnings"),
         // Builds the tests while the other lanes run, so the quiet phase only runs them.
         cargo("build-tests", "test", "--locked", "--no-run"),
+        // CI's "Test builds cannot reach release": no shipped build can carry the floor cost test vaults use.
+        { name: "test-cost-guard", cmd: process.execPath, args: ["scripts/test-cost-guard.mjs"] },
       ],
       // The UI's tests read the built page, and the ipc test embeds it: build before both. The shipped-page check
       // builds its own copy in memory, so it runs with or without the scan.

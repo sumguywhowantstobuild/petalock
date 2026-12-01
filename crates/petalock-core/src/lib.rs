@@ -8,6 +8,15 @@
 // `deny`, not `forbid`: only `fsio::windows` may opt in, for documented Win32 calls.
 #![deny(unsafe_code)]
 
+// `test-internals` is for test builds. A release build (debug assertions off) that carries it is refused here, so no
+// shipped build can hold the failpoints, the private modules or the floor cost of test vaults. Only the feature is
+// refused: this crate's own `cfg(test)` build never ships, and `cargo test --release` of it stays possible.
+// `scripts/test-cost-guard.mjs` matches this message, so change both together.
+#[cfg(all(feature = "test-internals", not(debug_assertions)))]
+compile_error!(
+    "the test-internals feature must not be built without debug assertions (a release build): it is for test builds only"
+);
+
 // Public as a whole: every item is part of the surface.
 pub mod env_file;
 pub mod generator;
@@ -154,6 +163,13 @@ pub mod internals {
     }
     pub mod kdf {
         pub use crate::kdf_impl::*;
+
+        /// The cheapest settings a read accepts, what test vaults are made with (`Argon2Params::FLOOR` is crate-private).
+        pub const FLOOR: Argon2Params = Argon2Params::FLOOR;
+    }
+    /// The floor cost of test vaults: the switch only test code calls, and the count of real calibrations.
+    pub mod kdf_cost {
+        pub use crate::vault::kdf_cost::*;
     }
     pub mod limits {
         pub use crate::limits::*;

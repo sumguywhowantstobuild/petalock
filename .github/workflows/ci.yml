@@ -64,6 +64,11 @@ jobs:
       # The engine's private modules, failpoints and the integration tests that build on them (`test-internals`).
       - name: Lint (engine internals)
         run: cargo clippy -p petalock-core --locked --all-targets --features test-internals -- -D warnings
+      # Test vaults are made at the cheapest key-derivation cost a read accepts, which only test code may switch on. This
+      # proves no build that ships can carry it: a release build with `test-internals` is refused, and the resolved features
+      # of each shipped build's engine lack it. Both legs: the first needs only the engine, the second reads the shipped target.
+      - name: Test builds cannot reach release
+        run: node scripts/test-cost-guard.mjs
       - name: Test
         run: cargo test --locked ${{ matrix.packages }}
       # Integration tests only: the engine's unit and doc tests already ran in "Test", without the feature.

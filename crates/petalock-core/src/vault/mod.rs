@@ -214,7 +214,7 @@ impl Vault {
         files::refuse_vault_folder(&parent.join(folder_name(name, &id)))?;
 
         let vault_key = Key32::random();
-        let params = Argon2Params::calibrate(KDF_TARGET);
+        let params = new_slot_params();
         let (password_salt, recovery_salt) = (random_bytes::<16>(), random_bytes::<16>());
         let password_key = derive_password_key(password, &password_salt, &params)?;
         let recovery = RecoverySecret::generate();
@@ -452,7 +452,7 @@ impl Vault {
                 .find(|s| s.slot_type == SlotType::Password)
                 .and_then(|slot| slot.kdf)
                 .ok_or(CoreError::Damaged { what: "key slots" }),
-            SlotType::Recovery => Ok(calibrate_afresh()),
+            SlotType::Recovery => Ok(new_slot_params()),
         }
     }
 
@@ -647,15 +647,71 @@ impl Vault {
     }
 }
 
-/// Settings calibrated for this machine, for a password slot made after a recovery unlock (`KDF_TARGET`, as creation
-/// uses). In the engine's own tests a hook may answer instead (and note the target it was asked for), so a test can tell
-/// "calibrated afresh" from any other way of getting settings in bounds.
-fn calibrate_afresh() -> Argon2Params {
+/// The cost settings of a new password slot, chosen in this one place: for a new vault (`create_with_id`) and for a
+/// password set after a recovery unlock (`cost_settings_for_new_password`). A build that ships always calibrates for this
+/// machine (`KDF_TARGET`, one second): everything else here is compiled only into test builds. In order:
+///
+/// 1. the engine's own tests may install a hook, which answers instead and notes the target it was asked for;
+/// 2. in a test build, [`kdf_cost`]'s floor switch, when it is on, answers [`Argon2Params::FLOOR`], the cheapest settings
+///    a read accepts;
+/// 3. otherwise calibration, which a test build also counts.
+fn new_slot_params() -> Argon2Params {
+    new_slot_params_for(KDF_TARGET)
+}
+
+/// [`new_slot_params`] for `target`. The one value feeds both the hook (what the tests observe) and `calibrate` (what
+/// runs), so a test that sees the hook asked for one second has seen the target calibration gets: they cannot differ.
+fn new_slot_params_for(target: Duration) -> Argon2Params {
     #[cfg(test)]
-    if let Some(params) = calibration_hook::answer(KDF_TARGET) {
+    if let Some(params) = calibration_hook::answer(target) {
         return params;
     }
-    Argon2Params::calibrate(KDF_TARGET)
+    #[cfg(any(test, feature = "test-internals"))]
+    {
+        if kdf_cost::floor_is_on() {
+            return Argon2Params::FLOOR;
+        }
+        kdf_cost::note_calibration();
+    }
+    Argon2Params::calibrate(target)
+}
+
+/// The floor cost for test vaults: a switch that test code turns on, and a count of the calibrations that ran. Compiled
+/// only under `cfg(any(test, feature = "test-internals"))`, so a build without either has neither. The switch is off
+/// unless test code turns it on: it is on from the start only in the engine's own unit tests (`cfg!(test)`, a build
+/// that is never an app), and `use_floor_for_test_vaults` is called only from test code (`scripts/test-cost-guard.mjs`
+/// refuses any other call), so a build that merely carries the feature still calibrates.
+///
+/// Process-wide on purpose: the desktop's tests derive keys on other threads, which a thread-local switch would not reach.
+#[cfg(any(test, feature = "test-internals"))]
+pub(crate) mod kdf_cost {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    static FLOOR: AtomicBool = AtomicBool::new(cfg!(test));
+    static CALIBRATIONS: AtomicUsize = AtomicUsize::new(0);
+
+    /// From now on, in this process, a new password slot gets the read floor instead of calibrated settings. Call it
+    /// from test code only (`cfg(test)` modules and `tests/` files).
+    #[cfg_attr(not(feature = "test-internals"), allow(dead_code))]
+    pub fn use_floor_for_test_vaults() {
+        FLOOR.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the floor switch is on.
+    pub fn floor_is_on() -> bool {
+        FLOOR.load(Ordering::Relaxed)
+    }
+
+    /// How many new password slots took the calibrating branch in this process, for the test that proves a build
+    /// without the switch calibrates.
+    #[cfg_attr(not(feature = "test-internals"), allow(dead_code))]
+    pub fn calibrations() -> usize {
+        CALIBRATIONS.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn note_calibration() {
+        CALIBRATIONS.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 /// The tests' stand-in for calibration (this thread only; the engine's tests run one per thread). Not compiled into any
@@ -670,7 +726,7 @@ mod calibration_hook {
         static HOOK: RefCell<Option<(Argon2Params, Vec<Duration>)>> = const { RefCell::new(None) };
     }
 
-    /// From now on `calibrate_afresh` answers `params` and records the target it was asked for.
+    /// From now on `new_slot_params` answers `params` and records the target it was asked for.
     pub(super) fn install(params: Argon2Params) {
         HOOK.with(|h| *h.borrow_mut() = Some((params, Vec::new())));
     }
@@ -1451,9 +1507,10 @@ mod tests {
     };
 
     fn a_recovery_unlock_then_a_new_password(accepting: bool) {
-        calibration_hook::install(CALIBRATED);
         let parent = TempDir::new();
         let created = Vault::create(parent.path(), "Family", PW).unwrap();
+        // After creation, which asks the hook too: only the reset below is counted.
+        calibration_hook::install(CALIBRATED);
         let dir = created.vault.dir().to_path_buf();
         let recovery = created.recovery;
         drop(created.vault);
@@ -1477,8 +1534,8 @@ mod tests {
 
         // Calibrated once, for the target creation uses, and what it answered is what both files hold: not the settings
         // found there, and not those settings made to fit (a memory cap alone would leave the floor's passes and lanes
-        // of whoever wrote them).
-        assert_eq!(calibration_hook::asked(), vec![KDF_TARGET]);
+        // of whoever wrote them). The literal second, not `KDF_TARGET`: a changed target must fail here.
+        assert_eq!(calibration_hook::asked(), vec![Duration::from_secs(1)]);
         for file in [HEADER_FILE, HEADER_BACKUP] {
             assert_eq!(cost_settings_in(&dir, file), CALIBRATED, "{file}");
         }
@@ -1503,9 +1560,10 @@ mod tests {
             parallelism: 5,
         };
         const LATER: &str = "yet another long password";
-        calibration_hook::install(CALIBRATED);
         let parent = TempDir::new();
         let created = Vault::create(parent.path(), "Family", PW).unwrap();
+        // Installed after the vault is made (creation asks the hook too), so `asked()` below counts the resets only.
+        calibration_hook::install(CALIBRATED);
         let dir = created.vault.dir().to_path_buf();
         // The vault's own password slot, made with those settings (a valid slot, not a tampered one).
         let salt = random_bytes::<16>();
@@ -1540,12 +1598,86 @@ mod tests {
         let (mut vault, _) = Vault::unlock_with_recovery(&dir, &recovery).unwrap();
         vault.change_password(LATER).unwrap();
         drop(vault);
-        assert_eq!(calibration_hook::asked(), vec![KDF_TARGET]);
+        // The reset asked once, for exactly one second (the literal, as above); creation's own ask came before `install`.
+        assert_eq!(calibration_hook::asked(), vec![Duration::from_secs(1)]);
         for file in [HEADER_FILE, HEADER_BACKUP] {
             assert_eq!(cost_settings_in(&dir, file), CALIBRATED, "{file}");
         }
         assert!(Vault::unlock_with_password(&dir, LATER).is_ok());
         assert!(is_wrong_password(Vault::unlock_with_password(&dir, NEW)));
+    }
+
+    /// Creation chooses its cost the way a recovery reset does: it asks for the one-second target (the literal, so a
+    /// change to `KDF_TARGET` fails here), and what the hook answers is what the new password slot holds.
+    #[test]
+    fn creation_asks_for_the_one_second_target() {
+        calibration_hook::install(CALIBRATED);
+        let parent = TempDir::new();
+        let created = Vault::create(parent.path(), "Family", PW).unwrap();
+        let dir = created.vault.dir().to_path_buf();
+        drop(created);
+        assert_eq!(calibration_hook::asked(), vec![Duration::from_secs(1)]);
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            assert_eq!(cost_settings_in(&dir, file), CALIBRATED, "{file}");
+        }
+    }
+
+    /// The target the hook is asked for is the target the function was given, and the production entry point gives it
+    /// the one second (the literal): the hook's argument and calibration's are one value (`new_slot_params_for`).
+    #[test]
+    fn the_target_the_hook_sees_is_the_one_calibration_gets() {
+        calibration_hook::install(CALIBRATED);
+        assert_eq!(new_slot_params_for(Duration::from_millis(7)), CALIBRATED);
+        assert_eq!(new_slot_params(), CALIBRATED);
+        assert_eq!(
+            calibration_hook::asked(),
+            vec![Duration::from_millis(7), Duration::from_secs(1)]
+        );
+    }
+
+    /// The "keeps the open slot's settings" proof of the test above cannot pass because both sides are the floor: here
+    /// the vault is made with settings that are not the floor, and a password change keeps exactly those.
+    #[test]
+    fn a_password_change_keeps_non_floor_settings() {
+        assert_ne!(CALIBRATED, Argon2Params::FLOOR);
+        calibration_hook::install(CALIBRATED);
+        let parent = TempDir::new();
+        let created = Vault::create(parent.path(), "Family", PW).unwrap();
+        let dir = created.vault.dir().to_path_buf();
+        drop(created);
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            assert_eq!(
+                cost_settings_in(&dir, file),
+                CALIBRATED,
+                "made with: {file}"
+            );
+        }
+        let (mut vault, _) = Vault::unlock_with_password(&dir, PW).unwrap();
+        vault.change_password(NEW).unwrap();
+        drop(vault);
+        // One ask in all: the creation's. The change took no new settings from anywhere.
+        assert_eq!(calibration_hook::asked(), vec![Duration::from_secs(1)]);
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            assert_eq!(cost_settings_in(&dir, file), CALIBRATED, "kept: {file}");
+        }
+        assert!(Vault::unlock_with_password(&dir, NEW).is_ok());
+    }
+
+    /// A vault made in one of the engine's own unit tests, with no hook, has the read floor in its password slot (the
+    /// switch is on by default in a `cfg(test)` build), and the floor is a cost a read accepts.
+    #[test]
+    fn test_vaults_use_the_read_floor() {
+        let parent = TempDir::new();
+        let created = Vault::create(parent.path(), "Family", PW).unwrap();
+        let dir = created.vault.dir().to_path_buf();
+        drop(created);
+        for file in [HEADER_FILE, HEADER_BACKUP] {
+            let held = cost_settings_in(&dir, file);
+            assert_eq!(held, Argon2Params::FLOOR, "{file}");
+            held.validate_for_read().unwrap();
+        }
+        assert!(Argon2Params::FLOOR.validate_for_read().is_ok());
+        assert!(Vault::unlock_with_password(&dir, PW).is_ok());
     }
 
     /// A failed replacement while a slot is unverified blocks until reopened; the reopened

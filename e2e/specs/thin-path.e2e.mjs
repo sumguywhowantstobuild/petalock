@@ -4,11 +4,13 @@
 // Every value is made up and carries a plain marker (MU-). Controls are found by role and accessible name.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { $, browser } from "@wdio/globals";
 
 import * as app from "../lib/app.mjs";
 import { addLogin, attach, checkFoldersAfter, confirmRecoveryKey, createVault, env, note, readRecoveryKey, see } from "../lib/steps.mjs";
+import { FLOOR, isAboveFloor, passwordSlotSettings, vaultHeaders } from "../lib/vaultheader.mjs";
 
 const VAULT = "MU-e2e";
 // made at run time: nothing here is a literal secret, and each run's vault has its own
@@ -36,6 +38,19 @@ describe("thin_path_create_lock_unlock_add_copy_autolock", () => {
 
   it("confirms the recovery key by the words read from the screen", async () => {
     await confirmRecoveryKey(await readRecoveryKey());
+  });
+
+  // A smoke check, not a proof: the vault the release app just made holds password-slot settings above the floor (more memory
+  // or more passes than the engine's cheapest read, which test vaults use), so the cost test vaults get has not reached the
+  // shipped app. Calibration returns the floor itself only where one floor run takes a second or more (it grows memory while
+  // a run is under half the one-second target, then passes while under the target): the margin is the gap between that
+  // and one floor run. Measured, one floor run took 32 to 35 ms in a release build on the 16-core development PC
+  // (2026-12-01); the runner's own figure is recorded in the CI speed plan after the first CI run. The proof is the build-time guard
+  // (scripts/test-cost-guard.mjs); this would see a build that slipped past it.
+  it("the_release_app_calibrates_new_vaults", async () => {
+    const [header] = vaultHeaders(env.PETALOCK_E2E_VAULT_FOLDER);
+    const settings = passwordSlotSettings(readFileSync(header, "utf8"));
+    assert.ok(isAboveFloor(settings), `the new vault's password slot is at the floor (${JSON.stringify(settings)}, floor ${JSON.stringify(FLOOR)}): the app did not calibrate`);
   });
 
   it("locks, and the lock screen shows", async () => {

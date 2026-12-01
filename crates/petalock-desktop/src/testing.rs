@@ -2,6 +2,10 @@
 //! Timer}`, the printer and its list, the save shortcut, the window, starting with Windows), a shell built on them inside
 //! a temp folder, and the lock that keeps key derivations off a timing test's CPU.
 
+// The file itself is test-only, whatever declares it: `heavy` switches the floor cost for test vaults on, and
+// `scripts/test-cost-guard.mjs` checks that this is the first thing in the file after its comments.
+#![cfg(test)]
+
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::num::NonZeroU32;
@@ -30,14 +34,19 @@ use crate::session::{LockReason, Notice, Notifier, SessionId};
 use crate::shell::{JOB_STARTED_EVENT, LOCK_EPOCH_EVENT, PROGRESS_EVENT, Shell};
 use crate::startup::{StartupState, state_of};
 
-/// Each Argon2 run (creating, unlocking or opening a vault) keeps several cores busy for about a second. Every test
-/// of the crate shares this lock for reading while it derives a key; a timing test holds it for writing while it
-/// measures, so no test's key derivation slows the thread it times.
+/// Each Argon2 run (creating, unlocking or opening a vault) keeps several cores busy. Every test of the crate shares
+/// this lock for reading while it derives a key; a timing test holds it for writing while it measures, so no test's
+/// key derivation slows the thread it times.
 static CPU: RwLock<()> = RwLock::new(());
 
 /// Runs `work`, which derives a key, while no timing test measures. Never nest it, or call it while holding
 /// [`quiet`]: the same thread would wait for itself.
+///
+/// It also turns on the floor cost for test vaults (process-wide): a vault made inside is made at the cheapest settings a
+/// read accepts (64 MiB, 3 passes), not calibrated to a second as a real one is. This is the one place the shell's tests
+/// switch it on, and test code is the only code that may (`scripts/test-cost-guard.mjs`).
 pub fn heavy<T>(work: impl FnOnce() -> T) -> T {
+    petalock_core::internals::kdf_cost::use_floor_for_test_vaults();
     let _shared = CPU.read().unwrap_or_else(PoisonError::into_inner);
     work()
 }

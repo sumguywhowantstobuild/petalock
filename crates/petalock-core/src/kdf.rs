@@ -30,6 +30,16 @@ pub struct Argon2Params {
 }
 
 impl Argon2Params {
+    /// The cheapest settings a read accepts: the start of each read bound, with the creation lane count. What test
+    /// vaults are made with (see `vault::kdf_cost`), and what `calibrate` gives at a zero target. Compiled only into
+    /// test builds, so no other build holds the value at all.
+    #[cfg(any(test, feature = "test-internals"))]
+    pub(crate) const FLOOR: Self = Self {
+        memory_kib: *READ_MEMORY_KIB.start(),
+        iterations: *READ_ITERATIONS.start(),
+        parallelism: CREATE_PARALLELISM,
+    };
+
     /// Refuses settings outside the accepted bounds. Call before any derivation.
     pub fn validate_for_read(&self) -> Result<()> {
         if READ_MEMORY_KIB.contains(&self.memory_kib)
@@ -309,6 +319,23 @@ mod tests {
     #[test]
     fn calibration_with_tiny_target_gives_minimum_cost() {
         assert_eq!(Argon2Params::calibrate(Duration::ZERO), MIN);
+    }
+
+    /// The cost test vaults use: the start of each read bound, with the creation lane count. Compared with the bounds
+    /// themselves, with the literal numbers (so moving a bound is seen here), and with what calibration gives at a zero
+    /// target.
+    #[test]
+    fn the_floor_is_the_read_minimum() {
+        let from_bounds = Argon2Params {
+            memory_kib: *READ_MEMORY_KIB.start(),
+            iterations: *READ_ITERATIONS.start(),
+            parallelism: CREATE_PARALLELISM,
+        };
+        assert_eq!(Argon2Params::FLOOR, from_bounds);
+        assert_eq!(Argon2Params::FLOOR, MIN);
+        assert_eq!(Argon2Params::FLOOR, Argon2Params::calibrate(Duration::ZERO));
+        assert!(READ_PARALLELISM.contains(&Argon2Params::FLOOR.parallelism));
+        Argon2Params::FLOOR.validate_for_read().unwrap();
     }
 
     #[test]

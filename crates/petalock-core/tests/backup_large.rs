@@ -2,7 +2,7 @@
 //! is backed up, the backup is verified and restored into another folder, and the file is
 //! exported from the restored vault, byte for byte, while memory stays flat. It writes about
 //! 8 GiB at its peak and takes minutes, so it only runs when asked for:
-//! `cargo test --release --locked -p petalock-core --features test-internals --test backup_large -- --ignored --nocapture`
+//! `cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test backup_large -- --ignored --nocapture`
 
 use petalock_core::blob::{CancelToken, NoJournal, NoProgress};
 use petalock_core::ids::VaultId;

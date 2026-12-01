@@ -158,10 +158,14 @@ Three checks are slow, so they only run when asked (always in release mode, the 
 # 5 000 items: unlock and search must stay fast
 cargo test --release --locked -p petalock-core --test search -- --ignored --nocapture
 # a file of 4 GiB + 1 byte goes in and out unchanged while memory stays flat
-cargo test --release --locked -p petalock-core --features test-internals --test large_file -- --ignored --nocapture
+cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test large_file -- --ignored --nocapture
 # the same file goes through backup, test, restore and export, and comes out unchanged
-cargo test --release --locked -p petalock-core --features test-internals --test backup_large -- --ignored --nocapture
+cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test backup_large -- --ignored --nocapture
 ```
+
+The two engine checks carry `--config profile.release.debug-assertions=true` because the engine refuses to build the
+`test-internals` feature in a release build, so no build that ships can hold the test-only code. The setting keeps the
+optimised build and turns debug assertions on for it.
 
 The large-file check writes about 12 GiB of temporary files and can take minutes. The backup check needs about 9 GiB
 of free disk space at its peak (it deletes what it no longer needs as it goes) and took about a minute on a fast SSD.
