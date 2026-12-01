@@ -411,8 +411,11 @@ export function renderSite({ siteDir, release }) {
   const files = new Map();
   const vars = variables(release);
   const state = release === null ? "soon" : "release";
-  for (const page of PAGES) files.set(page, Buffer.from(renderTemplate(readRegular(siteDir, page).toString("utf8"), vars, state)));
   for (const name of COPIED) files.set(name, readRegular(siteDir, name));
+  // The pages name the style sheet by its content (`/styles.css?v=<12 hex>`): Cloudflare Pages lets browsers keep it for
+  // 4 hours, so a changed sheet at an unchanged address would reach recent visitors with the new pages and the old styles.
+  vars.text.style_version = sha256(files.get("styles.css")).slice(0, 12);
+  for (const page of PAGES) files.set(page, Buffer.from(renderTemplate(readRegular(siteDir, page).toString("utf8"), vars, state)));
   for (const name of IMAGES) files.set(`img/${name}`, readRegular(join(siteDir, ".."), `docs/images/${name}`, ""));
   return files;
 }

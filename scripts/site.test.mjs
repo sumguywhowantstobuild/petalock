@@ -728,7 +728,7 @@ function checkNothingFromElsewhere(dir, { refresh = null } = {}) {
         else if (file !== START || !inHead || t.attrs.content !== `0;url=${refresh}`) faults.push(`${file}: a meta refresh that is not the start page's, at delay 0, to ${refresh} (${JSON.stringify(t.attrs.content ?? null)}${inHead ? "" : ", outside the head"})`);
       }
       if (t.name === "use" || t.name === "image" || t.name === "foreignobject") faults.push(`${file}: an svg <${t.name}>`);
-      if (t.name === "link" && !(t.attrs.rel === "stylesheet" && t.attrs.href === "/styles.css")) faults.push(`${file}: a <link> other than the site's style sheet: ${JSON.stringify(t.attrs)}`);
+      if (t.name === "link" && !(t.attrs.rel === "stylesheet" && t.attrs.href === styleHref(dir))) faults.push(`${file}: a <link> other than the site's style sheet: ${JSON.stringify(t.attrs)}`);
       for (const [name, value] of Object.entries(t.attrs)) {
         counted.attributes += 1;
         if (/^on/.test(name)) faults.push(`${file}: an ${name} handler`);
@@ -883,6 +883,42 @@ test("site_loads_nothing_from_elsewhere", async () => {
   assert.ok(withScript.faults.some((f) => /<script>/.test(f)) && withScript.faults.some((f) => /style attribute/.test(f)) && withScript.faults.some((f) => /src attribute/.test(f)), JSON.stringify(withScript.faults));
   // the picture and the band are drawn in the page, not fetched
   assert.ok(counted_svg(read(release.outDir, DOWNLOAD)) >= 3, "the download page draws its picture, its band and two marks inline");
+});
+
+/** The address every page must use for the style sheet: its content's version, so a changed sheet is never served from an old copy. */
+const styleHref = (dir) => `/styles.css?v=${sha256(readFileSync(join(dir, "styles.css"))).slice(0, 12)}`;
+
+/** The style sheet `<link>` addresses of a built page. */
+function styleLinks(html) {
+  return tags(html).filter((t) => t.name === "link" && !t.closing).map((t) => t.attrs.href);
+}
+
+test("the_style_sheet_address_names_its_content", async () => {
+  // Cloudflare Pages lets browsers keep styles.css for 4 hours: a page whose styles changed must name a new address, or a
+  // visitor from the last 4 hours gets the new page with the old styles (seen live after PR 27).
+  const { release, soon } = await built();
+  for (const which of [release, soon]) {
+    const want = styleHref(which.outDir);
+    assert.match(want, /^\/styles\.css\?v=[0-9a-f]{12}$/);
+    for (const page of PAGES) assert.deepEqual(styleLinks(read(which.outDir, page)), [want], `${page}: one style sheet, at ${want}`);
+    assert.deepEqual(checkNothingFromElsewhere(which.outDir, { refresh: which === release ? INSTALLER_URL : null }).faults, []);
+  }
+  // a changed style sheet changes every page's address
+  const { buildSite } = await lib();
+  const where = siteWith(choose(TAG));
+  appendCss(where.siteDir, "/* MU a changed sheet */");
+  await buildSite({ siteDir: where.siteDir, outDir: where.outDir, fetch: fakeGithub().fetch });
+  const changed = styleHref(where.outDir);
+  assert.notEqual(changed, styleHref(release.outDir), "a changed style sheet has a new address");
+  for (const page of PAGES) assert.deepEqual(styleLinks(read(where.outDir, page)), [changed], `${page}: the changed sheet's address`);
+  // planted: a page left on the plain address, then on a stale version, fails the guard
+  for (const stale of ["/styles.css", styleHref(release.outDir)]) {
+    const planted = tempDir();
+    cpSync(where.outDir, planted, { recursive: true });
+    writeFileSync(join(planted, "guide/index.html"), read(planted, "guide/index.html").replace(changed, stale));
+    const { faults } = checkNothingFromElsewhere(planted, { refresh: INSTALLER_URL });
+    assert.ok(faults.some((f) => f.startsWith("guide/index.html: a <link> other than the site's style sheet")), `${stale} was not caught: ${JSON.stringify(faults)}`);
+  }
 });
 
 /** How many inline `<svg>` a page has. */
@@ -3147,7 +3183,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       const foreign = requests.filter((r) => !r.url.startsWith(`${site.origin}/`)).map((r) => r.url);
       assert.deepEqual(foreign, [installer.installerUrl, installer.storageUrl], "off the site: the installer's address, then its redirect");
       assert.ok(requests.some((r) => r.url === `${site.origin}/download/start/`), "the start page itself was asked for");
-      assert.ok(requests.filter((r) => r.url.startsWith(`${site.origin}/`) && !/\.(?:css|woff2)$|\/$/.test(r.url)).length === 0, `an unexpected resource of the site: ${JSON.stringify(requests.map((r) => r.url))}`);
+      assert.ok(requests.filter((r) => r.url.startsWith(`${site.origin}/`) && !/\.(?:css|woff2)$|\/$/.test(new URL(r.url).pathname)).length === 0, `an unexpected resource of the site: ${JSON.stringify(requests.map((r) => r.url))}`);
       // axe on this release-state page, its refresh at delay 0 included (it must pass)
       if (axePath) {
         const result = await runAxe(browser, readFileSync(axePath, "utf8"));
