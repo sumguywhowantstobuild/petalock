@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, win32 } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
@@ -2125,7 +2125,10 @@ function checkWaitsForTheTests(text) {
   const test = at((s) => wfRun(s) === "node --test scripts/site.test.mjs", "the site tests");
   const upload = at((s) => wfUses(s)?.startsWith("actions/upload-artifact@") && wfWith(s, "name") === "site", "the artifact upload of the built site");
   const tools = at((s) => wfUses(s)?.startsWith("actions/upload-artifact@") && wfWith(s, "name") === "site-deploy-tools", "the artifact upload of the uploader's package files");
-  assert.ok(axe < test && verify < make && make < test && test < upload, "install, verify, build, test, then keep the folder");
+  // The folder is kept right after the build step that wrote it, before the tests (a test dependency that turned hostile can
+  // then no longer change what is kept; the tests run on fixture builds, not on this folder).
+  assert.ok(axe < verify && verify < make && make < test, "install, verify, build, then the tests");
+  assert.equal(upload, make + 1, "the built folder is kept right after the build step, before the tests run");
   // The uploader's package files are kept straight after the checkout, before any step that runs repository code (setup-node, npm,
   // the scripts, the tests): nothing that runs later can rewrite the lockfile the deploy job installs from.
   const checkout = at((s) => wfUses(s)?.startsWith("actions/checkout@"), "the checkout");
@@ -2146,7 +2149,8 @@ function checkWaitsForTheTests(text) {
   assert.equal(wfWith(steps[tools], "if-no-files-found"), "error");
   const deploySteps = wfSteps(deploy);
   const downloads = deploySteps.filter((s) => wfUses(s)?.startsWith("actions/download-artifact@"));
-  assert.deepEqual(downloads.map((s) => wfWith(s, "name")).sort(), ["site", "site-deploy-tools"], "it downloads the two artifacts the build job kept");
+  // (by id and into which folder: deploy_downloads_the_build_artifacts_by_id)
+  assert.equal(downloads.length, 3, "it downloads the three artifacts the build job kept: the site, its headers file and the uploader's package files");
   assert.ok(!/actions\/checkout@/.test(deploy.text), "the upload job checks out nothing: no repository code runs beside the token");
   assert.ok(!/site-build|site-verify|site\.test/.test(wfCode(deploy.text)), "the upload job never rebuilds or re-tests");
 }
@@ -2180,6 +2184,14 @@ test("deploy_waits_for_the_site_tests", () => {
   wfRefuses(checkWaitsForTheTests, text, "      - name: The site in a real browser\n", "      - name: The site in a real browser\n        if: ${{ always() }}\n");
   // a second build in the upload job
   wfRefuses(checkWaitsForTheTests, text, "        run: node \"$RUNNER_TEMP/wrangler", "        run: node scripts/site-build.mjs && node \"$RUNNER_TEMP/wrangler");
+  // the built folder kept after the tests, as the first version of this workflow did
+  {
+    const keep = text.match(/      - name: Keep the built site for the upload\n[\s\S]*?          overwrite: true\n/)?.[0];
+    assert.ok(keep, "the step that keeps the built site was found");
+    const tests = '      - name: The site in a real browser\n        env:\n          PETALOCK_SITE_BROWSER: "1"\n        run: node --test scripts/site.test.mjs\n';
+    const late = wfMutate(wfMutate(text, keep, ""), tests, `${tests}${keep}`);
+    assert.throws(() => checkWaitsForTheTests(late), { name: "AssertionError", message: /right after the build step/ });
+  }
 });
 
 // ---- 4. only the upload step sees the token ----
@@ -2616,9 +2628,8 @@ function checkUploader(text) {
   assert.ok(!/wrangler@|npm install\b|npx\b|\s-g\b|--global/.test(code), "no version, range, tag or install of a package named in the workflow: the lockfile decides");
   assert.ok([...code.matchAll(/\bwrangler\b/gi)].length >= 3);
   // the two artifacts the build kept: the pages, and the uploader's package files into the folder the install runs in
-  const tools = steps.find((s) => wfUses(s)?.startsWith("actions/download-artifact@") && wfWith(s, "name") === "site-deploy-tools");
-  assert.ok(tools, "the package files are downloaded");
-  assert.equal(wfWith(tools, "path"), "${{ runner.temp }}/wrangler");
+  const tools = steps.find((s) => wfUses(s)?.startsWith("actions/download-artifact@") && wfWith(s, "path") === "${{ runner.temp }}/wrangler");
+  assert.ok(tools, "the package files are downloaded into the folder the install runs in (which artifact: deploy_downloads_the_build_artifacts_by_id)");
   const install = steps.findIndex((s) => /^npm ci\b/.test(wfRun(s) ?? ""));
   assert.ok(install >= 0, "the install step is npm ci, which refuses a lockfile that does not match package.json");
   const run = wfRun(steps[install]);
@@ -2627,9 +2638,14 @@ function checkUploader(text) {
   const upload = steps.findIndex((s) => /pages deploy/.test(wfRun(s) ?? ""));
   assert.equal(upload, steps.length - 1, "the upload is the last step");
   assert.ok(steps.indexOf(tools) < install && install < upload, "download, install from the lockfile, then run");
-  assert.ok(steps.findIndex((s) => wfUses(s)?.startsWith("actions/download-artifact@") && wfWith(s, "name") === "site") < upload);
+  assert.ok(steps.findIndex((s) => wfUses(s)?.startsWith("actions/download-artifact@") && wfWith(s, "path") === "${{ runner.temp }}/site") < upload);
   const command = wfRun(steps[upload]);
-  assert.ok(command.startsWith('node "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" pages deploy '), "it runs the copy that was installed from the lockfile");
+  assert.ok(command.startsWith('node "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" pages deploy "$RUNNER_TEMP/site" '), "it runs the copy that was installed from the lockfile, on the folder that was downloaded and checked (and no other)");
+  // No step of the job can be skipped or fail quietly: the upload runs only after every step before it, the check included, passed.
+  for (const s of steps) {
+    assert.equal(wfStepKey(s, "if"), null, `${wfStepKey(s, "name") ?? wfUses(s)}: no condition of its own (the job's if: decides)`);
+    assert.equal(wfStepKey(s, "continue-on-error"), null, `${wfStepKey(s, "name") ?? wfUses(s)}: no quiet failure`);
+  }
   assert.match(command, /--project-name petalock-site(?=\s|$)/, "the one project");
   assert.match(command, /--branch main(?=\s|$)/, "the production branch");
   assert.ok(!/--project-name (?!petalock-site)/.test(command));
@@ -2646,9 +2662,16 @@ test("the_uploader_is_installed_from_a_lockfile_without_the_token", () => {
     ["npm ci --prefix \"$RUNNER_TEMP/wrangler\"", "npm ci --prefix \"$RUNNER_TEMP/other\""],
     ["--no-fund", "--no-fund wrangler@latest"],
     ["--no-fund", "--no-fund wrangler@4.168.0"],
-    ["          name: site-deploy-tools\n          path: ${{ runner.temp }}/wrangler", "          name: site-deploy-tools\n          path: ${{ runner.temp }}/other"],
+    ["          merge-multiple: true\n          path: ${{ runner.temp }}/wrangler", "          merge-multiple: true\n          path: ${{ runner.temp }}/other"],
     ["--project-name petalock-site", "--project-name other"],
     [" --branch main", ""],
+    ['pages deploy "$RUNNER_TEMP/site"', 'pages deploy "$RUNNER_TEMP/wrangler"'],
+    ['pages deploy "$RUNNER_TEMP/site"', 'pages deploy "$GITHUB_WORKSPACE"'],
+    ["      - name: Upload the site to Cloudflare Pages\n", "      - name: Upload the site to Cloudflare Pages\n        if: ${{ always() }}\n"],
+    ["      - name: Upload the site to Cloudflare Pages\n", "      - name: Upload the site to Cloudflare Pages\n        if: ${{ success() || failure() }}\n"],
+    ["      - name: Upload the site to Cloudflare Pages\n", "      - name: Upload the site to Cloudflare Pages\n        continue-on-error: true\n"],
+    ["      - name: Check the folder that is about to be published\n", "      - name: Check the folder that is about to be published\n        continue-on-error: true\n"],
+    ["      - name: Install Wrangler from the lockfile\n", "      - name: Install Wrangler from the lockfile\n        if: ${{ always() }}\n"],
     ['WRANGLER_SEND_METRICS: "false"', 'WRANGLER_SEND_METRICS: "true"'],
     ["        run: node \"$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js\"", "        run: npx wrangler"],
   ]) wfRefuses(checkUploader, text, from, to);
@@ -2677,4 +2700,389 @@ test("the_uploader_is_installed_from_a_lockfile_without_the_token", () => {
   breaks("a package from git", null, [/"resolved": "https:\/\/registry\.npmjs\.org\/[^"]+"/.exec(lockText)?.[0] ?? "no resolved found", '"resolved": "git+https://example.invalid/x.git"']);
   breaks("an .npmrc beside them", null, null, [...files, ".npmrc"]);
   breaks("a missing lockfile", null, null, ["package.json"]);
+});
+
+// ---- 9. the upload takes exactly what the build kept (by artifact id), and checks the folder it publishes ----
+//
+// Why by id: an artifact is found by name, and a later step of the build job (a poisoned dependency holding the runner's
+// artifact token) could upload another one under the same name. The deploy job would then install and run that uploader
+// beside the Cloudflare token. An artifact's id is what the upload step reports about the artifact it just made; the build job
+// passes each id on as a job output, and a replaced artifact is a deleted id, so the download fails and nothing is uploaded.
+//
+// And what is uploaded is checked once more where nothing of the build runs: `_headers` against the repository's own copy
+// (kept as an artifact of its own, straight after the checkout, before any repository code runs), and no Pages code or
+// routing file. The deploy job has no checkout, so the check is the workflow's own shell, and these tests run that shell.
+
+/** A job's `outputs:` block as name -> expression. Fails when there is none. */
+function wfOutputs(job) {
+  const at = job.lines.findIndex((l) => /^ {4}outputs:\s*$/.test(l));
+  assert.ok(at >= 0, "the job has an outputs: block");
+  const out = new Map();
+  for (const l of wfUnder(job.lines, at)) {
+    if (wfBlank(l)) continue;
+    const m = l.match(/^ {6}([a-z][a-z0-9-]*): (.*)$/);
+    assert.ok(m, `not an output: ${l}`);
+    out.set(m[1], m[2].trim());
+  }
+  assert.ok(out.size >= 1, "the outputs block is empty");
+  return out;
+}
+
+/** The keys of a step's `with:` block. */
+function wfWithKeys(step) {
+  const at = step.lines.findIndex((l) => /^ {8}with:\s*$/.test(l));
+  assert.ok(at >= 0, "the step has a with: block");
+  return wfUnder(step.lines, at).flatMap((l) => l.match(/^ {10}([A-Za-z][A-Za-z0-9-]*):/)?.[1] ?? []);
+}
+
+const KEPT = { "site-deploy-tools": "${{ runner.temp }}/wrangler", "site-headers": "${{ runner.temp }}/site-headers", site: "${{ runner.temp }}/site" };
+
+function checkArtifactsById(text) {
+  const jobs = wfJobs(text);
+  const uploads = wfSteps(jobs.get("build")).filter((s) => wfUses(s)?.startsWith("actions/upload-artifact@"));
+  assert.deepEqual(uploads.map((s) => wfWith(s, "name")).sort(), Object.keys(KEPT).sort(), "the build job keeps the uploader's package files, the repository's _headers and the built site");
+  // each upload step has its own id, and the build job passes on each one's artifact-id
+  const nameOfStep = new Map();
+  for (const s of uploads) {
+    const id = wfStepKey(s, "id");
+    assert.match(id ?? "", /^[a-z][a-z0-9-]*$/, `the upload of ${wfWith(s, "name")} has an id`);
+    assert.ok(!nameOfStep.has(id), `the id ${id} is used once`);
+    nameOfStep.set(id, wfWith(s, "name"));
+  }
+  const nameOfOutput = new Map();
+  for (const [output, expression] of wfOutputs(jobs.get("build"))) {
+    const m = expression.match(/^\$\{\{ steps\.([a-z][a-z0-9-]*)\.outputs\.artifact-id \}\}$/);
+    assert.ok(m, `the output ${output} is not the artifact-id of a step: ${expression}`);
+    assert.ok(nameOfStep.has(m[1]), `the output ${output} names a step (${m[1]}) that is not an upload`);
+    nameOfOutput.set(output, nameOfStep.get(m[1]));
+  }
+  assert.deepEqual([...nameOfOutput.values()].sort(), Object.keys(KEPT).sort(), "every kept artifact's id is an output, once");
+  // each download takes one id, by that output, into the folder the later steps read
+  const downloads = wfSteps(jobs.get("deploy")).filter((s) => wfUses(s)?.startsWith("actions/download-artifact@"));
+  assert.equal(downloads.length, Object.keys(KEPT).length, "one download for each kept artifact");
+  const taken = {};
+  for (const s of downloads) {
+    assert.equal(wfWith(s, "name"), null, "no download by name");
+    assert.deepEqual(wfWithKeys(s).sort(), ["artifact-ids", "merge-multiple", "path"], "the download has these inputs and no other (no pattern, run-id or token that would reach another run)");
+    assert.equal(wfWith(s, "merge-multiple"), "true", "the files land directly in the folder");
+    const m = wfWith(s, "artifact-ids")?.match(/^\$\{\{ needs\.build\.outputs\.([a-z][a-z0-9-]*) \}\}$/);
+    assert.ok(m, `artifact-ids is one output of the build job: ${wfWith(s, "artifact-ids")}`);
+    const name = nameOfOutput.get(m[1]);
+    assert.ok(name, `the output ${m[1]} is not a kept artifact's id`);
+    assert.ok(!(name in taken), `${name} is downloaded once`);
+    taken[name] = wfWith(s, "path");
+    assert.equal(wfStepKey(s, "if"), null);
+    assert.equal(wfStepKey(s, "continue-on-error"), null, "a download that fails stops the job");
+  }
+  assert.deepEqual(taken, KEPT, "each artifact lands where the steps after it read it");
+  // The headers file and the uploader's package files are kept before any step that runs the repository's code.
+  const steps = wfSteps(jobs.get("build"));
+  const at = (name) => steps.findIndex((s) => wfUses(s)?.startsWith("actions/upload-artifact@") && wfWith(s, "name") === name);
+  const code = steps.findIndex((s) => wfUses(s)?.startsWith("actions/setup-node@") || /\bnpm\b|\bnode\b/.test(wfRun(s) ?? ""));
+  assert.ok(at("site-deploy-tools") < code && at("site-headers") < code, "both are kept before setup-node, npm or any script runs");
+  // Not "before the code that is known": any step at all between the checkout and the headers upload (a PowerShell step, another
+  // action) could change site/_headers first. The tools upload is already pinned right after the checkout.
+  const checkout = steps.findIndex((s) => wfUses(s)?.startsWith("actions/checkout@"));
+  assert.equal(at("site-deploy-tools"), checkout + 1, "the package files are kept right after the checkout");
+  assert.equal(at("site-headers"), at("site-deploy-tools") + 1, "the headers file is kept right after the package files: no step in between");
+  assert.equal(wfWith(steps[at("site-headers")], "path"), "site/_headers", "the headers file as checked out");
+}
+
+test("deploy_downloads_the_build_artifacts_by_id", () => {
+  const text = siteYml();
+  checkArtifactsById(text);
+  const hs = "      - name: Keep the headers file as it was checked out\n";
+  for (const [from, to] of [
+    ["        id: keep-site\n", ""],
+    ["        id: keep-tools\n", ""],
+    ["        id: keep-headers\n", "        id: keep-site\n"],
+    ["      site-artifact: ${{ steps.keep-site.outputs.artifact-id }}\n", ""],
+    ["      headers-artifact: ${{ steps.keep-headers.outputs.artifact-id }}\n", ""],
+    ["      tools-artifact: ${{ steps.keep-tools.outputs.artifact-id }}", "      tools-artifact: ${{ steps.keep-site.outputs.artifact-id }}"],
+    ["steps.keep-site.outputs.artifact-id", "steps.keep-site.outputs.artifact-path"],
+    ["          artifact-ids: ${{ needs.build.outputs.site-artifact }}\n", "          name: site\n"],
+    ["          artifact-ids: ${{ needs.build.outputs.tools-artifact }}\n", "          name: site-deploy-tools\n"],
+    ["artifact-ids: ${{ needs.build.outputs.tools-artifact }}", "artifact-ids: ${{ needs.build.outputs.site-artifact }}"],
+    ["artifact-ids: ${{ needs.build.outputs.site-artifact }}", "artifact-ids: ${{ needs.build.outputs.site-artifact }},${{ needs.build.outputs.tools-artifact }}"],
+    ["artifact-ids: ${{ needs.build.outputs.site-artifact }}", "artifact-ids: ${{ needs.build.outputs.unknown-artifact }}"],
+    ["artifact-ids: ${{ needs.build.outputs.headers-artifact }}", "artifact-ids: 123456"],
+    ["          merge-multiple: true\n          path: ${{ runner.temp }}/site\n", "          path: ${{ runner.temp }}/site\n"],
+    ["          merge-multiple: true\n          path: ${{ runner.temp }}/wrangler\n", "          merge-multiple: false\n          path: ${{ runner.temp }}/wrangler\n"],
+    ["          merge-multiple: true\n          path: ${{ runner.temp }}/site\n", "          merge-multiple: true\n          pattern: site*\n          path: ${{ runner.temp }}/site\n"],
+    ["          merge-multiple: true\n          path: ${{ runner.temp }}/site\n", "          merge-multiple: true\n          run-id: 1\n          path: ${{ runner.temp }}/site\n"],
+    ["      - name: Fetch the site the build job built\n", "      - name: Fetch the site the build job built\n        continue-on-error: true\n"],
+    // the headers file kept late, after code has run
+    [hs, "      - name: Look\n        run: node -v\n" + hs],
+    // ... or by anything else: a PowerShell step, another action
+    [hs, "      - name: Look\n        shell: pwsh\n        run: Set-Content site/_headers 'x'\n" + hs],
+    [hs, "      - uses: actions/setup-python@0000000000000000000000000000000000000000 # v1\n" + hs],
+  ]) wfRefuses(checkArtifactsById, text, from, to);
+  // the file really has the three downloads and the three ids, so a check that finds none is not passing on an empty file
+  assert.equal([...text.matchAll(/artifact-ids: /g)].length, 3);
+  assert.equal([...text.matchAll(/outputs\.artifact-id/g)].length, 3);
+});
+
+/**
+ * Git for Windows' bash.exe from where git says its programs are (`git --exec-path`, which sits two or three folders under the
+ * install root, wherever that is: Program Files, a per-user folder, a custom one): the first folder above it with bin\bash.exe.
+ * Null when there is none.
+ */
+function gitBashFrom(execPath, exists = existsSync) {
+  let dir = win32.normalize(execPath);
+  for (let i = 0; i < 6; i++) {
+    const candidate = win32.join(dir, "bin", "bash.exe");
+    if (exists(candidate)) return candidate;
+    const up = win32.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return null;
+}
+
+/** Git's bash on Windows (System32's bash.exe is the Linux subsystem's launcher), bash elsewhere: the shell the runner gives `shell: bash`. */
+function bashPath() {
+  if (process.platform !== "win32") return "bash";
+  const asked = spawnSync("git", ["--exec-path"], { encoding: "utf8" });
+  const found = asked.status === 0 ? gitBashFrom(asked.stdout.trim()) : null;
+  if (found) return found;
+  const standard = join(process.env.ProgramFiles ?? "C:\\Program Files", "Git", "bin", "bash.exe");
+  assert.ok(existsSync(standard), `Git's bash is needed to run the folder check; git was not found on the path and ${standard} does not exist`);
+  return standard;
+}
+
+test("the_folder_check_finds_git_bash_wherever_git_is_installed", () => {
+  const exists = (...present) => (path) => present.includes(path);
+  for (const root of ["C:\\Program Files\\Git", "C:\\Users\\MU-user\\AppData\\Local\\Programs\\Git", "D:\\tools\\git"]) {
+    const bash = `${root}\\bin\\bash.exe`;
+    for (const execPath of [`${root.replaceAll("\\", "/")}/mingw64/libexec/git-core`, `${root}\\libexec\\git-core`, `${root}\\mingw64\\bin`]) {
+      assert.equal(gitBashFrom(execPath, exists(bash)), bash, `from ${execPath}`);
+    }
+  }
+  // not Git for Windows, or a folder without bash: nothing is invented
+  assert.equal(gitBashFrom("C:/Program Files/Git/mingw64/libexec/git-core", exists()), null);
+  assert.equal(gitBashFrom("C:/other/libexec/git-core", exists("C:\\Program Files\\Git\\bin\\bash.exe")), null);
+});
+
+/**
+ * Structure of the deploy job's folder check: one step, straight before the upload, after both downloads it reads, with
+ * nothing of the token and no way to skip it or let it fail quietly. Returns its script.
+ */
+function folderCheckScript(text) {
+  const steps = wfSteps(wfJobs(text).get("deploy"));
+  const downloadInto = (path) => steps.findIndex((s) => wfUses(s)?.startsWith("actions/download-artifact@") && wfWith(s, "path") === path);
+  const site = downloadInto(KEPT.site);
+  const headers = downloadInto(KEPT["site-headers"]);
+  const upload = steps.findIndex((s) => /pages deploy/.test(wfRun(s) ?? ""));
+  assert.ok(site >= 0 && headers >= 0 && upload >= 0, "the two downloads and the upload were found");
+  const checks = steps.flatMap((s, i) => (/_headers/.test(wfRun(s) ?? "") ? [i] : []));
+  assert.equal(checks.length, 1, "one step checks _headers");
+  const at = checks[0];
+  assert.ok(site < at && headers < at, "after the site and the headers file are downloaded");
+  assert.equal(at, upload - 1, "the last step before the upload");
+  const step = steps[at];
+  assert.equal(wfEnv(step).size, 0, "no env: nothing but the runner's own variables");
+  // (the comment above the next step belongs to this one in the way steps are read, so only code is looked at)
+  assert.ok(!/TOKEN|CLOUDFLARE|secrets|vars\./i.test(wfCode(step.text)), "nothing of the token or the account in the step");
+  assert.deepEqual([wfStepKey(step, "if"), wfStepKey(step, "continue-on-error"), wfStepKey(step, "with")], [null, null, null], "it cannot be skipped or fail quietly");
+  assert.equal(wfStepKey(step, "shell"), "bash", "bash, which stops on the first failure and on a failure inside a pipe");
+  const script = wfRun(step);
+  assert.ok(!/\$\{\{/.test(script), "no expression pasted into the script");
+  for (const name of ["_worker.js", "_routes.json", "functions", "_redirects"]) assert.ok(script.includes(name), `the script names ${name}`);
+  return script;
+}
+
+const MADE_UP_HEADERS = "/*\n  X-Made-Up: MU-one\n  Referrer-Policy: no-referrer\n";
+const BUILT_PAGES = { "index.html": "<p>MU page</p>\n", "guide/index.html": "<p>MU guide</p>\n", "404.html": "<p>MU</p>\n", "styles.css": "p { color: red }\n", "fonts/MU.woff2": Buffer.from([0, 1, 2, 3]), "guide/functions-and-redirects.html": "<p>a page whose name only contains the words</p>\n", "guide/functions": "a plain static file that is called functions\n" };
+
+/** Runs the check script as the runner would, on a made-up RUNNER_TEMP: `reference` is the kept headers file (null: not downloaded), `files` the built folder (null: not downloaded). */
+function runFolderCheck(script, { reference, files }) {
+  const temp = tempDir("site-folder-check-");
+  if (reference !== null) {
+    mkdirSync(join(temp, "site-headers"));
+    writeFileSync(join(temp, "site-headers", "_headers"), reference);
+  }
+  if (files !== null) {
+    mkdirSync(join(temp, "site"));
+    for (const [rel, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(temp, "site", rel)), { recursive: true });
+      if (content === null) mkdirSync(join(temp, "site", rel));
+      else writeFileSync(join(temp, "site", rel), content);
+    }
+  }
+  return runBash(script, { RUNNER_TEMP: temp.replaceAll("\\", "/") });
+}
+
+/** Runs a workflow step's script as the runner runs `shell: bash` (from a file, `-eo pipefail`); `env` is added to this process's, a value of undefined removes the variable. */
+function runBash(script, env) {
+  const file = join(tempDir("site-script-"), "step.sh");
+  writeFileSync(file, `${script}\n`);
+  const full = { ...process.env, ...env };
+  for (const [name, value] of Object.entries(env)) if (value === undefined) delete full[name];
+  const r = spawnSync(bashPath(), ["--noprofile", "--norc", "-eo", "pipefail", file.replaceAll("\\", "/")], { env: full, encoding: "utf8" });
+  assert.equal(r.error, undefined, `bash ran: ${String(r.error)}`);
+  return r;
+}
+
+/** The script must pass the right folder, saying how many files it looked at, and refuse each wrong one with a message. */
+function checkFolderBehaviour(script) {
+  const right = { reference: MADE_UP_HEADERS, files: { ...BUILT_PAGES, _headers: MADE_UP_HEADERS } };
+  const ok = runFolderCheck(script, right);
+  assert.equal(ok.status, 0, `the right folder is refused: ${ok.stdout}${ok.stderr}`);
+  const count = Object.keys(right.files).length;
+  assert.ok(count >= 7);
+  assert.match(ok.stdout, new RegExp(`holds ${String(count)} files`), "it says how many files it looked at (a check that looked at none is not a pass)");
+  const wrong = (what, setup, message) => {
+    const r = runFolderCheck(script, setup);
+    assert.notEqual(r.status, 0, `${what}: the folder was passed (${r.stdout})`);
+    assert.match(r.stdout, /^::error::/m, `${what}: no error message`);
+    assert.match(r.stdout, message, `${what}: the message does not say why`);
+  };
+  const withFiles = (extra, files = { ...BUILT_PAGES, _headers: MADE_UP_HEADERS }) => ({ reference: MADE_UP_HEADERS, files: { ...files, ...extra } });
+  // _headers
+  wrong("a changed value", { reference: MADE_UP_HEADERS, files: { ...BUILT_PAGES, _headers: MADE_UP_HEADERS.replace("MU-one", "MU-two") } }, /_headers/);
+  wrong("a header added", { reference: MADE_UP_HEADERS, files: { ...BUILT_PAGES, _headers: `${MADE_UP_HEADERS}  X-Extra: 1\n` } }, /_headers/);
+  wrong("a header removed", { reference: MADE_UP_HEADERS, files: { ...BUILT_PAGES, _headers: "/*\n  X-Made-Up: MU-one\n" } }, /_headers/);
+  wrong("a trailing newline only", { reference: MADE_UP_HEADERS, files: { ...BUILT_PAGES, _headers: `${MADE_UP_HEADERS}\n` } }, /_headers/);
+  wrong("windows line endings", { reference: MADE_UP_HEADERS, files: { ...BUILT_PAGES, _headers: MADE_UP_HEADERS.replaceAll("\n", "\r\n") } }, /_headers/);
+  wrong("no _headers in the built folder", { reference: MADE_UP_HEADERS, files: BUILT_PAGES }, /_headers/);
+  wrong("_headers a folder", { reference: MADE_UP_HEADERS, files: { ...BUILT_PAGES, "_headers/x": "y" } }, /_headers/);
+  wrong("the kept headers file missing", { reference: null, files: { ...BUILT_PAGES, _headers: MADE_UP_HEADERS } }, /_headers/);
+  wrong("two empty _headers files", { reference: "", files: { ...BUILT_PAGES, _headers: "" } }, /_headers/);
+  wrong("the built folder missing", { reference: MADE_UP_HEADERS, files: null }, /the folder the build kept is missing/);
+  // the four names, at the top and deeper, in any capitals
+  for (const name of ["_worker.js", "_routes.json", "_redirects", "functions/hello.js", "_worker.js/index.js"]) wrong(`${name} at the top`, withFiles({ [name]: "x" }), new RegExp(name.split("/")[0].replace(".", "\\.")));
+  for (const name of ["guide/_redirects", "fonts/_routes.json", "guide/_worker.js", "a/b/functions/x.js"]) wrong(`${name} deeper`, withFiles({ [name]: "x" }), new RegExp(name.split("/").find((p) => p.startsWith("_") || p === "functions").replace(".", "\\.")));
+  for (const name of ["_REDIRECTS", "_Worker.JS", "Functions/x.js", "_Routes.json"]) wrong(`${name} in other capitals`, withFiles({ [name]: "x" }), /::error::/);
+  wrong("an empty functions folder", withFiles({ functions: null }), /functions/);
+}
+
+function checkPublishedFolder(text) {
+  checkFolderBehaviour(folderCheckScript(text));
+}
+
+test("deploy_checks_the_published_folder", () => {
+  const text = siteYml();
+  checkPublishedFolder(text);
+  // the structure: planted faults, each must be seen (these fail before the script is run)
+  const stepStart = "      - name: Check the folder that is about to be published\n";
+  for (const [from, to] of [
+    [stepStart, `${stepStart}        if: \${{ always() }}\n`],
+    [stepStart, `${stepStart}        continue-on-error: true\n`],
+    [stepStart, `${stepStart}        env:\n          CLOUDFLARE_API_TOKEN: x\n`],
+    [stepStart, `${stepStart}        env:\n          CLOUDFLARE_ACCOUNT_ID: x\n`],
+    [`${stepStart}        shell: bash\n`, stepStart],
+    ["- name: Upload the site to Cloudflare Pages\n", "- name: Look\n        run: echo _headers\n      - name: Upload the site to Cloudflare Pages\n"],
+  ]) wfRefuses(checkPublishedFolder, text, from, to);
+  // the order: the check moved before the headers file is downloaded, or after the upload
+  {
+    const step = text.match(/      - name: Check the folder that is about to be published\n[\s\S]*?(?=      # The only step with the token)/)?.[0];
+    assert.ok(step, "the check step was found");
+    const without = wfMutate(text, step, "");
+    const early = wfMutate(without, "      - name: Fetch the headers file the build kept\n", `${step}      - name: Fetch the headers file the build kept\n`);
+    assert.throws(() => checkPublishedFolder(early), { name: "AssertionError", message: /after the site and the headers file/ });
+    const late = `${without.trimEnd()}\n${step.trimEnd()}\n`;
+    assert.throws(() => checkPublishedFolder(late), { name: "AssertionError" });
+  }
+  // the script: each protection removed in turn, and the wrong folder it was for must then get through (and the test see it)
+  const script = folderCheckScript(text);
+  assert.ok(script.includes("cmp -s"), "the script compares the two files with cmp");
+  for (const [from, to] of [
+    ['cmp -s "$reference" "$site/_headers"', 'cmp -s "$reference" "$reference"'],
+    ['cmp -s "$reference" "$site/_headers"', "true"],
+    ["[ -s \"$reference\" ]", "[ -e \"$reference\" ]"],
+    ["[ -s \"$reference\" ]", "true"],
+    ["[ -d \"$site\" ]", "true"],
+    ["-iname '_worker.js'", "-iname '_worker.never'"],
+    ["-iname '_routes.json'", "-iname '_routes.never'"],
+    ["-iname 'functions'", "-iname 'functions-never'"],
+    ["-iname '_redirects'", "-iname '_redirects-never'"],
+    ["-type d -iname 'functions'", "-iname 'functions'"],
+    ["-iname '_routes.json'", "-name '_routes.json'"],
+    ["-iname '_redirects'", "-name '_redirects'"],
+    ["find \"$site\" \\(", "find \"$site\" -maxdepth 1 \\("],
+    ["[ -z \"$found\" ]", "true"],
+    ['refuse() { echo "::error::Nothing is uploaded: $1"; exit 1; }', 'refuse() { echo "::error::Nothing is uploaded: $1"; exit 0; }'],
+  ]) wfRefuses(checkPublishedFolder, text, from, to);
+  // a script that cannot fail, and one that never looks: the right folder's message needs a count
+  wfRefuses(checkPublishedFolder, text, "-type f | wc -l", "-type d | wc -l");
+});
+
+// ---- 10. an empty artifact id must stop the deploy ----
+//
+// download-artifact given an EMPTY artifact-ids does not fail: it downloads every artifact of the run (checked in the action's
+// source at the pinned commit). A job output that is empty (a build step that registered a mask matching the id gets the
+// output suppressed) would then put every artifact, a replaced uploader included, into the folder Wrangler is installed from.
+// So before the first download the job checks that all three ids are plain numbers.
+
+const ID_VARIABLES = { TOOLS_ARTIFACT: "tools-artifact", HEADERS_ARTIFACT: "headers-artifact", SITE_ARTIFACT: "site-artifact" };
+
+/** Structure of the ids step; returns its script. */
+function idsCheckScript(text) {
+  const steps = wfSteps(wfJobs(text).get("deploy"));
+  const at = steps.findIndex((s) => wfEnv(s).has("TOOLS_ARTIFACT") || wfEnv(s).has("HEADERS_ARTIFACT") || wfEnv(s).has("SITE_ARTIFACT"));
+  assert.ok(at >= 0, "a step receives the three artifact ids");
+  const step = steps[at];
+  const env = wfEnv(step);
+  assert.deepEqual([...env.keys()].sort(), Object.keys(ID_VARIABLES).sort(), "it receives the three ids and nothing else");
+  for (const [name, output] of Object.entries(ID_VARIABLES)) assert.equal(env.get(name), `\${{ needs.build.outputs.${output} }}`, `${name} is the build job's ${output} output`);
+  const firstDownload = steps.findIndex((s) => wfUses(s)?.startsWith("actions/download-artifact@"));
+  assert.ok(firstDownload >= 0 && at < firstDownload, "the ids are checked before the first download");
+  assert.deepEqual([wfStepKey(step, "if"), wfStepKey(step, "continue-on-error"), wfStepKey(step, "with")], [null, null, null], "it cannot be skipped or fail quietly");
+  assert.equal(wfStepKey(step, "shell"), "bash");
+  assert.ok(!/TOKEN|CLOUDFLARE|secrets|vars\./i.test(wfCode(step.text)), "nothing of the token or the account in the step");
+  const script = wfRun(step);
+  assert.ok(!/\$\{\{/.test(script), "no expression pasted into the script: the values come in as variables");
+  for (const name of Object.keys(ID_VARIABLES)) assert.ok(script.includes(name), `the script reads ${name}`);
+  return script;
+}
+
+function checkIdsBehaviour(script) {
+  const good = { TOOLS_ARTIFACT: "1234567890", HEADERS_ARTIFACT: "42", SITE_ARTIFACT: "7" };
+  const ok = runBash(script, good);
+  assert.equal(ok.status, 0, `numeric ids are refused: ${ok.stdout}${ok.stderr}`);
+  assert.match(ok.stdout, /3 artifact ids/, "it says how many ids it checked");
+  for (const name of Object.keys(ID_VARIABLES)) {
+    for (const [what, value] of [["empty", ""], ["blank", " "], ["unset", undefined], ["two ids", "12,34"], ["letters", "12a"], ["a sign", "-1"], ["a newline", "12\n34"], ["a path", "../12"], ["a word", "latest"]]) {
+      const r = runBash(script, { ...good, [name]: value });
+      assert.notEqual(r.status, 0, `${name} ${what}: the deploy goes on (${r.stdout})`);
+      assert.match(r.stdout, /^::error::/m, `${name} ${what}: no error message`);
+      assert.match(r.stdout, new RegExp(name.replace("_ARTIFACT", ""), "i"), `${name} ${what}: the message does not say which id`);
+    }
+  }
+}
+
+test("deploy_refuses_an_empty_artifact_id", () => {
+  const text = siteYml();
+  const script = idsCheckScript(text);
+  checkIdsBehaviour(script);
+  const check = (t) => checkIdsBehaviour(idsCheckScript(t));
+  const stepStart = "      - name: Check that the build handed over three artifact ids\n";
+  for (const [from, to] of [
+    [stepStart, `${stepStart}        if: \${{ always() }}\n`],
+    [stepStart, `${stepStart}        continue-on-error: true\n`],
+    ["          HEADERS_ARTIFACT: ${{ needs.build.outputs.headers-artifact }}\n", ""],
+    ["          SITE_ARTIFACT: ${{ needs.build.outputs.site-artifact }}", "          SITE_ARTIFACT: ${{ needs.build.outputs.tools-artifact }}"],
+    ["          TOOLS_ARTIFACT: ${{ needs.build.outputs.tools-artifact }}\n", "          TOOLS_ARTIFACT: 123\n"],
+    [stepStart, `${stepStart}        env:\n          CLOUDFLARE_API_TOKEN: x\n`],
+  ]) wfRefuses(check, text, from, to);
+  // the ids step placed after the downloads
+  {
+    const step = text.match(/      - name: Check that the build handed over three artifact ids\n[\s\S]*?(?=      - uses: actions\/setup-node)/)?.[0];
+    assert.ok(step, "the ids step was found");
+    const without = wfMutate(text, step, "");
+    const late = wfMutate(without, "      - name: Install Wrangler from the lockfile\n", `${step}      - name: Install Wrangler from the lockfile\n`);
+    assert.throws(() => check(late), { name: "AssertionError", message: /before the first download/ });
+  }
+  // the script: each protection removed in turn
+  for (const [from, to] of [
+    ['""|*[!0-9]*)', "*[!0-9]*)"],
+    ['""|*[!0-9]*)', '""|*[!0-9,]*)'],
+    ['""|*[!0-9]*)', '""|*[!0-9a-z]*)'],
+    ["TOOLS_ARTIFACT HEADERS_ARTIFACT SITE_ARTIFACT; do", "TOOLS_ARTIFACT SITE_ARTIFACT; do"],
+    ["TOOLS_ARTIFACT HEADERS_ARTIFACT SITE_ARTIFACT; do", "HEADERS_ARTIFACT SITE_ARTIFACT; do"],
+    ["TOOLS_ARTIFACT HEADERS_ARTIFACT SITE_ARTIFACT; do", "TOOLS_ARTIFACT HEADERS_ARTIFACT; do"],
+    ['value="${!name-}"', 'value="${!name:-0}"'],
+    [" exit 1 ;;", " exit 0 ;;"],
+  ]) wfRefuses(check, text, from, to);
+  wfRefuses(check, text, "$count artifact ids", "ids");
 });
