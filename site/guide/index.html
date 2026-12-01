@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Petalock: guide</title>
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/styles.css?v={{style_version}}">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="ghero">
 <svg class="ht" viewBox="0 0 1280 300" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">{{{picture_guide}}}</svg>
-<nav class="top" aria-label="Main"><a class="brand" href="/">{{{icon_menu}}}Petalock</a><a href="/">Download</a><a href="/guide/" aria-current="page">Guide</a><a class="hide-s" href="{{repo_url}}">Source code</a></nav>
+<nav class="top" aria-label="Main"><a class="brand" href="/">{{{icon_menu}}}Petalock</a><a href="/download/">Download</a><a href="/guide/" aria-current="page">Guide</a><a href="{{repo_url}}">Source code</a></nav>
 <h1>Guide</h1>
 <p><span>Installing and checking Petalock, using it day to day, and what happens to your vaults.</span></p>
 </header>
@@ -21,15 +21,15 @@
 <article>
 <div class="intro">
 <p>Petalock keeps your passwords, keys, notes and files on your own PC, in an encrypted folder called a vault. There is no account and no server. This guide is short on purpose; the exact version of what Petalock can and can't protect is in its security policy, linked at the foot of this page.</p>
-<p>Petalock is an early preview: it is unsigned and has not been independently audited. Please don't keep your real passwords in it yet.</p>
+<p>Petalock is an early preview: it is unsigned and has not been independently audited. No independent audit is planned.</p>
 <p>Get Petalock only from petalock.arielmaningas.com or github.com/sumguywhowantstobuild/petalock.</p>
 <p>Windows 11, 64-bit is the only tested setup. Windows 10 (64-bit) should work but hasn't been tested.</p>
 </div>
 <section id="install"><h2>Install</h2>
-<p>Get the installer from the <a href="/">download page</a> and open it. Checking its fingerprint first is optional (the next section). No administrator password is needed: Petalock goes into your own user folder. If Petalock is running, setup asks you to quit it from its icon by the clock, with Retry and Cancel; it never closes Petalock itself.</p>
+<p>Get the installer from the <a href="/download/">download page</a> and open it. Checking its fingerprint first is optional (the next section). No administrator password is needed: Petalock goes into your own user folder. If Petalock is running, setup asks you to quit it from its icon by the clock, with Retry and Cancel; it never closes Petalock itself. If GitHub shows an error instead of downloading, go back and use the download page.</p>
 <p>Setup shows what it will do on one screen. Choose Install. Petalock always goes in its own folder inside your user folder (Programs, in your Local AppData folder); Setup has no folder to choose, which keeps other accounts on the PC from changing the program. If Setup stops and says Petalock’s folder can’t be used, close Petalock and any window showing that folder, remove Petalock from Installed apps if it is listed, then run Setup again. When it has finished, you can open Petalock from that screen or from the Start menu.</p></section>
 <section id="check-the-file"><h2>Check the file</h2>
-<p>Optional. If you downloaded the file from petalock.arielmaningas.com or Petalock’s GitHub releases, you can skip this. For a copy from anywhere else, the simplest is to download it again from the <a href="/">download page</a>; to use that copy anyway, check it first: for the version the download page offers, with the lines below; for any other version, against that release’s own fingerprint (<a href="#going-back">Going back</a>, below).</p>
+<p>Optional. If you downloaded the file from petalock.arielmaningas.com or Petalock’s GitHub releases, you can skip this. For a copy from anywhere else, the simplest is to download it again from the <a href="/download/">download page</a>; to use that copy anyway, check it first: for the version the download page offers, with the lines below; for any other version, against that release’s own fingerprint (<a href="#going-back">Going back</a>, below).</p>
 <p>Every release lists the file's fingerprint. Paste the PowerShell line from the download page; it prints True when the file matches the fingerprint published for that version. GitHub’s build record (below) is the separate check of which workflow built it.</p>
 <label class="ps-label" for="ps-line"><!--if:release-->PowerShell line to check the file, for version {{version}}<!--/if--><!--if:soon-->PowerShell line to check the file, for the first release<!--/if--></label>
 <textarea id="ps-line" class="code m" readonly rows="3" spellcheck="false">{{ps_line}}</textarea>
@@ -46,7 +46,7 @@
 <section id="the-warnings"><h2>The warnings</h2>
 <p>An unsigned, new file may get warnings from your browser and from Windows. They mean Windows doesn't know the file yet, not that it found something wrong; the exact words may differ on your PC. A matching fingerprint shows the file matches the one we published. It does not mean no security product will object to it.</p>
 <p class="stop"><strong>Stop and delete the file if your browser or a security product says it found malware or a virus, or if Windows asks for administrator permission in any form (a password or a Yes/No prompt): setup never needs it.</strong></p>
-<p>Your browser may say the file isn't commonly downloaded: choose to keep it, and only for that notice. Windows may show “Windows protected your PC”, saying it prevented an unrecognized app from starting. If any check you ran on this file failed, don’t run it: delete it. Otherwise, if the file came from the <a href="/">download page</a> or Petalock’s GitHub releases, or it printed True in the check above, choose More info, then Run anyway, for that screen only.</p>
+<p>Your browser may say the file isn't commonly downloaded: choose to keep it, and only for that notice. Windows may show “Windows protected your PC”, saying it prevented an unrecognized app from starting. If any check you ran on this file failed, don’t run it: delete it. Otherwise, if the file came from the <a href="/download/">download page</a> or Petalock’s GitHub releases, or it printed True in the check above, choose More info, then Run anyway, for that screen only.</p>
 <p>If Smart App Control is on, Windows may block Petalock with no Run anyway option. This preview can’t run on that PC until Petalock is signed; we don’t suggest turning Smart App Control off for it.</p></section>
 <section id="internet-and-webview2"><h2>Internet and WebView2</h2>
 <p>Setup goes online only when Microsoft Edge WebView2 is missing, to get it from Microsoft. Windows 11 includes it. Microsoft installs a shared WebView2 Runtime that other apps use too; Petalock’s uninstall leaves it installed. If setup’s download fails, install Microsoft’s official “Evergreen Standalone” WebView2 Runtime from Microsoft’s website, then run setup again. What the WebView2 installer itself changes on the PC is Microsoft’s, not Petalock’s.</p>
@@ -80,7 +80,7 @@
 <p><strong>Copies Windows makes.</strong> Windows may write secrets to its own files, such as the pagefile, the hibernation file, crash dumps and the print queue. Turn on full-disk encryption (BitLocker on Windows Pro and above, or Device encryption on PCs that have it).</p>
 <p><strong>Other programs.</strong> Any program running as you can read the clipboard while a copy is on it. A file you open with another program may be copied by that program.</p></section>
 <section id="update"><h2>Update</h2>
-<p>Install the new version over the old one. Your vaults, settings and “start with Windows” stay as they are. Petalock doesn’t update itself or tell you about new versions: check the <a href="/">download page</a> or the <a href="{{releases_url}}">releases list</a>.</p></section>
+<p>Install the new version over the old one. Your vaults, settings and “start with Windows” stay as they are. Petalock doesn’t update itself or tell you about new versions: check the <a href="/download/">download page</a> or the <a href="{{releases_url}}">releases list</a>.</p></section>
 <section id="uninstall"><h2>Uninstall</h2>
 <p>Before you uninstall, note where your vaults are: new vaults go in %USERPROFILE%\Petalock Vaults\, and a vault you made somewhere else stays there. Finish any restore that is in progress, because you need Petalock for both.</p>
 <p>Open Settings, then Apps, then Installed apps, find Petalock and choose Uninstall: the program and the temporary copies of opened files go; your vaults stay where they are.</p>

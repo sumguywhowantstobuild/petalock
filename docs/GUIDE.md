@@ -8,8 +8,7 @@ This is the text of the guide page, https://petalock.arielmaningas.com/guide/, w
 kept the same; the page's own file is `site/guide/index.html`, where the PowerShell lines carry the current release's
 version and fingerprint.
 
-Petalock is an early preview: it is unsigned and has not been independently audited. Please don't keep your real
-passwords in it yet.
+Petalock is an early preview: it is unsigned and has not been independently audited. No independent audit is planned.
 
 Get Petalock only from petalock.arielmaningas.com or github.com/sumguywhowantstobuild/petalock.
 
@@ -17,10 +16,10 @@ Windows 11, 64-bit is the only tested setup. Windows 10 (64-bit) should work but
 
 ## Install
 
-Get the installer from the [download page](https://petalock.arielmaningas.com/) and open it. Checking its fingerprint
-first is optional (the next section). No administrator password is needed: Petalock goes into your own user folder. If
-Petalock is running, setup asks you to quit it from its icon by the clock, with Retry and Cancel; it never closes
-Petalock itself.
+Get the installer from the [download page](https://petalock.arielmaningas.com/download/) and open it. Checking its
+fingerprint first is optional (the next section). No administrator password is needed: Petalock goes into your own user
+folder. If Petalock is running, setup asks you to quit it from its icon by the clock, with Retry and Cancel; it never
+closes Petalock itself. If GitHub shows an error instead of downloading, go back and use the download page.
 
 Setup shows what it will do on one screen. Choose Install; to put Petalock in another folder, open Options first. When it
 has finished, you can open Petalock from that screen or from the Start menu.
@@ -29,7 +28,7 @@ has finished, you can open Petalock from that screen or from the Start menu.
 
 Optional. If you downloaded the file from petalock.arielmaningas.com or Petalock's GitHub releases, you can skip this.
 For a copy from anywhere else, the simplest is to download it again from the
-[download page](https://petalock.arielmaningas.com/); to use that copy anyway, check it first: for the version the
+[download page](https://petalock.arielmaningas.com/download/); to use that copy anyway, check it first: for the version the
 download page offers, with the lines below; for any other version, against that release's own fingerprint (Going back,
 below).
 
@@ -77,8 +76,8 @@ administrator permission in any form (a password or a Yes/No prompt): setup neve
 Your browser may say the file isn't commonly downloaded: choose to keep it, and only for that notice. Windows may show
 "Windows protected your PC", saying it prevented an unrecognized app from starting. If any check you ran on this file
 failed, don't run it: delete it. Otherwise, if the file came from the
-[download page](https://petalock.arielmaningas.com/) or Petalock's GitHub releases, or it printed True in the check
-above, choose More info, then Run anyway, for that screen only.
+[download page](https://petalock.arielmaningas.com/download/) or Petalock's GitHub releases, or it printed True in the
+check above, choose More info, then Run anyway, for that screen only.
 
 If Smart App Control is on, Windows may block Petalock with no Run anyway option. This preview can't run on that PC until
 Petalock is signed; we don't suggest turning Smart App Control off for it.
@@ -177,8 +176,9 @@ program may be copied by that program.
 ## Update
 
 Install the new version over the old one. Your vaults, settings and "start with Windows" stay as they are. Petalock
-doesn't update itself or tell you about new versions: check the [download page](https://petalock.arielmaningas.com/) or
-the [releases list](https://github.com/sumguywhowantstobuild/petalock/releases).
+doesn't update itself or tell you about new versions: check the
+[download page](https://petalock.arielmaningas.com/download/) or the
+[releases list](https://github.com/sumguywhowantstobuild/petalock/releases).
 
 ## Uninstall
 

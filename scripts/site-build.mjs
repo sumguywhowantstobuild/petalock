@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Builds the public site (Plan 5, Task 6): the download page, the guide and the not-found page, from the templates in site/
-// and the one published release that site/release.json names.
+// Builds the public site (Plan 5, Tasks 6 and 13j): the landing page (/), the download page (/download/), the start page
+// (/download/start/), the guide and the not-found page, from the templates in site/ and the one published release that
+// site/release.json names, and the four screenshots the landing page shows, from docs/images/ beside site/.
 //
 //   node scripts/site-build.mjs [--site <folder>] [--out <folder>] [--verified-from <folder>]     defaults: site/ and target/site/
 //
@@ -17,8 +18,10 @@
 // followed by hand to GitHub's release-storage hosts only. Any other release.json, any answer that is not as described, a
 // sidecar for other bytes: the build stops with the reason and writes nothing, so a deploy of it leaves the last good page
 // live. The output folder must not hold anything yet; the pages are written beside it and moved into place only when all
-// of them are made. Only the three templates, the style sheet, `_headers`, two fonts and their two licences are read from
-// site/, each as a regular file (never a link).
+// of them are made. Only the five templates, the style sheet, `_headers`, two fonts and their two licences are read from
+// site/, and the four named screenshots from `<site>/../docs/images/`, each as a regular file (never a link) in real
+// folders (no link or junction on the way). The start page holds the one `<meta http-equiv="refresh">` of the site, in the
+// release state only, to the same verified installer address the download page's button uses.
 //
 // Exit status: 0 built, 1 refused (the reason on stderr), 2 not understood. The GitHub token (GITHUB_TOKEN, optional: the
 // repository is public) is only ever a request header to api.github.com and is masked in any message.
@@ -35,6 +38,8 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 /** The one repository the site offers downloads from. */
 export const REPOSITORY = "sumguywhowantstobuild/petalock";
 const GITHUB = `https://github.com/${REPOSITORY}`;
+/** The maker's GitHub profile: the landing page's one link to a place that is not the repository. */
+const PROFILE = `https://github.com/${REPOSITORY.split("/")[0]}`;
 
 /** A reason the build stops; nothing was written. */
 export class SiteBuildRefused extends Error {}
@@ -272,7 +277,9 @@ export const attestationAlternative = () => `gh attestation verify $f ${ATTEST_P
 // ---------------------------------------------------------------------------------------------------------------------
 // The pages
 
-const PAGES = ["index.html", "guide/index.html", "404.html"];
+const PAGES = ["index.html", "download/index.html", "download/start/index.html", "guide/index.html", "404.html"];
+/** The screenshots the landing page shows: read from `docs/images/` (the README's own pictures) and published under `img/`. */
+const IMAGES = ["vault.png", "item.png", "files.png", "backup.png"];
 const PLACEHOLDER_FILE = "Petalock_<version>_x64-setup.exe";
 
 const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -283,6 +290,7 @@ function variables(release) {
     repo_url: GITHUB,
     releases_url: `${GITHUB}/releases`,
     security_url: `${GITHUB}/blob/main/SECURITY.md`,
+    profile_url: PROFILE,
   };
   const raw = {
     picture_hero: heroPicture(),
@@ -298,6 +306,8 @@ function variables(release) {
       text: {
         ...links,
         notes_url: links.releases_url,
+        // the landing page's download button: before the first release the download page itself (it says "Coming soon")
+        get_url: "/download/",
         ps_line: powershellLine({ path: downloadsPath(PLACEHOLDER_FILE), fingerprint: "<fingerprint>" }),
         ps_alt: powershellAlternative({ fingerprint: "<fingerprint>" }),
         gh_line: attestationLine(PLACEHOLDER_FILE),
@@ -314,6 +324,8 @@ function variables(release) {
       date: release.date,
       file: release.file,
       download_url: publicUrl(release.tag, release.file),
+      // the landing page's download button: the start page, which starts the verified download by itself
+      get_url: "/download/start/",
       notes_url: `${GITHUB}/releases/tag/${release.tag}`,
       ps_line: powershellLine({ path: downloadsPath(release.file), fingerprint: release.fingerprint.toUpperCase() }),
       ps_alt: powershellAlternative({ fingerprint: release.fingerprint.toUpperCase() }),
@@ -350,40 +362,61 @@ function requireRealSiteFolder(siteDir) {
     refuse("the site folder is missing");
   }
   if (!stat.isDirectory()) refuse(`the site folder ${siteDir} is not a regular folder (a link, a junction or a file)`);
+  // the folder that holds site/ also holds docs/images/ (the screenshots): if it were a link or junction, every check below it
+  // (site, docs, images, each file) would be followed into another tree and pass, so it is checked before either tree is read
+  const shared = join(siteDir, "..");
+  try {
+    stat = lstatSync(shared);
+  } catch {
+    refuse("the folder that holds site/ and docs/ is missing");
+  }
+  if (!stat.isDirectory()) refuse(`the folder that holds site/ and docs/ (${shared}) is not a regular folder (a link, a junction or a file)`);
 }
 
-/** The bytes of `site/<path>`, which must be a regular file in real folders: a missing file, a folder or a link is refused. */
-function readRegular(siteDir, path) {
+/**
+ * The bytes of `<base>/<path>`, which must be a regular file in real folders: a missing file, a folder or a link is refused.
+ * `label` names the base in a message (`site`, or `docs`'s parent: none); `base` itself is checked by the caller.
+ */
+function readRegular(base, path, label = "site") {
   const parts = path.split("/");
-  let at = siteDir;
+  const named = (p) => (label === "" ? p : `${label}/${p}`);
+  let at = base;
   for (const folder of parts.slice(0, -1)) {
     at = join(at, folder);
     let stat;
     try {
       stat = lstatSync(at);
     } catch {
-      refuse(`site/${parts.slice(0, parts.indexOf(folder) + 1).join("/")} is missing or not a regular folder`);
+      refuse(`${named(parts.slice(0, parts.indexOf(folder) + 1).join("/"))} is missing or not a regular folder`);
     }
-    if (!stat.isDirectory()) refuse(`site/${parts.slice(0, parts.indexOf(folder) + 1).join("/")} is not a regular folder (a link or a file)`);
+    if (!stat.isDirectory()) refuse(`${named(parts.slice(0, parts.indexOf(folder) + 1).join("/"))} is not a regular folder (a link or a file)`);
   }
   let stat;
   try {
     stat = lstatSync(join(at, parts.at(-1)));
   } catch {
-    refuse(`site/${path} is missing or not a regular file`);
+    refuse(`${named(path)} is missing or not a regular file`);
   }
-  if (!stat.isFile()) refuse(`site/${path} is missing or not a regular file (it is a link or a folder)`);
+  if (!stat.isFile()) refuse(`${named(path)} is missing or not a regular file (it is a link or a folder)`);
   return readFileSync(join(at, parts.at(-1)));
 }
 
-/** Every file of the site as `Map(path -> Buffer)`: the three pages filled for `release` (or null: Coming soon), and the six copied files. */
+/**
+ * Every file of the site as `Map(path -> Buffer)`: the five pages filled for `release` (or null: Coming soon), the six copied
+ * files, and the four screenshots, read from `<site>/../docs/images/` with the same checks as the site's own files (real
+ * folders all the way, each a regular file) and published as `img/<name>`.
+ */
 export function renderSite({ siteDir, release }) {
   requireRealSiteFolder(siteDir);
   const files = new Map();
   const vars = variables(release);
   const state = release === null ? "soon" : "release";
-  for (const page of PAGES) files.set(page, Buffer.from(renderTemplate(readRegular(siteDir, page).toString("utf8"), vars, state)));
   for (const name of COPIED) files.set(name, readRegular(siteDir, name));
+  // The pages name the style sheet by its content (`/styles.css?v=<12 hex>`): Cloudflare Pages lets browsers keep it for
+  // 4 hours, so a changed sheet at an unchanged address would reach recent visitors with the new pages and the old styles.
+  vars.text.style_version = sha256(files.get("styles.css")).slice(0, 12);
+  for (const page of PAGES) files.set(page, Buffer.from(renderTemplate(readRegular(siteDir, page).toString("utf8"), vars, state)));
+  for (const name of IMAGES) files.set(`img/${name}`, readRegular(join(siteDir, ".."), `docs/images/${name}`, ""));
   return files;
 }
 
