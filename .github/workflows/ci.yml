@@ -53,8 +53,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.heavy == 'true'
     # Windows is the shipped target; Linux compiles and tests the portable file code too.
-    # Images are pinned so CI changes only when we bump them; the label keeps the check name
-    # (required by branch protection) the same across bumps.
+    # Images are pinned so CI changes only when we bump them; the label keeps the job name (which the
+    # release guard's CI_JOBS lists) the same across bumps.
     strategy:
       fail-fast: false
       matrix:
@@ -67,8 +67,8 @@ jobs:
             # The desktop app is Windows-only; building it on Linux would need WebKitGTK for nothing.
             packages: --workspace --exclude petalock-desktop
     runs-on: ${{ matrix.os }}
-    # The Windows run also builds the UI and a release build of the app. A pull request's first run has no cache
-    # (branch caches do not reach it) and compiles everything, which has run past 45 minutes.
+    # The Windows run also builds the UI and a release build of the app, in about 11 minutes with main's cache (pull
+    # requests restore it; only main saves it). Without it everything compiles, about 7 minutes more.
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -211,8 +211,8 @@ jobs:
         run: node --test scripts/site.test.mjs
 
   # End-to-end tests on the real app: the shipped (release) build, driven through tauri-driver and the image's Edge
-  # WebDriver. Not a required check (branch protection is not changed): a failure shows on the run and is fixed
-  # first, but it does not block a merge. After the Rust job, so a build that is already broken is not built again.
+  # WebDriver. The CI gate needs it, so a failure blocks the merge. After the Rust job, so a build that is already broken
+  # is not built again.
   # The job runs elevated, where WebView2 ignores the driver's settings: the driven launches get WebView2's machine policy
   # for petalock.exe instead, set and removed around each one (e2e/lib/app.mjs).
   e2e:
@@ -220,7 +220,7 @@ jobs:
     needs: [plan, rust]
     if: needs.plan.outputs.heavy == 'true'
     runs-on: windows-2025-vs2026
-    # A first run has no cache and builds the app from nothing.
+    # Without main's cache (a first run, or a cache miss) the app builds from nothing.
     timeout-minutes: 60
     env:
       # The marker only this job sets: it skips the swap of a fresh runner's state and allows the clipboard steps. The
@@ -290,10 +290,10 @@ jobs:
           overwrite: true
 
   # The installer, built from this commit and smoke-tested on the bytes that were built (install, upgrade, uninstall, in
-  # a clean per-user setup). Not a required check yet (branch protection is not changed): a failure shows on the run and is
-  # fixed first. Side by side with the Rust job, not after it: the installer's result comes in about 25 minutes instead of
-  # after the 47-minute Rust job, and a commit that fails the Rust job is still red, so it is not released. The workflow it
-  # calls is read-only and is the one the release uses too, so the installer that ships is the one that was tested.
+  # a clean per-user setup). The CI gate needs it, so a failure blocks the merge. Side by side with the Rust job, not after
+  # it: it is the longest job (about 17 minutes) and waiting for Rust would add Rust's time to every run; a commit that
+  # fails the Rust job is still red, so it is not released. The workflow it calls is read-only and is the one the release
+  # uses too, so the installer that ships is the one that was tested.
   installer:
     name: Installer
     needs: plan
