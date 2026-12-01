@@ -1,7 +1,7 @@
 //! The large-file check (spec 5.5): a file of 4 GiB + 1 byte goes into a vault and comes
 //! back out byte for byte, while memory stays flat. It writes about 12 GiB and takes
 //! minutes, so it only runs when asked for:
-//! `cargo test --release --locked -p petalock-core --features test-internals --test large_file -- --ignored --nocapture`
+//! `cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test large_file -- --ignored --nocapture`
 
 use petalock_core::Vault;
 use petalock_core::blob::{CancelToken, NoJournal, NoProgress, Progress};
@@ -235,7 +235,7 @@ fn cancel_latency<T: Send>(
 /// against none, the best of four runs each, the order alternating), and how long a cancel takes to
 /// land while importing and while saving a copy. Slow and heavy (about 12 GiB of disk), so it runs on
 /// purpose:
-/// `cargo test --release --locked -p petalock-core --features test-internals --test large_file progress_ -- --ignored --nocapture`
+/// `cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test large_file progress_ -- --ignored --nocapture`
 #[test]
 #[ignore = "writes about 12 GiB and takes minutes; run it on purpose"]
 fn progress_cost_and_cancel_latency_3_gib() {

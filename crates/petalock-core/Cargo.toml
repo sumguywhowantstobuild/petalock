@@ -56,6 +56,11 @@ required-features = ["test-internals"]
 name = "properties"
 required-features = ["test-internals"]
 
+# One test, alone in its own process: the proof that a build with the feature but without the floor switch calibrates.
+[[test]]
+name = "real_calibration"
+required-features = ["test-internals"]
+
 [[test]]
 name = "vault_lifecycle"
 required-features = ["test-internals"]

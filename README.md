@@ -129,7 +129,7 @@ cargo test -p petalock-core --locked --features test-internals   # every engine 
 To run the app, use `cargo tauri dev` from `crates/petalock-desktop` (the Tauri command-line tool is
 in [docs/SETUP.md](docs/SETUP.md#desktop-app-tauri)).
 
-The same checks that CI runs on every push, all in one command that runs them side by side where it can:
+The same checks that CI runs on every pull request and every push to `main`, all in one command that runs them side by side where it can:
 
 ```
 node scripts/check.mjs       # add --no-scan to leave out the security scan
@@ -158,10 +158,14 @@ Three checks are slow, so they only run when asked (always in release mode, the 
 # 5 000 items: unlock and search must stay fast
 cargo test --release --locked -p petalock-core --test search -- --ignored --nocapture
 # a file of 4 GiB + 1 byte goes in and out unchanged while memory stays flat
-cargo test --release --locked -p petalock-core --features test-internals --test large_file -- --ignored --nocapture
+cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test large_file -- --ignored --nocapture
 # the same file goes through backup, test, restore and export, and comes out unchanged
-cargo test --release --locked -p petalock-core --features test-internals --test backup_large -- --ignored --nocapture
+cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test backup_large -- --ignored --nocapture
 ```
+
+The two engine checks carry `--config profile.release.debug-assertions=true` because the engine refuses to build the
+`test-internals` feature in a release build, so no build that ships can hold the test-only code. The setting keeps the
+optimised build and turns debug assertions on for it.
 
 The large-file check writes about 12 GiB of temporary files and can take minutes. The backup check needs about 9 GiB
 of free disk space at its peak (it deletes what it no longer needs as it goes) and took about a minute on a fast SSD.
@@ -193,8 +197,8 @@ The design asks for five things before a release counts as "reviewed"
 
 | # | Condition | Today |
 |---|---|---|
-| 1 | All tests pass in CI, the security tests included | Every push runs them. For a release, its record names the CI run on its exact commit and every job's result. |
-| 2 | The security scan (gitleaks, semgrep, osv-scanner) is clean, or each finding is triaged in writing | Every push runs it. Each accepted finding is written down with its reason and an expiry date (`osv-scanner.toml`); a release's record lists each one's disposition. |
+| 1 | All tests pass in CI, the security tests included | Every pull request and every push to `main` runs them. For a release, its record names the CI run on its exact commit and every job's result. |
+| 2 | The security scan (gitleaks, semgrep, osv-scanner) is clean, or each finding is triaged in writing | Every pull request and every push to `main` runs it. Each accepted finding is written down with its reason and an expiry date (`osv-scanner.toml`); a release's record lists each one's disposition. |
 | 3 | Every change merged through a pull request, with a Greptile review (an automated code reviewer) and the owner's approval | `main` takes changes only through pull requests with the required checks green. For a release, its record lists each pull request since the last record, with its review and approval, and any exception. |
 | 4 | A written walk-through of `SECURITY.md` against the code, checking R1 to R7, signed off before each release | Not done yet: it is done for each release candidate, against its exact commit, in its record. |
 | 5 | This README states plainly that Petalock has not been independently audited | Holds: see the status at the top. |
