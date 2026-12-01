@@ -107,7 +107,7 @@ Geist Mono from the site's own files, the engraved three-petal picture, the same
 `Petalock` (the mark and name, linking to `/`), then Download (`/download/`), Guide (`/guide/`), Source code (the
 repository). On a phone today "Source code" is hidden (`.hide-s`); Ariel saw it missing (parked 2026-12-01). From 640 px
 down the bar becomes two rows: the mark and name on the first, the three links on the second (gap 22 px, 15 px type).
-All three links show at every width on all four pages; `.hide-s` is removed. The current page's link is underlined
+All three links show at every width on all five pages; `.hide-s` is removed. The current page's link is underlined
 (`aria-current="page"`); on the landing page that is the brand link, which is not underlined (the brand is never
 underlined).
 
@@ -127,14 +127,18 @@ underlined).
 9. **Footer:** the mark and name; links Download, Guide, Source code, Security policy (the download page's name for the
    same SECURITY.md link); the licence line, the maker, and the site note.
 
-**Where things point:** every download button on this page goes to `/download/`, never to the installer. The download
-page keeps the maker, the "unsigned" disclosure and the expected warnings before its button (Plan 5's decision 1); a
-direct installer link here would skip them. "Read the guide" goes to `/guide/`. The "How it's built" links go to
+**Where things point:** with a release, every download button on this page goes to `/download/start/` (the start
+page, below), which starts the download by itself and shows the expected warnings while it downloads. Nothing on this
+page links the installer itself: a direct link would download with no help on screen. Ariel chose this over two clicks
+(2026-12-01: "Isn't that kind of off? Like it should download automatically after the visitor clicked it?", then
+option C, "As recommended"); it changes Plan 5's decision 1 from "the warnings before the button" to "the warnings on
+screen while it downloads" for this path, while the download page itself keeps its warnings before its own button.
+"Read the guide" goes to `/guide/`. The "How it's built" links go to
 `https://github.com/sumguywhowantstobuild/petalock/blob/main/SECURITY.md#<anchor>` for the anchors named below; the
 site's tests check each anchor exists in SECURITY.md as a heading.
 
 **Before the first release** (`site/release.json` is exactly `{"tag": null}`): the meta line ends "The first preview
-isn't out yet." and the buttons stay links to `/download/`, whose own page shows "Coming soon". With a release: "Free and
+isn't out yet." and the download button links to `/download/`, whose own page shows "Coming soon". With a release: "Free and
 open source · Version {{version}} · Windows 11, 64-bit", the version from the same verified release the download page
 uses. Nothing else changes.
 
@@ -198,7 +202,7 @@ Word for word; the site's tests check them. `·` is the middle dot the site alre
     known limits are written down. Costs: It is not an audit, and says so. → Honest limits (`#honest-limits`)
 - **Maker:** Made by Ariel Maningas (the name links to `https://github.com/sumguywhowantstobuild`)
 - **Footer line:** Free and open source (MIT). Made by Ariel Maningas. This site runs no scripts and loads nothing from
-  other sites.
+  other sites; the installer itself downloads from GitHub.
 
 Every claim above is from README.md or SECURITY.md as they stand on 2026-12-01 (protections R1 to R3, "does not protect
 against", "Honest limits", "How this is checked"); a change to those documents that contradicts a line here changes the
@@ -211,6 +215,54 @@ Reveal", "Close-up: a login's attached files, each with Open and Save a copy", "
 Restore in Settings". The tour headings' wording carries the meaning, so the close-ups add detail, not new claims. The
 icons, the band and the petal marks are decorative (`aria-hidden`).
 
+## The start page (`/download/start/`)
+
+A short page that starts the download by itself and keeps the help on screen while it happens. Template
+`site/download/start/index.html`, served at `/download/start/`. Drawn as `plan5-landing/out/start.html` (by
+`plan5-landing/build-start.mjs <built site> <out file>`, from a site built with `node scripts/site-build.mjs`; release
+state with example values).
+
+- **How the download starts, with no script:** in the release state only, the page's `<head>` holds
+  `<meta http-equiv="refresh" content="0;url={{download_url}}">`, the same verified installer address the download page's
+  button uses (`publicUrl(tag, file)`, GitHub's release download, which redirects to GitHub's file storage). When GitHub
+  answers with the file as an attachment and the browser accepts the download, it downloads and the page stays on
+  screen. The Content Security
+  Policy has no rule for this (the site still runs no script), so `_headers` is unchanged. Delay 0: a page that changes
+  by itself after a delay fails the accessibility check (axe `meta-refresh`), and the page is drawn either way, since the
+  download does not leave it. Reloading the page downloads it again; that is accepted. If GitHub ever answers with an
+  error page instead (a file removed after the release was checked: the deploy run checks the file is there each time
+  it publishes), that page replaces this one and the browser's Back returns to the landing page, one click from the
+  download page. The guide's install section says the same in one line: "If GitHub shows an error instead of
+  downloading, go back and use the download page."
+- **Search engines and link previews:** `<meta name="robots" content="noindex">` keeps the page out of search results.
+  It does not stop a program that follows refreshes from requesting the installer; that is accepted, as nothing but the
+  public installer is requested.
+- **The look:** the guide's short blue header (its engraving, the top bar), then one paper column (760 px) and the
+  footer, as on the guide. In the top bar "Download" is drawn as the current section but carries no `aria-current`
+  (this page is not `/download/`); the five-page top-bar rule allows none on this page, as on the not-found page. The
+  blue area looks as drawn, but in the page's structure the `<header>` holds only the top bar, and the blue area with
+  the heading, the version line and the fallback link is the first part of `<main>`, so "Skip to content" lands on
+  them.
+- **The words**, word for word (tests check them):
+  - Title: Petalock: your download is starting (before the first release: Petalock: the first preview isn't out yet)
+  - Heading: Your download is starting
+  - Under it: Petalock {{version}} for Windows 11, 64-bit · {{size}}. Didn't start? Download it here. ("Download it
+    here" links `{{download_url}}`.)
+  - Pill: Early preview · Unsigned and not independently audited. (the download page's own pill)
+  - "Before you open it": the download page's "Open it" step, its paragraphs word for word, with one change: "it printed
+    True in step 2" reads "it printed True in step 2 on the download page", "step 2 on the download page" linking
+    `/download/#check`. A test checks the rest matches the download page's step exactly, so the two can't drift.
+  - "Check the file first (optional)": If this download came from petalock.arielmaningas.com or Petalock's GitHub
+    releases, you can skip this. A copy you got anywhere else: download it again from here, or check it against the
+    fingerprint for its version before you open it. Step 2 on the download page shows how, in about a minute. ("Step 2
+    on the download page" links `/download/#check`.)
+  - Last line: Back to the download page · Read the guide
+- **Before the first release** the page is still built (the build makes every page in both states) but holds no
+  refresh: heading "The first preview isn't out yet", the line "When it is, this page starts the download.", and a
+  button "Go to the download page" to `/download/`. Nothing links to it then.
+- **What doesn't change:** the download page's own buttons still download directly, after its warnings; the guide, the
+  README and the app keep linking the download page.
+
 ## The other pages
 
 - **Download page:** moves from `site/index.html` to `site/download/index.html`, served at `/download/`. Its steps and
@@ -221,7 +273,9 @@ icons, the band and the petal marks are decorative (`aria-hidden`).
   of "… Petalock's code yet. …": "yet" suggests an audit is coming, which SECURITY.md ("none is planned", spec 11) and
   the landing page say it isn't, and the two pages are one click apart (**my call**, from the builder check; its word
   test changes with it).
-- **Guide:** "download page" links go to `/download/`; the top bar as above.
+- **Guide:** "download page" links go to `/download/`; the top bar as above; its install section (and the same section
+  of `docs/GUIDE.md`) gains "If GitHub shows an error instead of downloading, go back and use the download page.", in
+  the guide's word test.
 - **Not-found page:** its first button reads "Go to the download page" and goes to `/download/`; the second stays "Read the
   guide". The top bar as above.
 - **Outside the site:** `docs/GUIDE.md`'s four "download page" links and the README's link become
@@ -244,12 +298,13 @@ icons, the band and the petal marks are decorative (`aria-hidden`).
   audit. The guide's word test (`"Petalock is an early preview: it is unsigned and has not been independently
   audited."`) still holds and gains "No independent audit is planned."; a new test checks that neither "Don't store
   real passwords in it yet" nor "Please don't keep your real passwords in it yet" appears, in whitespace-collapsed text,
-  on any of the four built pages in both release states or in README.md, CHANGELOG.md, SECURITY.md and `docs/GUIDE.md`
+  on any of the five built pages in both release states or in README.md, CHANGELOG.md, SECURITY.md and `docs/GUIDE.md`
   (design documents, which quote it, are not checked).
 - **Documents that describe the site:** SECURITY.md "How this is checked" ("The site's tests check the download page's
   and the guide's words …") names the landing page too; RELEASING.md's step that opens the live page, and the live
-  checks in `docs/releases/TEMPLATE.md`, name the landing page and `/download/` beside the guide and the not-found page;
-  the header comments of `scripts/site-build.mjs` ("Only the three templates …") and `site/styles.css` say four pages
+  checks in `docs/releases/TEMPLATE.md`, name the landing page, `/download/` and `/download/start/` beside the guide and
+  the not-found page, and the template gains the start page's by-hand try in Edge, Chrome and Firefox;
+  the header comments of `scripts/site-build.mjs` ("Only the three templates …") and `site/styles.css` say five pages
   and the images.
 - **No old links break:** no release has been published, so nothing outside this repository points at the download page
   except the address itself, which now opens the landing page, one click from the download page. No redirect file is
@@ -257,8 +312,8 @@ icons, the band and the petal marks are decorative (`aria-hidden`).
 
 ## Build and files
 
-- **Templates:** `site/index.html` becomes the landing page; `site/download/index.html` is the download page;
-  `site/guide/index.html` and `site/404.html` stay. The build's page list grows from three to four.
+- **Templates:** `site/index.html` becomes the landing page; `site/download/index.html` is the download page; `site/download/start/index.html` is the start page;
+  `site/guide/index.html` and `site/404.html` stay. The build's page list grows from three to five.
 - **Screenshots:** the build copies the four named files `{vault,item,files,backup}.png` from the images folder to `img/`
   in the output. One source for the README and the site, so the two can't drift (**my call**). The images folder is
   `<site>/../docs/images` (with the default `--site site/`, the repository's `docs/images/`); the build applies to it
@@ -291,12 +346,26 @@ Not built now: until then the stage shows the screenshot.
 The task that builds this owns the tests, in the site's existing test files:
 
 - **Words:** every line in "The words" checked word for word on the built landing page, in both release states.
-- **Links:** every link on the four pages resolves: internal ones to a file in the built folder (`/download/`,
+- **Links:** every link on the five pages resolves: internal ones to a file in the built folder (`/download/`,
   `/guide/`, each in-page anchor), the five SECURITY.md anchors to headings that exist, no `href` on the landing page
-  contains `/releases` (so nothing on it reaches an installer), and it has at least one link to `/download/`. The
-  download page's existing tests run against `/download/`.
-- **Nothing from elsewhere, and the headers:** as today, now including the landing page and `img/`.
-- **In a real browser** (the site browser test), on all four pages at 1280×800 and 390×844, light and dark: no
+  contains `/releases` (so nothing on it reaches an installer); with a release its download button links
+  `/download/start/`, before the first release `/download/`. The download page's existing tests run against
+  `/download/`.
+- **The start page:** its words checked word for word in both release states; with a release, exactly one
+  `<meta http-equiv="refresh">`, its delay 0 and its address exactly the download page's installer address, and "Download
+  it here" linking the same address; before the first release, no refresh and no installer address anywhere on it;
+  `noindex` in both; its "Before you open it" paragraphs equal to the download page's "Open it" step apart from the
+  one named change; the installer address appears on no page but the download page and the start page; before the
+  first release no built page links `/download/start/`; the before-release title and heading each exactly as written
+  above; no `aria-current` on the start page.
+- **Nothing from elsewhere, and the headers:** as today, now including the landing page, the start page and `img/`.
+  The static guard is given the state and, with a release, the expected `publicUrl(tag, file)` from the verified
+  release: it allows exactly one `<meta http-equiv="refresh">` in the whole release build, in the start page's `<head>`,
+  with exactly that address, and none anywhere in the before-release build. Planted faults that must fail: a wrong
+  address, a second refresh, a refresh on another page. The guard's existing assertions follow the five pages: all
+  five output paths pinned in both states (in place of `counted.pages, 3`), and its download-page drawing check reads
+  `download/index.html`.
+- **In a real browser** (the site browser test), on all five pages at 1280×800 and 390×844, light and dark: no
   sideways scroll, all three top-bar links visible (the phone fix), and the axe check passing with its skipped count
   recorded.
 - **In a real browser, the landing page only** (`/`), light and dark: the opening's image without `loading="lazy"` and
@@ -310,7 +379,22 @@ The task that builds this owns the tests, in the site's existing test files:
   the close-up boxes' 2 px borders. Whether each close-up shows its named buttons readably is looked at by eye on the
   built landing page at 390 wide, when it is built and whenever a screenshot is replaced, since matching numbers can't
   tell.
-- **After it goes live:** the landing page, `/download/` and `/guide/` answer 200 on petalock.arielmaningas.com with the
+- **In a real browser, the start page** (release state, Chromium, the engine of Chrome and Edge): the installer
+  address is answered locally by the test the way GitHub does, a `302` to a second local origin that serves a small file
+  as an attachment under the installer's name. Starting from the landing page's download button: the start page opens,
+  the first request and the redirect are each seen, exactly one download of that name starts within 3 seconds with no
+  further click, and the address bar still shows `/download/start/` with the heading visible. Every request is recorded:
+  page resources only from the site, and off the site only the installer address and its redirect. The axe check runs
+  on this release-state page too (its refresh at delay 0 must pass). With the refresh held back by the test, the
+  fallback link starts the same download when pressed. On the live site after the first release, the same is tried by
+  hand once each in Edge, Chrome and Firefox on Windows, and written in the release record: a prompt the browser shows
+  (where to save, keep or discard) noted apart from a failure; and once in Edge with Narrator and the keyboard only:
+  the title is read out, and after the browser's download notice is dismissed the stop rules and the fallback link can
+  be reached. The existing browser load that records every request
+  (`site_loads_nothing_from_elsewhere (browser load …)`) visits the start page in its before-release state; the start
+  page shows no line of code, so like the not-found page it needs only the text font, in both of that test's font
+  checks.
+- **After it goes live:** the landing page, `/download/`, `/download/start/` and `/guide/` answer 200 on petalock.arielmaningas.com with the
   four headers exact; `/download` (no slash) reaches the download page, through Cloudflare Pages' own redirect to `/download/` or directly.
 
 ## Drawings
@@ -339,7 +423,19 @@ in the old-copy line, the tour's heading level, and exact breakpoints and lazy-l
 high) closed eight and left three partly open, with one new medium and two low; all fixed here with the reviewer's own
 smallest fixes, without a further round: the audit line matches SECURITY.md's words, the browser checks split into
 all pages and the landing page alone, all seven images are checked to load, both breakpoints are checked on each side,
-and the phone close-ups are judged on the built page. Ariel re-approved the design as it stands, 2026-12-01.
+and the phone close-ups are judged on the built page. Ariel re-approved the design as it stands, 2026-12-01. Ariel then
+added the start page (one click starts the download, the help on screen while it downloads); its review by Codex
+(Astra at high), 2026-12-01: 1 high, 4 medium, 2 low, all fixed here: the refresh at delay 0 so the accessibility check
+passes, the heading and fallback inside `<main>`, the file-check line naming the official sources again, a test path
+through GitHub's redirect and a by-hand try in Firefox too, the static guard pinned to the one verified address, the
+search-engine and footer lines saying exactly what they do, the guard's five-page details, and the before-release
+title and `aria-current`. One re-check (Astra at high) closed five and left two partly open, with one new medium and
+two low. Fixed here without a further round: "when the browser accepts the download", what happens if GitHub shows an
+error and the guide's line for it, the title and heading tested as written, and a by-hand Narrator and keyboard try.
+Parked, by weighing: a line beside the landing button saying the download starts by itself (the start page opens and
+says so at once; small gain, and it would change the approved opening words), and an HTTPS second origin in the test
+(the local test origins count as secure in the browser, and the by-hand tries on the live site cover real HTTPS;
+certificates in the test cost more than they catch). Ariel approved the start page, 2026-12-01 ("Approve start page").
 
 ## Out of scope
 
