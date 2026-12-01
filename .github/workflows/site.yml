@@ -219,3 +219,4 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: "false"
         run: node "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" pages deploy "$RUNNER_TEMP/site" --project-name petalock-site --branch main --commit-hash "$GITHUB_SHA"
+# CI try: a site workflow comment, never merged.
