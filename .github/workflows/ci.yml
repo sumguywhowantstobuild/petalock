@@ -297,7 +297,7 @@ jobs:
   installer:
     name: Installer
     needs: plan
-    if: needs.plan.outputs.heavy == 'true'
+    if: needs.plan.outputs.heavy == 'yes'
     uses: ./.github/workflows/build-installer.yml
     with:
       source: ${{ github.sha }}
