@@ -119,6 +119,9 @@ use crate::{lock, window};
 /// The main window's icons for the taskbar Windows shows, and the watch for its light or dark setting changing.
 pub mod icons;
 
+/// WebView2's environment, made by Petalock so that it can turn on WebView2's custom crash reporting.
+pub mod environment;
+
 #[cfg(test)]
 use std::cell::RefCell;
 #[cfg(test)]
