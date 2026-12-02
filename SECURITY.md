@@ -657,11 +657,16 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
   error text may quote part of it into an unwiped string before we replace it with a fixed message. *Accepted:*
   reaching it needs malformed content that was authenticated, which means a bug of ours or someone who already holds the
   vault key; guarding every field would be large and error-prone.
-- **HKDF leaves two temporary blocks.** `hkdf` 0.13 does not wipe its internal working key or its last output block. It
-  affects deriving the recovery key, the header-stamp key and the backup list's stamp key. The same goes for the hashing
-  libraries' own block buffers: computing the recovery key's checksum (SHA-256) and HKDF's HMAC step leave unwiped copies
-  of the secret they read in working memory, until something else overwrites it. *Accepted:* wiping it means hand-writing HKDF (forbidden)
-  or patching the crate; exploiting it needs a live memory read. We will upgrade when a release wipes them.
+- **Hashing and HKDF leave short-lived copies.** SHA-256's working state and the input buffers inside SHA-256 and HMAC
+  are wiped when they are done (Petalock turns that on). These copies are not:
+  - `hkdf` 0.13 does not wipe its internal working key or its output blocks, and `hmac` 0.13 does not wipe the key block
+    it builds from the key it is given. This affects deriving the recovery key, the header-stamp key and the backup
+    list's stamp key. *Accepted:* wiping them means hand-writing HKDF (forbidden) or patching the crates; exploiting them
+    needs a live memory read. We will upgrade when a release wipes them.
+  - Computing the recovery key's checksum (SHA-256) hands the hashing object on by value while it holds the secret, and
+    Rust may copy it to a new place in memory without wiping the old one (see "Wiping cannot reach every copy").
+    *Accepted:* the copy is short-lived and reading it needs a live memory read, the same as every limit in this
+    section.
 - **Titles, usernames, URLs and attached file names are not wiped.** Item titles, login usernames and URLs, the names of
   attached files (which can be revealing, such as a client's contract), and the search index built from all four (it
   holds each attached file's name as well, so a name is in memory twice, and a search result carries it to the page
