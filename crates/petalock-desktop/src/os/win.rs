@@ -69,6 +69,9 @@ use windows_sys::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
 use windows_sys::Win32::System::DataExchange::{GetClipboardData, SetClipboardData};
+use windows_sys::Win32::System::Diagnostics::Debug::{
+    GetErrorMode, SEM_NOGPFAULTERRORBOX, SetErrorMode,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Memory::{GHND, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
 use windows_sys::Win32::System::Power::{
@@ -2755,12 +2758,28 @@ fn wait_at_test_gate() {
     });
 }
 
+/// Tells Windows not to start its own error reporting for this process. Without this, a crash of Petalock makes
+/// Windows write a crash report of the process's memory (which can hold vault keys) and may send it to Microsoft. With
+/// `SEM_NOGPFAULTERRORBOX` set, tested on Windows 11 on 2026-12-02, neither a memory access violation nor Rust's abort
+/// on a fatal error made a report or an upload. It is the process's setting: threads, and child processes that don't
+/// set their own mode, inherit it. WebView2's browser process does set its own (seen 2026-12-02), so this call does not
+/// cover it; the crashes it catches go to its Crashpad, kept in Petalock's folder. The error-mode bits already set stay
+/// set. Call it first thing in `main`: a crash before it is still reported.
+pub fn stop_windows_error_reporting() {
+    // SAFETY: both calls take and return only flag bits, no pointers. Another thread changing the mode in between would
+    // be overwritten, but nothing else in the app sets it, and this runs before any other thread starts.
+    unsafe { SetErrorMode(GetErrorMode() | SEM_NOGPFAULTERRORBOX) };
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
     use std::time::Duration;
 
     use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX,
+    };
     use windows_sys::Win32::System::Power::{ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         DBT_DEVICEREMOVECOMPLETE, DBT_DEVTYP_PORT, DBT_DEVTYP_VOLUME, DEV_BROADCAST_HDR,
@@ -2774,6 +2793,102 @@ mod tests {
 
     /// The deadline for every wait in these tests: a slow or stuck window fails a test instead of hanging it.
     const WAIT: Duration = Duration::from_secs(1);
+
+    /// Puts the process's error mode back when the test ends, even if an assertion failed: the mode belongs to the
+    /// whole process, so the other tests in it must not be left with this one's.
+    struct RestoreErrorMode(u32);
+
+    impl Drop for RestoreErrorMode {
+        fn drop(&mut self) {
+            // SAFETY: takes only flags.
+            unsafe { SetErrorMode(self.0) };
+        }
+    }
+
+    /// `main` turns off Windows' crash reporting before anything else runs, so that Tauri, the single-instance hand-off
+    /// and WebView2 all start with it off. The call must be the first statement in `main`'s body, ahead of
+    /// `petalock_desktop::run()`: a comment may come before it, nothing else.
+    #[test]
+    fn main_stops_windows_error_reporting_first() {
+        let source = include_str!("../main.rs");
+        let (_, after_main) = source
+            .split_once("fn main() {")
+            .expect("main.rs has no `fn main() {`");
+        assert!(
+            !after_main.contains("fn main()"),
+            "main.rs has two `main` functions"
+        );
+        // `main`'s body: everything up to the closing brace at the start of a line, without whole-line comments.
+        let (body, _) = after_main
+            .split_once("\n}")
+            .expect("main's body has no closing brace");
+        let statements: Vec<&str> = body
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with("//"))
+            .collect();
+        assert_eq!(
+            statements.first().copied(),
+            Some("petalock_desktop::stop_windows_error_reporting();"),
+            "the call is not the first statement of `main`: {statements:?}"
+        );
+        assert_eq!(
+            statements.get(1).copied(),
+            Some("petalock_desktop::run();"),
+            "`main` does not go on to run the app: {statements:?}"
+        );
+    }
+
+    /// Turning off Windows' crash reporting sets `SEM_NOGPFAULTERRORBOX` and leaves the other error-mode bits as they
+    /// were, and a second call changes nothing more.
+    #[test]
+    fn stopping_windows_error_reporting_sets_its_bit_and_keeps_the_others() {
+        // SAFETY: only reads the process's error mode.
+        let before = unsafe { GetErrorMode() };
+        let _restore = RestoreErrorMode(before);
+        // Start from a known mode: two other bits set, the one under test clear. Read back, so a mode Windows did not
+        // take cannot make the checks below pass on nothing.
+        let others = SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX;
+        // SAFETY: takes only flags; the mode is restored at the end of the test.
+        let started = unsafe {
+            SetErrorMode(others);
+            GetErrorMode()
+        };
+        assert_eq!(
+            started & SEM_NOGPFAULTERRORBOX,
+            0,
+            "the start mode has the bit"
+        );
+        assert_eq!(
+            started & others,
+            others,
+            "the start mode lost its other bits"
+        );
+
+        stop_windows_error_reporting();
+
+        // SAFETY: only reads the process's error mode.
+        let after = unsafe { GetErrorMode() };
+        assert_eq!(
+            after & SEM_NOGPFAULTERRORBOX,
+            SEM_NOGPFAULTERRORBOX,
+            "the bit is not set"
+        );
+        assert_eq!(after & others, others, "an earlier bit was cleared");
+        assert_eq!(
+            after,
+            started | SEM_NOGPFAULTERRORBOX,
+            "it changed more than its own bit"
+        );
+
+        stop_windows_error_reporting();
+        // SAFETY: only reads the process's error mode.
+        assert_eq!(
+            unsafe { GetErrorMode() },
+            after,
+            "a second call changed the mode"
+        );
+    }
 
     /// What rfd's `MessageDialog` answers for the startup notice's buttons, read as the notice's answer: only the first
     /// button's own text means "Open the guide". The second button, the title bar's close, Esc and a dialog Windows

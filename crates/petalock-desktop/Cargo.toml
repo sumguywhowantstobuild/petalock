@@ -58,6 +58,8 @@ windows-core = { version = "0.62", default-features = false }
 # The window's and the tray's icon sizes at the screen's scaling (`os::win::icons`): `Win32_UI_HiDpi`.
 # Start with Windows (`os::win`): `Win32_System_Registry`, the current user's `Run` value and, read only, Windows' own
 # Startup on/off value for it.
+# Windows' own crash reporting turned off for this process (`os::win`): `Win32_System_Diagnostics_Debug`
+# (`SetErrorMode`, `GetErrorMode`, `SEM_NOGPFAULTERRORBOX`).
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Globalization",
@@ -69,6 +71,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_Debug",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Power",
