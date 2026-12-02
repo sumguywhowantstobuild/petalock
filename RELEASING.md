@@ -139,10 +139,50 @@ the record.
 
 In the spare standard Windows account kept for this, install the draft's downloaded installer (fingerprint checked) and,
 with made-up data only, run the checks the record lists in section 6: Quick Assist and remote desktop with "Keep out of
-screen capture" on, and a vault's USB drive unplugged. Then uninstall, so the walk-through starts clean.
+screen capture" on, a vault's USB drive unplugged, and WebView2's crash reports (below). Then uninstall with "Delete the
+application data" ticked, so the walk-through starts clean and no crash report with the made-up password stays behind.
+
+WebView2's crash reports, in that account, with no tools beyond Windows and Edge:
+
+1. Quit Petalock from its tray icon. In a normal (not administrator) PowerShell window, start the installed copy with
+   WebView2's remote debugging on, and nothing else changed (WebView2 keeps its usual data folder):
+
+   ```
+   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"
+   & "$env:LOCALAPPDATA\Programs\Petalock\petalock.exe"
+   ```
+
+   (Use the install folder setup chose, if not that one.)
+2. Type a made-up password into the unlock screen, such as `MU-crash-check-7Qx4`, and don't press Enter.
+3. In Edge, open `edge://inspect`, choose **Configure**, add `127.0.0.1:9333`, and choose **inspect** under Petalock's
+   page. In the DevTools window, turn on Settings → Experiments → "Protocol Monitor", reopen DevTools, open the Protocol
+   Monitor panel and send `Page.crash`.
+4. Check the renderer crashed: Petalock's window shows WebView2's crashed or blank page instead of the unlock screen.
+   Write down what it showed. If it didn't crash, the check hasn't run.
+5. Quit Petalock (from the tray, or Task Manager if the tray doesn't answer). Then list every file in its WebView2 folder
+   and search each crash report for the password in both the UTF-8 and UTF-16 forms:
+
+   ```
+   $dir = "$env:LOCALAPPDATA\io.github.sumguywhowantstobuild.petalock"
+   $p = "MU-crash-check-7Qx4"
+   Get-ChildItem $dir -Recurse -File -Force | Select-Object FullName, Length, LastWriteTime
+   Get-ChildItem $dir -Recurse -File -Force -Include *.dmp, *.pma | ForEach-Object {
+     $b = [IO.File]::ReadAllBytes($_.FullName)
+     $u8 = [Text.Encoding]::UTF8.GetString($b).Contains($p)
+     $u16 = [Text.Encoding]::Unicode.GetString($b).Contains($p)
+     if ($b.Length -gt 1) { $u16 = $u16 -or [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1).Contains($p) }
+     "$($_.FullName): UTF-8 $u8, UTF-16 $u16"
+   }
+   ```
+
+   If the second command prints nothing, no `.dmp` or `.pma` file was found: write "no report files" in the record,
+   beside the file list, after reading the file list for anything else that looks like a crash report (search any such
+   file the same way).
 
 - **Pass mark:** each check's result written in the record's section 6 hands-on rows; any check that can't be run has
-  the owner's written exception there.
+  the owner's written exception there. For the crash reports, the row holds what the window showed after `Page.crash`,
+  the file list, and each report's search result. A report that holds the password stops the release (the way back
+  below), unless the owner writes an accepted exception in that row.
 - **Way back:** a finding is fixed in a reviewed pull request and becomes the next candidate (step 1). The draft is
   deleted, never published.
 

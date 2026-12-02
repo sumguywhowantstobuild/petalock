@@ -18,10 +18,14 @@ and a GitHub security advisory names the versions it affects.
 
 Petalock keeps everything on your own PC, in one folder per vault. It is built so that:
 
-- **A copy of the vault folder is useless without the password or recovery key (R1).** Someone who steals the folder (a
-  stolen disk, a copied folder, a stolen backup) learns only the vault's name, the settings used to slow down password
+- **A copy of the vault folder is useless without the password or recovery key (R1).** Someone who copies the folder or
+  steals a backup learns only the vault's name, its ID, when it was created, the settings used to slow down password
   guessing, how many items and files there are, item sizes rounded up to 512-byte steps, the exact sizes of stored
-  files, and file dates. Item titles, usernames, file names and contents are all inside encrypted items.
+  files, and file dates. Item titles, usernames, file names and contents are all inside encrypted items. A stolen disk
+  or PC gives more than the vault folder unless the disk is encrypted: Petalock's list of vaults (each vault's name and
+  folder), its settings and backup dates, any opened-file copies left behind, and Windows' pagefile and hibernation file,
+  which can hold the vault key while a vault is open (see "Copies the operating system makes" below). Use full-disk
+  encryption.
 - **Changes are noticed (R2).** Changing a byte of a key slot, the header, an item or a file chunk is detected and
   refused or warned about. Swapping a file into another slot or vault is detected too.
 - **Guessing a password is slow (R3).** Each guess costs one Argon2id run of at least 64 MiB, 3 passes and 4 parallel
@@ -32,7 +36,9 @@ Petalock keeps everything on your own PC, in one folder per vault. It is built s
   bytes or more, that neither an error's message nor its debug text (the form a developer sees) contains the input or
   any 8-byte stretch of it. For the backup parsers (the archive, its manifest, the restore journal) one kind of shared
   stretch is allowed: one that lies inside a word of our own fixed error text that a valid file also holds, such as
-  `manifest`, where that word stands in the message. A shorter piece, such as a name of under 8 bytes, is not caught;
+  `manifest`, where that word stands in the message. The recovery key's parser is held to something stricter instead:
+  its answer must be one of its four fixed sentences, whole, so the 8-byte check is skipped only for an input that
+  shares 8 bytes with those sentences. A shorter piece, such as a name of under 8 bytes, is not caught;
   the test that damages a whole backup also checks that no error names the vault, its IDs, an item title or a file
   name.
 
@@ -60,7 +66,9 @@ Petalock keeps everything on your own PC, in one folder per vault. It is built s
   backup can be swapped for an older one (an older backup as a whole still opens).
 - **Copies the operating system makes.** Windows may write secrets to the pagefile (memory it parks on disk), the
   hibernation file (memory saved when the PC hibernates), crash dumps (memory saved when a program crashes) or the print
-  spooler (the queue of print jobs), and Petalock cannot control that. Use full-disk encryption (BitLocker on Windows Pro
+  spooler (the queue of print jobs), and Petalock cannot control that. WebView2, the browser engine inside Petalock's
+  window, may also keep its own crash reports in Petalock's app-data folders, and a report can hold what the window held
+  (see "WebView2's crash reports" under "Honest limits"). Use full-disk encryption (BitLocker on Windows Pro
   and above; "Device encryption" on supported Home PCs). Deleted files on an SSD are not guaranteed to be erased.
 - **Copies made by the interface and other programs.** Text typed or shown in the app's window passes through the
   webview's memory (WebView2, a browser engine), which cannot be wiped as reliably as Rust's. Files you open with
@@ -218,8 +226,8 @@ lose both the password and the recovery key, nothing opens the vault, or a backu
 | R1 Confidentiality at rest | Built into the core's file formats |
 | R2 Integrity | Built: every key slot, item and file chunk is authenticated; the header has a MAC (a tamper-evident stamp); a backup carries a MAC-protected list of its contents, and restore checks every entry against it |
 | R3 Guessing cost | Built: settings enforced and bounded, calibrated at creation |
-| R4 No plaintext written except on request | Built: plaintext is written only for "Save a copy" and "Save all files" (all of a folder's files, none replacing an existing file), to a place you choose, and for "Open", into a folder only you can reach. A crash can leave a hidden partial copy until the next launch (see "Honest limits"). Backup, restore and copying an item between vaults never write plaintext. The recovery key's PDF and a folder's keys saved as a `.env` file are written like "Save a copy", through the same journaled writer (see "Printing the recovery key"); an export (a CSV in Bitwarden's layout, after the current password is checked in the same call) is written the same way |
-| R5 No secrets in logs and errors | Built in the core and the shell: errors reaching the page carry fixed text and numbers only. There is no logging; debug builds print each Windows signal's name, and a removed drive's letter mask, and nothing else. When Petalock can't start, its notice has the same fixed words for every cause, and Petalock never shows the cause (with any path or name in it); WebView2's own error box, outside Petalock, may name its data folder before that notice |
+| R4 No plaintext written except on request | Built: plaintext is written only for "Save a copy" and "Save all files" (all of a folder's files, none replacing an existing file), to a place you choose, and for "Open", into a folder only you can reach. A crash can leave a hidden partial copy until the next launch (see "Honest limits"). Backup, restore and copying an item between vaults never write plaintext. The recovery key's PDF and a folder's keys saved as a `.env` file are written like "Save a copy", through the same journaled writer (see "Printing the recovery key"); an export (a CSV in Bitwarden's layout, after the current password is checked in the same call) is written the same way. Printing the recovery key straight to a printer goes through Windows' print spooler, which may keep the job on disk (see "Copies the operating system makes") |
+| R5 No secrets in logs and errors | Built in the core and the shell: errors reaching the page carry fixed text and numbers only. There is no logging. Debug builds print each Windows signal's name, a removed drive's letter mask, and two fixed lines (that Windows signals stopped, and that the window could not be asked for capture protection); every build prints one fixed line, "Petalock: the first-close note could not be saved", to standard error when that save fails (a release build has no console to show it). Nothing else is printed, and none of these lines holds a secret, a name or a path. When Petalock can't start, its notice has the same fixed words for every cause, and Petalock never shows the cause (with any path or name in it); WebView2's own error box, outside Petalock, may name its data folder before that notice |
 | R6 Locking stops access | Built in the shell (see "Locking" below). The page's half (clearing what it shows) is built with the daily-use screens (4A): the bridge drops stale answers, and the page's store drops a vault's list, open item, shown values, typed text, the rows read from a pasted `.env` (its text goes to Rust at once and never stays in the page) and the save box when the vault it would save to locks, or every vault does (a lock of another vault leaves it) |
 | R7 Documented limits | This file |
 
@@ -330,6 +338,8 @@ trusted than Rust.
 - **What locks.** Idle for the set time (1 to 60 minutes, default 5; no keyboard or mouse input anywhere in Windows),
   Windows lock, sleep, hibernate, signing out, switching user, a remote-desktop disconnect, shutdown, and closing the
   app. Windows lock and sleep lock every vault at once. A vault whose drive goes away locks and shows as unavailable.
+  Sleep is proven on the older kind (S3) only: on a laptop that uses Modern Standby, whether sleep alone locks is untested
+  (see "Windows' lock signals are tested on one PC, and Modern Standby is not tested" under "Honest limits").
 - **Two guarantees, kept separate.** Access is denied at once: from the moment of locking no new command runs, an answer
   already on its way is refused by Rust, and one that still reaches the page is dropped by the bridge, because its
   generation number is old. Work stops soon after: an operation that streams data stops at its next check, at most 1 MiB
@@ -409,6 +419,14 @@ in the code with a `shortcut:` comment.
   still shows it came from `release.yml` on `main`, and the tag ruleset and the `release` environment's approval stand
   in the way, but whoever holds the owner's account holds those too. *Accepted:* the owner's account is outside what the
   code can protect; each release's record reads the live settings back from GitHub before it is made public.
+- **The download page rests on Cloudflare and the domain too.** The installer itself comes from GitHub, but the page that
+  names its address, shows its fingerprint and, on the start page, starts the download by itself is served by Cloudflare
+  Pages. Whoever controls the owner's Cloudflare account, the `site` environment's deploy token (which can deploy to
+  every Pages project on that account), or the DNS of `arielmaningas.com` could point the page and its fingerprint at
+  another file. This file and the guide say checking is optional for a file from the download page, so a visitor would
+  not notice. *Accepted:* those accounts are the owner's, outside what the code can protect; the token is kept only in
+  the `site` environment, which deploys only from `main`. A visitor who wants a check that does not rest on the page runs `gh attestation verify` ("Verifying a
+  download"), which asks GitHub, not the page.
 - **Setup without WebView2 is not tested.** Windows 11 always has it, and no PC without it was available. Where it is
   missing, setup needs the internet to get it from Microsoft; if that fails, setup stops with Microsoft's error and
   nothing of yours is changed. Whether Microsoft's own WebView2 installer ever asks Windows for administrator permission
@@ -418,9 +436,9 @@ in the code with a `shortcut:` comment.
   that file at the same address with each new build, so a pinned digest broke every build. The build checks that its
   Authenticode signature is valid, from Microsoft Corporation, with a chain to a Microsoft root, logs the digest of the file
   it checked, and checks the digest again after the build. *Accepted:* it is Microsoft's own check of Microsoft's file.
-- **Going back to an older version is allowed but not tested.** Setup installs an older version over a newer one, but an
-  older Petalock may not open vaults or settings a newer one changed. *Accepted:* the guide says to keep a tested backup
-  first.
+- **Going back to an older version: the install is tested, the data is not.** Setup installs an older version over a
+  newer one, and the installer's smoke test checks that it does and keeps the state folder. Whether an older Petalock
+  opens vaults or settings a newer one changed is not tested. *Accepted:* the guide says to keep a tested backup first.
 - **An uninstall leaves Petalock's records on purpose.** The settings, the list of vaults and the restore and output
   records stay in `%LOCALAPPDATA%\Petalock` (no vault is ever in that folder), so a reinstall finds your vaults again.
   *Accepted:* the guide shows how to delete the folder afterwards.
@@ -510,7 +528,9 @@ in the code with a `shortcut:` comment.
   Settings screen would refuse, or any other value out of range, gives the defaults), remove a vault's "recovery key not
   confirmed" note (a damaged `vault-state.json` also reads as having none), add one, so that the next unlock that can
   write makes a new recovery key without asking for the password again (the old key stops working; the new one is shown
-  to whoever unlocked, who just typed the password), or empty the output journal so a leftover stays. They hold no secrets. `vaults.json` keeps each vault's last-known name beside its folder path, so a vault whose
+  to whoever unlocked, who just typed the password), change a vault's last-backup date so the backup reminder hides or
+  shows when it shouldn't, or empty the output journal so a leftover stays. They hold no secrets, though
+  `vault-state.json` records when each vault was last backed up. `vaults.json` keeps each vault's last-known name beside its folder path, so a vault whose
   folder or drive is gone still shows its name on the lock screen. The name is not secret (the lock screen shows it before
   any password, read from the header without the key), but a vault on a removable drive leaves its name on the PC after
   the drive goes, as its path already does; Remove from list takes the name away with the row. Show in Explorer never runs a listed place through the shell's "open": it checks the
@@ -536,8 +556,14 @@ in the code with a `shortcut:` comment.
   vault as unavailable. This path has been tested with simulated signals; the check with a real drive is on the
   pre-release list. A different disk mounted under the same drive letter is not told apart at recovery, which checks that
   the parent folder is present, not that it is the same disk. *Accepted:* rare, and recovery's checks on names and folders still hold.
-- **Windows' lock signals are tested on one PC.** It has S3 sleep only; Modern Standby is on the pre-release list for
-  another laptop. *Accepted for now:* the app is not released.
+- **Windows' lock signals are tested on one PC, and Modern Standby is not tested.** That PC has S3 sleep only. Most
+  current laptops use Modern Standby instead, and on such a laptop nothing about sleep is tested: not whether sleep
+  alone tells Petalock to lock, and not whether the idle timer keeps counting during standby. Until something does lock
+  them, the vaults stay unlocked in memory. What does lock them is Windows locking, and the app closing. With "Require
+  sign-in" on waking, Windows locks when it goes to sleep or when it wakes, and Petalock then gets Windows' lock signal;
+  which of the two happens, and so how long the vaults stay unlocked during standby, is not tested. *Accepted for the
+  preview:* no Modern Standby PC was available; on such a laptop, lock Windows (Windows key + L) before walking away,
+  and keep "Require sign-in" on waking turned on.
 - **Browser shortcuts and menus are off, but only as far as WebView2 offers.** The window is built hidden, and shows only
   after WebView2 confirms its browser keys and default context menu are off; if it can't confirm, Petalock stops. Tested on
   2026-11-06: Ctrl+P, F12, Ctrl+Shift+I, F5, Ctrl+R, Ctrl+U and right-click open nothing, while Ctrl+F, copy and paste still
@@ -565,6 +591,10 @@ in the code with a `shortcut:` comment.
   screen, Docked and Lens, judged by eye, since a screenshot of Magnifier loses Lockbox too. Not tested yet: Quick Assist
   and remote desktop (pre-release list). If asking fails, the window still shows. Microsoft says there's no guarantee, and
   a camera can always get round it. With it off, the recovery key screens say that a screenshot would be a readable copy.
+  It covers Petalock's main window only. Windows' own Save box, which Petalock opens for "Save a copy" and the other
+  saves, is Windows' window, not Petalock's: a capture can see the file name Petalock suggests there (an item's or a
+  file's name), and its Open and folder pickers show your own files and folders. The tray menu and the notice shown
+  when Petalock can't start hold only fixed words.
   *Accepted:* this is the strongest request Windows offers, and turning it off is your choice.
 - **Start with Windows writes one value, and Windows' own setting wins.** Turning it on adds Petalock's own value to the
   current user's `Run` key (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, named `Petalock` as the installer's
@@ -606,8 +636,19 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
 - **Wiping cannot reach every copy.** Rust moves values and grows buffers, which can leave earlier copies behind, and
   nothing is wiped if the process is killed or crashes (spec 5.6). *Accepted:* this is true of every program; we keep
   secrets in fixed-size wiped buffers to leave as few copies as we can.
-- **Moving a key leaves a copy.** Passing a `Key32` by value can leave an unwiped copy on the stack (short-term working
-  memory). *Accepted:* inherent to Rust; the vault key is shared by reference instead of copied.
+- **WebView2's crash reports.** If the browser engine inside Petalock's window crashes, WebView2 may save a crash report
+  under Petalock's app-data folders (`%LOCALAPPDATA%\io.github.sumguywhowantstobuild.petalock\`), and a report can hold
+  what the window held at that moment: a password being typed, a value being shown. Petalock does not turn these reports
+  off or clear them, and an uninstall keeps that folder unless you tick its box. Whether this version's WebView2 writes
+  them there is checked by hand before each release is published (the release record's hands-on list), and a report
+  holding what was typed stops that release, unless the owner accepts it in writing in that release's record.
+  *Accepted for now:* a crash is rare, the folder is reachable by your Windows user and the PC's administrators (and any
+  backup software you run), and full-disk encryption covers a stolen disk.
+- **Keys stay in one place; other secrets can still move.** The vault key, each file key (`Key32`) and the recovery
+  secret each keep their bytes in their own wiped allocation, filled where they live, so moving one copies only a
+  pointer (tests pin that a moved key keeps its address). Other secrets, such as a password being typed or a note being
+  edited, live in wiped buffers that can still be copied when they grow (see "Wiping cannot reach every copy"). *Accepted:* inherent to
+  Rust; keys, which open everything, get the stronger rule.
 - **The JSON library's scratch buffers.** When an item contains characters that JSON escapes (quotes, backslashes, line
   breaks, tabs and other control characters), `serde_json` copies the text through scratch buffers (temporary working
   memory) it does not wipe, in a password or note. *Accepted:* fixing it means writing our own JSON reader or patching
@@ -616,9 +657,16 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
   error text may quote part of it into an unwiped string before we replace it with a fixed message. *Accepted:*
   reaching it needs malformed content that was authenticated, which means a bug of ours or someone who already holds the
   vault key; guarding every field would be large and error-prone.
-- **HKDF leaves two temporary blocks.** `hkdf` 0.13 does not wipe its internal working key or its last output block. It
-  affects deriving the recovery key and the header-stamp key. *Accepted:* wiping it means hand-writing HKDF (forbidden)
-  or patching the crate; exploiting it needs a live memory read. We will upgrade when a release wipes them.
+- **Hashing and HKDF leave short-lived copies.** SHA-256's working state and the input buffers inside SHA-256 and HMAC
+  are wiped when they are done (Petalock turns that on). These copies are not:
+  - `hkdf` 0.13 does not wipe its internal working key or its output blocks, and `hmac` 0.13 does not wipe the key block
+    it builds from the key it is given. This affects deriving the recovery key, the header-stamp key and the backup
+    list's stamp key. *Accepted:* wiping them means hand-writing HKDF (forbidden) or patching the crates; exploiting them
+    needs a live memory read. We will upgrade when a release wipes them.
+  - Computing the recovery key's checksum (SHA-256) hands the hashing object on by value while it holds the secret, and
+    Rust may copy it to a new place in memory without wiping the old one (see "Wiping cannot reach every copy").
+    *Accepted:* the copy is short-lived and reading it needs a live memory read, the same as every limit in this
+    section.
 - **Titles, usernames, URLs and attached file names are not wiped.** Item titles, login usernames and URLs, the names of
   attached files (which can be revealing, such as a client's contract), and the search index built from all four (it
   holds each attached file's name as well, so a name is in memory twice, and a search result carries it to the page
@@ -846,7 +894,7 @@ Petalock defends.
   refusing to restore the item would trap it in the trash behind a file that may never be repaired.
 - Search does not fold accents: "e" does not find "é". *Accepted:* a convenience gap, not a security one; the interface
   may add it.
-- The core does not cap password length (the interface will); a very long password only costs time and memory.
+- Neither the core nor the interface caps a vault password's length; a very long password only costs time and memory.
   *Accepted:* capping is an interface decision, and the only one who pays is the person typing it.
 - A vault's creation time is stored as given and not format-checked. *Accepted:* it is display-only, covered by the
   header stamp, and checking it would need a date library for no gain.
@@ -890,6 +938,13 @@ These come with the screens of Plans 4A to 4D, which are built ([Plan 4 design](
 - **An export, a saved `.env` and files saved out are readable by anyone who gets them.** They aren't encrypted. An export or a
   `.env` warns first, and saving a folder's files says so in the folder picker. Petalock can't protect them or delete them afterwards. Deleting one may leave it in the Recycle Bin, on an SSD, or in a
   cloud provider's version history.
+- **An export writes formula-looking values unchanged.** A value that starts with `=`, `+`, `-` or `@` is written
+  without anything added in front (only the CSV's own quoting applies), so a spreadsheet that opens the CSV may run it as a formula. *Accepted:* the file is for importing
+  into another password manager, which needs the exact values; open it in a password manager, not a spreadsheet.
+- **Windows keeps the names of files Petalock saves.** Windows' Save box, which Petalock opens, records recent file
+  names in your Windows profile, and opened copies can appear in Recent items and jump lists, so an attached file's name
+  can stay after the copy is gone. *Accepted:* these are Windows' records of your own actions; the names are the
+  ones you saved under.
 - **Earlier passwords stay in old backups.** They're encrypted like everything else, and dropping one from a login doesn't remove
   it from a backup already made.
 - **Emptying the trash can't be undone, and old backups still hold what it deleted.** Petalock never empties the trash by
@@ -918,4 +973,5 @@ start page's) goes only to the verified installer's address. A release is built 
 from a protected tag on `main`, after every one of those jobs passed on that commit ([RELEASING.md](RELEASING.md)).
 Per the spec, a release only counts as "reviewed" when a written walk-through of this file against the code is signed
 off first. That walk-through is done for each release candidate, against its exact commit, and kept in its record in
-[docs/releases/](docs/releases/); none has been done yet, because there is no release yet.
+[docs/releases/](docs/releases/), which reaches `main` once that candidate is published (so this file, at the commit
+the walk-through checks, can't name its own result).
