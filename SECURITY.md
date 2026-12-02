@@ -559,10 +559,11 @@ in the code with a `shortcut:` comment.
 - **Windows' lock signals are tested on one PC, and Modern Standby is not tested.** That PC has S3 sleep only. Most
   current laptops use Modern Standby instead, and on such a laptop nothing about sleep is tested: not whether sleep
   alone tells Petalock to lock, and not whether the idle timer keeps counting during standby. Until something does lock
-  them, the vaults stay unlocked in memory. What does lock them is Windows locking (with "Require sign-in" on waking,
-  Windows locks as it goes to sleep), and the app closing. *Accepted for the preview:* no Modern Standby PC was
-  available; on such a laptop, lock Windows (Windows key + L) before walking away, and keep "Require sign-in" on
-  waking turned on.
+  them, the vaults stay unlocked in memory. What does lock them is Windows locking, and the app closing. With "Require
+  sign-in" on waking, Windows locks when it goes to sleep or when it wakes, and Petalock then gets Windows' lock signal;
+  which of the two happens, and so how long the vaults stay unlocked during standby, is not tested. *Accepted for the
+  preview:* no Modern Standby PC was available; on such a laptop, lock Windows (Windows key + L) before walking away,
+  and keep "Require sign-in" on waking turned on.
 - **Browser shortcuts and menus are off, but only as far as WebView2 offers.** The window is built hidden, and shows only
   after WebView2 confirms its browser keys and default context menu are off; if it can't confirm, Petalock stops. Tested on
   2026-11-06: Ctrl+P, F12, Ctrl+Shift+I, F5, Ctrl+R, Ctrl+U and right-click open nothing, while Ctrl+F, copy and paste still
@@ -640,9 +641,9 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
   what the window held at that moment: a password being typed, a value being shown. Petalock does not turn these reports
   off or clear them, and an uninstall keeps that folder unless you tick its box. Whether this version's WebView2 writes
   them there is checked by hand before each release is published (the release record's hands-on list), and a report
-  holding what was typed stops that release until it is fixed. *Accepted for now:* a crash is rare, the folder is
-  reachable by your Windows user and the PC's administrators (and any backup software you run), and full-disk encryption
-  covers a stolen disk.
+  holding what was typed stops that release, unless the owner accepts it in writing in that release's record.
+  *Accepted for now:* a crash is rare, the folder is reachable by your Windows user and the PC's administrators (and any
+  backup software you run), and full-disk encryption covers a stolen disk.
 - **Keys stay in one place; other secrets can still move.** The vault key, each file key (`Key32`) and the recovery
   secret each keep their bytes in their own wiped allocation, filled where they live, so moving one copies only a
   pointer (tests pin that a moved key keeps its address). Other secrets, such as a password being typed or a note being

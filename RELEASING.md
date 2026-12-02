@@ -165,14 +165,19 @@ WebView2's crash reports, in that account, with no tools beyond Windows and Edge
    ```
    $dir = "$env:LOCALAPPDATA\io.github.sumguywhowantstobuild.petalock"
    $p = "MU-crash-check-7Qx4"
-   Get-ChildItem $dir -Recurse -File | Select-Object FullName, Length, LastWriteTime
-   Get-ChildItem $dir -Recurse -File -Include *.dmp, *.pma | ForEach-Object {
+   Get-ChildItem $dir -Recurse -File -Force | Select-Object FullName, Length, LastWriteTime
+   Get-ChildItem $dir -Recurse -File -Force -Include *.dmp, *.pma | ForEach-Object {
      $b = [IO.File]::ReadAllBytes($_.FullName)
      $u8 = [Text.Encoding]::UTF8.GetString($b).Contains($p)
-     $u16 = [Text.Encoding]::Unicode.GetString($b).Contains($p) -or [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1).Contains($p)
+     $u16 = [Text.Encoding]::Unicode.GetString($b).Contains($p)
+     if ($b.Length -gt 1) { $u16 = $u16 -or [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1).Contains($p) }
      "$($_.FullName): UTF-8 $u8, UTF-16 $u16"
    }
    ```
+
+   If the second command prints nothing, no `.dmp` or `.pma` file was found: write "no report files" in the record,
+   beside the file list, after reading the file list for anything else that looks like a crash report (search any such
+   file the same way).
 
 - **Pass mark:** each check's result written in the record's section 6 hands-on rows; any check that can't be run has
   the owner's written exception there. For the crash reports, the row holds what the window showed after `Page.crash`,
