@@ -89,6 +89,16 @@ fn locale_name(units: &[u16]) -> String {
 /// COM is started as wry starts it, and is left started (wry never undoes it either). An error says only that the
 /// environment could not be made: never a path, and never Windows' words.
 pub fn create_environment(user_data_folder: &Path) -> io::Result<ICoreWebView2Environment> {
+    create_environment_with(user_data_folder, supports_custom_crash_reporting)
+}
+
+/// [`create_environment`] with the runtime's support probe behind a seam, so a test can drive the whole path with a probe
+/// that reports no support and check that it answers an error and no environment. The real probe is
+/// [`supports_custom_crash_reporting`]; the check on its answer is here, once, for every caller.
+fn create_environment_with(
+    user_data_folder: &Path,
+    supports_crash_reporting: impl FnOnce(&ICoreWebView2Environment) -> bool,
+) -> io::Result<ICoreWebView2Environment> {
     let folder = super::wide_path(user_data_folder)?;
     std::fs::create_dir_all(user_data_folder)?;
     // SAFETY: the reserved pointer is null and the flag is a valid `COINIT` value. Whatever it answers (started now,
@@ -120,7 +130,12 @@ pub fn create_environment(user_data_folder: &Path) -> io::Result<ICoreWebView2En
     let not_made = || io::Error::other("WebView2's environment could not be made");
     finished.map_err(|_| not_made())?;
     let environment = made.take().ok_or_else(not_made)?;
-    require_crash_reporting_support(&environment)?;
+    // Fail closed on a runtime that may ignore the setting: an error, so that no window is built.
+    if !supports_crash_reporting(&environment) {
+        return Err(io::Error::other(
+            "WebView2 is too old to keep its crash reports on the PC",
+        ));
+    }
     Ok(environment)
 }
 
@@ -130,16 +145,6 @@ pub fn create_environment(user_data_folder: &Path) -> io::Result<ICoreWebView2En
 /// read that setting, which would leave its crash reports free to go to Microsoft.
 fn supports_custom_crash_reporting<I: Interface>(environment: &I) -> bool {
     environment.cast::<ICoreWebView2Environment11>().is_ok()
-}
-
-/// Fail closed on a runtime that may ignore the setting: an error, so that no window is built.
-fn require_crash_reporting_support<I: Interface>(environment: &I) -> io::Result<()> {
-    match supports_custom_crash_reporting(environment) {
-        true => Ok(()),
-        false => Err(io::Error::other(
-            "WebView2 is too old to keep its crash reports on the PC",
-        )),
-    }
 }
 
 #[cfg(test)]
@@ -287,7 +292,29 @@ mod tests {
     fn an_environment_without_crash_reporting_support_is_refused() {
         let lacking = ICoreWebView2EnvironmentOptions::from(environment_options("en-US"));
         assert!(!supports_custom_crash_reporting(&lacking));
-        assert!(require_crash_reporting_support(&lacking).is_err());
+    }
+
+    /// The creation path itself fails closed: with a probe that reports no support, `create_environment_with` (which
+    /// `create_environment`, the path the window uses, is made of) makes WebView2's environment, asks the probe once,
+    /// and answers an error rather than the environment. The control is the same call with a probe that reports
+    /// support, which answers the environment, so the error is the probe's doing.
+    #[test]
+    fn creation_fails_when_the_runtime_reports_no_support() {
+        let asked = std::cell::Cell::new(0);
+        let probe = |answer: bool| {
+            let asked = &asked;
+            move |_: &ICoreWebView2Environment| {
+                asked.set(asked.get() + 1);
+                answer
+            }
+        };
+        let temp = TempDir::new();
+        let refused = create_environment_with(&temp.path().join("refused"), probe(false));
+        assert!(refused.is_err(), "an environment came back");
+        assert_eq!(asked.get(), 1, "the probe was not asked");
+        let accepted = create_environment_with(&temp.path().join("accepted"), probe(true));
+        assert!(accepted.is_ok(), "the control was refused");
+        assert_eq!(asked.get(), 2);
     }
 
     /// The user data folder the environment says it keeps its files in.
