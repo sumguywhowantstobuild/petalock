@@ -2761,10 +2761,10 @@ fn wait_at_test_gate() {
 /// Tells Windows not to start its own error reporting for this process. Without this, a crash of Petalock makes
 /// Windows write a crash report of the process's memory (which can hold vault keys) and may send it to Microsoft. With
 /// `SEM_NOGPFAULTERRORBOX` set, tested on Windows 11 on 2026-12-02, neither a memory access violation nor Rust's abort
-/// on a fatal error made a report or an upload. It is the process's setting: threads, and child processes that don't
-/// set their own mode, inherit it. WebView2's browser process does set its own (seen 2026-12-02), so this call does not
-/// cover it; the crashes it catches go to its Crashpad, kept in Petalock's folder. The error-mode bits already set stay
-/// set. Call it first thing in `main`: a crash before it is still reported.
+/// on a fatal error made a report or an upload. It is the process's setting, which its threads share. Child processes
+/// may or may not have it: the measured WebView2 browser process had the bit clear (2026-12-02), so a fail-fast there
+/// can still reach Windows Error Reporting; the crashes it catches itself go to its Crashpad, kept in Petalock's folder.
+/// The error-mode bits already set stay set. Call it first thing in `main`: a crash before it is still reported.
 pub fn stop_windows_error_reporting() {
     // SAFETY: both calls take and return only flag bits, no pointers. Another thread changing the mode in between would
     // be overwritten, but nothing else in the app sets it, and this runs before any other thread starts.
@@ -2805,8 +2805,8 @@ mod tests {
         }
     }
 
-    /// `main` turns off Windows' crash reporting before anything else runs, so that Tauri, the single-instance hand-off
-    /// and WebView2 all start with it off. The call must be the first statement in `main`'s body, ahead of
+    /// `main` turns off Windows' crash reporting for Petalock's process before anything else runs, Tauri and the
+    /// single-instance hand-off included. The call must be the first statement in `main`'s body, ahead of
     /// `petalock_desktop::run()`: a comment may come before it, nothing else.
     #[test]
     fn main_stops_windows_error_reporting_first() {

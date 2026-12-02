@@ -71,10 +71,11 @@ Petalock keeps everything on your own PC, in one folder per vault. It is built s
   spooler (the queue of print jobs), and Petalock cannot control that. WebView2, the browser engine inside Petalock's
   window, may also keep its own crash reports in Petalock's app-data folder, and a report can hold what the window held.
   Petalock turns on WebView2's custom crash reporting, which Microsoft documents as stopping these reports being sent to
-  Microsoft, so they should stay on the PC (see "WebView2's crash reports" under "Honest limits"). A crash of
-  Petalock's own program is Windows' to report, and Windows may send that report to Microsoft (see "Windows' own crash
-  reports of Petalock may be sent to Microsoft"). Use full-disk encryption (BitLocker on Windows Pro and above; "Device
-  encryption" on supported Home PCs). Deleted files on an SSD are not guaranteed to be erased.
+  Microsoft, so they should stay on the PC (see "WebView2's crash reports" under "Honest limits"). Petalock tells
+  Windows not to start its own error reporting for Petalock's program, so a crash of it leaves no Windows report and
+  sends none; the exceptions are under "Windows' own crash reports of Petalock". Use full-disk encryption (BitLocker on
+  Windows Pro and above; "Device encryption" on supported Home PCs). Deleted files on an SSD are not guaranteed to be
+  erased.
 - **Copies made by the interface and other programs.** Text typed or shown in the app's window passes through the
   webview's memory (WebView2, a browser engine), which cannot be wiped as reliably as Rust's. Files you open with
   another program may be copied by that program (autosaves, recent-file lists, temp files).
@@ -657,17 +658,25 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
   holding what was typed stops that release, unless the owner accepts it in writing in that release's record.
   *Accepted for now:* a crash is rare, the folder is reachable by your Windows user and the PC's administrators (and
   any backup software you run), and full-disk encryption covers a stolen disk.
-- **Windows' own crash reports of Petalock may be sent to Microsoft.** The setting above covers WebView2 only. If
-  Petalock's own program crashes hard (a fault Windows itself catches, or Rust aborting the program, for example when
-  memory runs out), Windows Error Reporting handles it as it does any program's crash: depending on Windows' settings
-  it may save a report, which can include a copy of Petalock's memory (an open vault's key, and the items and values
-  Petalock has open), and it may send that report to Microsoft when Windows' diagnostic data settings allow it. Neither
-  Petalock nor the libraries it uses for its window change those settings. You can turn off optional diagnostic data
-  under Settings, Privacy & security, Diagnostics & feedback; Windows still sends its required data, and an
-  administrator's policy can change what is kept and sent. *Accepted for now:* a crash is rare, and the choice is
-  Windows' setting, made for every program. Windows can leave one program out of its error reporting, but Microsoft's
-  description of that is brief and we have not confirmed that it stops the sending, so it is not relied on until a
-  real crash shows what it does; that test is planned for a later version.
+- **Windows' own crash reports of Petalock.** The setting above covers WebView2 only. If Petalock's own program crashes
+  hard (a fault Windows itself catches, or Rust aborting the program, for example when memory runs out), Windows Error
+  Reporting would handle it as it does any program's crash: it may save a report, which can include a copy of
+  Petalock's memory (an open vault's key, and the items and values Petalock has open), and send that report to
+  Microsoft when Windows' diagnostic data settings allow it. So the first thing Petalock does when it starts is tell
+  Windows not to start its error reporting for Petalock's process (`SetErrorMode` with `SEM_NOGPFAULTERRORBOX`, which
+  Microsoft documents as "The system does not invoke Windows Error Reporting"), and a test checks that this call comes
+  first. We tested it on Windows 11 by crashing a stand-in program on purpose in both ways: with the setting, Windows
+  logged nothing, kept no report and sent nothing; without it, each crash's report reached Microsoft within seconds (on
+  Windows' required diagnostic data, where those reports held no copy of memory). The processes Petalock's window
+  starts keep the setting, except WebView2's main browser process: measured on one PC (December 2026), it had the
+  setting off. Its crashes normally go to WebView2's crash reporting above, but one that bypasses that could still
+  reach Windows' reporting (not crashed on purpose); it is not where Petalock keeps the vault key, though messages
+  between the page and Petalock pass through it. What stays: a crash in the moment before that first call, when
+  nothing is unlocked yet; and crash copies that an administrator sets Windows up to save for every program on the PC
+  (its `LocalDumps` setting, not tested with this) or takes with a debugger. For what does reach Windows' reporting,
+  you can turn off optional diagnostic data under Settings, Privacy & security, Diagnostics & feedback; an
+  administrator's policy can change what is kept and sent. *Accepted:* WebView2's browser process is Microsoft's
+  program and sets its own mode, and an administrator of the PC can already read Petalock's memory.
 - **Keys stay in one place; other secrets can still move.** The vault key, each file key (`Key32`) and the recovery
   secret each keep their bytes in their own wiped allocation, filled where they live, so moving one copies only a
   pointer (tests pin that a moved key keeps its address). Other secrets, such as a password being typed or a note being
