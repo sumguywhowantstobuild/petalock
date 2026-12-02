@@ -18,7 +18,7 @@ import { dirname, join, relative, win32 } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
-import { findAxe, findEdgeDriver, openBrowser, parseHeaders, runAxe, serve } from "./site-browser.mjs";
+import { findAxe, findEdgeDriver, openBrowser, parseHeaders, pressAndWatch, runAxe, serve } from "./site-browser.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = join(ROOT, "site");
@@ -201,31 +201,172 @@ const appendCss = (dir, css) => writeFileSync(join(dir, "styles.css"), `${read(d
 // ---------------------------------------------------------------------------------------------------------------------
 // A small reader of the built pages: tags, attributes and the visible words
 
-/** Every tag of `html` as `{ name, attrs, closing }`; throws when a `<` starts anything it cannot read. */
-function tags(html) {
+/** HTML's own white space: the only characters that separate a tag's parts (not JavaScript's `\s`, which also takes U+00A0, U+2028 and more). */
+const isAsciiSpace = (c) => c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
+const codePointLabel = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
+/** The elements whose content a browser reads as text, never as tags (so a tag-like text inside one is no tag). */
+const TEXT_ELEMENTS = ["title", "textarea", "style", "script", "xmp", "iframe", "noembed", "noframes"];
+/** Elements whose content depends on a setting of the browser (scripting) or has no end: this reader does not guess. */
+const UNREADABLE_ELEMENTS = ["noscript", "plaintext", "template"];
+
+/**
+ * Where the comment that starts at `at` (`<!--`) ends, as a browser ends it: at `-->` or `--!>`, or at once when `<!--` is
+ * followed by `>` or by `->`. A comment that never ends is refused. (A reader that knew only `-->` took the markup after a
+ * `--!>` for part of the comment, where a browser reads it.)
+ */
+function commentEnd(html, at) {
+  const start = at + 4;
+  if (html[start] === ">") return start + 1;
+  if (html.startsWith("->", start)) return start + 2;
+  const ends = [html.indexOf("-->", start), html.indexOf("--!>", start)].filter((i) => i !== -1);
+  assert.notEqual(ends.length, 0, `a comment that never ends: ${html.slice(at, at + 40)}`);
+  const first = Math.min(...ends);
+  return first + (html.startsWith("-->", first) ? 3 : 4);
+}
+/**
+ * `html` without its comments: only those a browser reads as comments in the data state, so a `<!--` inside a quoted attribute
+ * value (which is part of the tag) starts nothing, and each comment ends as a browser ends it.
+ */
+function stripComments(html) {
+  let out = "";
+  let at = 0;
+  for (const event of scanHtml(html)) {
+    if (event.type !== "comment") continue;
+    out += html.slice(at, event.start);
+    at = event.end;
+  }
+  return out + html.slice(at);
+}
+
+/** The elements an inline svg of the pages may hold (anything else inside one is refused: a browser reads some of them as HTML). */
+const SVG_ELEMENTS = ["svg", "g", "path", "circle", "rect", "line", "polyline", "polygon", "ellipse", "defs", "lineargradient", "radialgradient", "stop", "symbol", "use", "image", "foreignobject"];
+/** The inline elements, whose tags add no break to the words around them (a visitor copies an address across them). */
+const INLINE_ELEMENTS = new Set(["a", "strong", "em", "span", "code", "b", "i", "small", "label", "abbr", "kbd"]);
+
+/**
+ * `html` as events in order, `{ type: "text" | "comment" | "doctype" | "tag", start, end }` (a tag also `name`, `attrs`,
+ * `closing`), read the way a browser reads it in the data state or refused: comments end where a browser ends them, a tag's parts
+ * are separated by HTML's ASCII white space only, the content of a `title` or `textarea` is text, and anything this reader cannot
+ * read without guessing throws instead: a `<` that starts none of the forms below, a separator that is another kind of space, a
+ * name or an unquoted value outside plain ASCII, two attributes of one name, a character reference it does not know, a
+ * `template` (inert in a browser, active to a reader that counts it), a `math` element, and in an inline svg any element that is not
+ * a plain drawing one (a browser reads an svg's `title` and `desc` as HTML, not as text, where it reads an HTML `title` as text).
+ */
+function scanHtml(html) {
   const out = [];
-  // `<\!--`, not `<!--`: semgrep's parser reads the latter in a regular expression as an HTML comment.
-  const tag = /<\!--[\s\S]*?-->|<!doctype html>|<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
-  const rest = html.replace(tag, (whole, closing, name, attrText) => {
-    if (name === undefined) return "";
+  const nameAt = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)/y;
+  const doctype = /<!doctype html>/iy;
+  const refuse = (message) => assert.fail(message);
+  let at = 0;
+  let svgDepth = 0;
+  for (let lt = html.indexOf("<", at); lt !== -1; lt = html.indexOf("<", at)) {
+    if (lt > at) out.push({ type: "text", start: at, end: lt });
+    if (html.startsWith("<!--", lt)) {
+      at = commentEnd(html, lt);
+      out.push({ type: "comment", start: lt, end: at });
+      continue;
+    }
+    doctype.lastIndex = lt;
+    if (doctype.test(html)) {
+      at = doctype.lastIndex;
+      out.push({ type: "doctype", start: lt, end: at });
+      continue;
+    }
+    nameAt.lastIndex = lt;
+    const start = nameAt.exec(html);
+    if (start === null) refuse(`a "<" in the page starts something this reader cannot read: ${html.slice(Math.max(0, lt - 20), lt + 40)}`);
+    const [, slash, tagName] = start;
+    const name = tagName.toLowerCase();
+    let p = nameAt.lastIndex;
+    let selfClosed = false;
     const attrs = {};
-    for (const m of (attrText ?? "").matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
-      const key = m[1].toLowerCase();
+    // after the name, and after a quoted value, the next character must be white space, "/" or ">" (anything else is a separator
+    // this reader will not guess at: U+00A0 and U+2028 are white space to JavaScript, and part of a name to a browser)
+    const separated = () => {
+      const c = html[p];
+      if (c === undefined || isAsciiSpace(c) || c === "/" || c === ">") return;
+      refuse(`${/\s/.test(c) ? `a non-ASCII white space separator (${codePointLabel(c)})` : "no white space between the parts"} inside <${name}>: a browser does not take it as a separator, so this reader refuses it: ${html.slice(Math.max(0, p - 30), p + 30)}`);
+    };
+    separated();
+    for (;;) {
+      while (isAsciiSpace(html[p])) p += 1;
+      const c = html[p];
+      if (c === undefined) refuse(`a tag that never ends: <${name}`);
+      if (c === ">") {
+        p += 1;
+        break;
+      }
+      if (c === "/") {
+        if (html[p + 1] !== ">") refuse(`a "/" inside <${name}> that does not end it`);
+        p += 2;
+        selfClosed = true;
+        break;
+      }
+      const nameStart = p;
+      while (p < html.length && !isAsciiSpace(html[p]) && html[p] !== "/" && html[p] !== ">" && html[p] !== "=") p += 1;
+      const rawKey = html.slice(nameStart, p);
+      if (!/^[\x21\x23-\x26\x28-\x2E\x30-\x3B\x3F-\x7E]+$/.test(rawKey)) {
+        const odd = [...rawKey].find((ch) => /\s/.test(ch) && !isAsciiSpace(ch));
+        refuse(odd === undefined ? `an attribute name of <${name}> this reader cannot read: ${rawKey.slice(0, 40)}` : `a non-ASCII white space separator (${codePointLabel(odd)}) inside <${name}>, which a browser keeps in the attribute name ${JSON.stringify(rawKey.slice(0, 40))}: refused`);
+      }
+      const key = rawKey.toLowerCase();
+      let raw = "";
+      let q = p;
+      while (isAsciiSpace(html[q])) q += 1;
+      if (html[q] === "=") {
+        q += 1;
+        while (isAsciiSpace(html[q])) q += 1;
+        const quote = html[q];
+        if (quote === '"' || quote === "'") {
+          const close = html.indexOf(quote, q + 1);
+          if (close === -1) refuse(`an attribute value of <${name}> that never ends`);
+          raw = html.slice(q + 1, close);
+          p = close + 1;
+          separated();
+        } else {
+          let end = q;
+          while (end < html.length && !isAsciiSpace(html[end]) && html[end] !== ">") end += 1;
+          raw = html.slice(q, end);
+          if (!/^[^\x00-\x20"'=<>`\x7f-￿]+$/.test(raw)) {
+            const odd = [...raw].find((ch) => /\s/.test(ch) && !isAsciiSpace(ch));
+            refuse(odd === undefined ? `an unquoted attribute value of <${name}> this reader cannot read: ${JSON.stringify(raw.slice(0, 40))}` : `a non-ASCII white space separator (${codePointLabel(odd)}) inside an unquoted value of <${name}>, which a browser keeps in the value ${JSON.stringify(raw.slice(0, 40))}: refused`);
+          }
+          p = end;
+        }
+      }
       // a browser keeps the FIRST of two attributes of one name and decodes character references before it reads a value, so a
       // reader that kept the last, or compared the text as written, could inspect another instruction than the one visitors get:
       // a duplicate is refused, a value is decoded, and a reference this reader cannot decode (a named one it does not know, or a
       // bare "&") is refused rather than guessed
       assert.equal(Object.hasOwn(attrs, key), false, `a duplicate attribute "${key}" on <${name}>: a browser keeps the first, a reader that keeps the last would see another page`);
-      const raw = m[2] ?? m[3] ?? m[4] ?? "";
       assert.equal(/&(?!(?:#\d+|#x[0-9a-fA-F]+|lt|gt|quot|apos|nbsp|amp);)/.test(raw), false, `an attribute value of <${name}> with a character reference this reader cannot decode: ${raw.slice(0, 60)}`);
       attrs[key] = decode(raw);
     }
-    out.push({ name: name.toLowerCase(), attrs, closing: closing === "/" });
-    return "";
-  });
-  assert.equal(rest.includes("<"), false, `a "<" in the page starts something this reader cannot read: ${rest.slice(Math.max(0, rest.indexOf("<") - 20), rest.indexOf("<") + 40)}`);
+    if (UNREADABLE_ELEMENTS.includes(name)) refuse(`a <${name}>, whose content a browser reads by its settings or not at all: this reader does not guess`);
+    if (name === "math") refuse("a <math>: its text points are read as HTML, which this reader does not guess at");
+    if (svgDepth > 0 && !SVG_ELEMENTS.includes(name)) refuse(`a <${name}> inside an svg: a browser reads some of these as HTML (title, desc) and others end the svg, so this reader does not guess`);
+    if (name === "svg") {
+      if (slash === "/") {
+        assert.ok(svgDepth > 0, "an </svg> with no svg open");
+        svgDepth -= 1;
+      } else if (!selfClosed) svgDepth += 1;
+    }
+    out.push({ type: "tag", name, attrs, closing: slash === "/", start: lt, end: p });
+    at = p;
+    if (slash === "" && svgDepth === 0 && TEXT_ELEMENTS.includes(name)) {
+      const end = new RegExp(`</${name}(?=[ \\t\\n\\f\\r/>])`, "i").exec(html.slice(p));
+      if (end === null) refuse(`a <${name}> that is never closed`);
+      at = p + end.index;
+      if (at > p) out.push({ type: "text", start: p, end: at });
+    }
+  }
+  if (svgDepth > 0) refuse("an svg that is never closed");
+  if (at < html.length) out.push({ type: "text", start: at, end: html.length });
   return out;
 }
+
+/** Every tag of `html` as `{ name, attrs, closing }`, as `scanHtml` reads them (or refuses). */
+const tags = (html) => scanHtml(html).filter((event) => event.type === "tag").map(({ name, attrs, closing }) => ({ name, attrs, closing }));
 
 const INLINE = /<\/?(?:a|strong|em|span|code|b|i|small|label|abbr|kbd)(?:\s[^>]*)?>/gi;
 const NAMED_REFERENCES = { lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", amp: "&" };
@@ -236,8 +377,7 @@ const decode = (s) =>
 const norm = (s) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 /** The words a visitor reads, and the text boxes' words, from one page. */
 function visibleText(html) {
-  const body = html
-    .replace(/<\!--[\s\S]*?-->/g, "")
+  const body = stripComments(html)
     .replace(/<head[\s\S]*?<\/head>/i, "")
     .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
     .replace(INLINE, "")
@@ -392,10 +532,15 @@ test("a_second_tagged_release_fills_its_own_page", async () => {
   assert.ok(guide.includes(`$f = Read-Host "Full path of the downloaded file" (Get-FileHash -LiteralPath $f).Hash -eq "${sha256(INSTALLER2_BYTES).toUpperCase()}"`));
   assert.equal(guide.includes("--signer-workflow"), false);
   // the checked-in release.json is one of the two supported shapes (the first release's change will replace the null)
-  const { readReleaseChoice } = await lib();
-  const choice = readReleaseChoice(readFileSync(join(SITE, "release.json"), "utf8"));
+  const choice = await checkedInChoice(SITE);
   assert.ok(choice.tag === null || /^v\d+\.\d+\.\d+$/.test(choice.tag));
 });
+
+/** The release choice of a site folder as the repository's own test reads it (the build's reader, which refuses a link). */
+async function checkedInChoice(siteDir) {
+  const { readReleaseChoiceFromSite } = await lib();
+  return readReleaseChoiceFromSite(siteDir);
+}
 
 /** Every file under `dir`, as sorted relative paths with forward slashes. */
 function walk(dir, base = dir) {
@@ -671,44 +816,66 @@ test("download_link_is_the_fixed_github_release_address", async () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // Nothing from elsewhere
 
+const SCREENSHOT_SRCS = IMAGE_FILES.map((name) => `/img/${name}`);
+/**
+ * The complete addresses a page may carry (review finding 7: never "the repository as a prefix"; Task 13l R2: of one release only),
+ * built from the one resolved release `{ tag, file }` (none before the first release): the profile, the repository, its releases
+ * list, that release's page and its installer, SECURITY.md plain or at one of the five sections. `links` are what an `<a href>`
+ * may be; `words` add the release workflow's identity, which the guide's check names in a command and is never a place to go.
+ */
+function allowedAddresses(release) {
+  const links = [PROFILE, GITHUB, `${GITHUB}/releases`, `${GITHUB}/blob/main/SECURITY.md`, ...SECURITY_ANCHORS.map(securityLink)];
+  if (release !== null) links.push(`${GITHUB}/releases/tag/${release.tag}`, `${GITHUB}/releases/download/${release.tag}/${release.file}`);
+  return { links: new Set(links), words: new Set([...links, IDENTITY]) };
+}
+/** Whether `url` is an address an `<a href>` may carry, given the resolved release (or none). */
+const linkAllowed = (url, release) => allowedAddresses(release).links.has(url);
+/**
+ * The address-like tokens of a page, each whole (Task 13l #7): from `//host.tld` (with its scheme, if any) up to the next white
+ * space, quote, angle bracket or backtick, in the page's decoded text, less the punctuation a sentence puts after an address.
+ * Nothing is cut off the front or the back of a token to make it approved: a token that goes on past an approved address with
+ * `?`, `%`, `=` or anything else is another address.
+ */
+function addressTokens(html) {
+  // the text a visitor can copy, with the text on either side of an inline element joined and other tags as a break; each
+  // attribute value and each comment is a text of its own (an attribute is also checked as the parsed value it is, by the caller)
+  const texts = [];
+  let page = "";
+  for (const event of scanHtml(html)) {
+    if (event.type === "text") page += decode(html.slice(event.start, event.end));
+    else if (event.type === "tag") {
+      page += INLINE_ELEMENTS.has(event.name) ? "" : " ";
+      texts.push(...Object.values(event.attrs));
+    } else {
+      page += " ";
+      if (event.type === "comment") texts.push(html.slice(event.start, event.end));
+    }
+  }
+  texts.push(page);
+  return texts.flatMap((text) => [...text.matchAll(/(?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/[A-Za-z0-9.-]+\.[A-Za-z][^\s<>"'`]*/g)].map((m) => m[0].replace(/[.,;:!)\]]+$/, "")));
+}
 /**
  * Reads every page and the style sheet of a built site and returns what it counted and every fault: no script, no handler,
  * no style attribute or element, no `src`-like attribute, no `@import`, no `url()` but the two fonts of this site, no
- * protocol-relative address, no `link` but this site's style sheet; links to other sites are only to this repository and
- * the maker's profile (exactly). Task 13j widens it in exactly two places: an `<img>` on the landing page whose `src` is
- * exactly one of the four screenshots (its `srcset` and every other `src` still fault), and one `<meta http-equiv="refresh">`:
- * given `refresh` (the verified installer address of a release build) the build must hold exactly one, in the start page's
- * `<head>`, with a delay of 0 and exactly that address; given none (the before-release build) it must hold none.
+ * protocol-relative address, no `link` but this site's style sheet; every address in the pages, in links and in prose alike, is
+ * one of the complete ones of `allowedAddresses(release)` (the resolved release, or none: the before-release build). Task 13j
+ * widens it in exactly two places: an `<img>` on the landing page whose `src` is exactly one of the four screenshots (its
+ * `srcset` and every other `src` still fault), and one `<meta http-equiv="refresh">`: given a `release` the build must hold
+ * exactly one, in the start page's `<head>`, with a delay of 0 and exactly that release's verified installer address; given
+ * none it must hold none.
  */
-const SCREENSHOT_SRCS = IMAGE_FILES.map((name) => `/img/${name}`);
-/**
- * The complete GitHub addresses a page may carry (review finding 7: never "the repository as a prefix"): the profile, the
- * repository, its releases list, one release's page, one installer, SECURITY.md plain or at one of the five sections, and the
- * release workflow's identity the guide's check names. An address that merely begins with one of these is not one of them.
- */
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const ALLOWED_GITHUB_URL = [
-  escapeRe(PROFILE),
-  escapeRe(GITHUB),
-  `${escapeRe(GITHUB)}/releases`,
-  `${escapeRe(GITHUB)}/releases/tag/v\\d+\\.\\d+\\.\\d+`,
-  `${escapeRe(GITHUB)}/releases/download/v\\d+\\.\\d+\\.\\d+/Petalock_\\d+\\.\\d+\\.\\d+_x64-setup\\.exe`,
-  `${escapeRe(GITHUB)}/blob/main/SECURITY\\.md(?:#(?:${SECURITY_ANCHORS.join("|")}))?`,
-  `${escapeRe(GITHUB)}/\\.github/workflows/release\\.yml@refs/heads/main`,
-].join("|");
-const URL_END = "(?![A-Za-z0-9_#/@-]|\\.[A-Za-z0-9])";
-const ALLOWED_URL_IN_TEXT = new RegExp(`(?:${ALLOWED_GITHUB_URL})${URL_END}`, "g");
-const ALLOWED_URL_AS_LINK = new RegExp(`^(?:${ALLOWED_GITHUB_URL})$`);
-function checkNothingFromElsewhere(dir, { refresh = null } = {}) {
+function checkNothingFromElsewhere(dir, { release = null } = {}) {
+  const refresh = release === null ? null : `${GITHUB}/releases/download/${release.tag}/${release.file}`;
+  const allowed = allowedAddresses(release);
   const faults = [];
-  const counted = { tags: 0, attributes: 0, urls: 0, pages: 0, images: 0, refreshes: 0, paths: [] };
+  const counted = { tags: 0, attributes: 0, urls: 0, pages: 0, images: 0, refreshes: 0, paths: [], tokens: [] };
   for (const file of PAGES) {
     counted.pages += 1;
     counted.paths.push(pathOf(file));
     const html = read(dir, file);
-    // only the complete addresses above are left out of the scan for another site's address, in links and in prose alike
-    if (/\/\/[A-Za-z0-9.-]+\.[a-z]/.test(html.replace(ALLOWED_URL_IN_TEXT, ""))) {
-      faults.push(`${file}: an address to another site in the text`);
+    for (const token of addressTokens(html)) {
+      counted.tokens.push(token);
+      if (!allowed.words.has(token)) faults.push(`${file}: an address to another site in the text: ${token.slice(0, 140)}`);
     }
     let inHead = false;
     for (const t of tags(html)) {
@@ -736,7 +903,7 @@ function checkNothingFromElsewhere(dir, { refresh = null } = {}) {
         if (/url\s*\(/i.test(value) || /^\s*(?:javascript|data|blob|file|ftp|http):/i.test(value) || /^\s*\/\//.test(value)) faults.push(`${file}: ${name}="${value.slice(0, 50)}" on <${t.name}>`);
         if (name === "href") {
           counted.urls += 1;
-          const ok = value.startsWith("#") || value.startsWith("/") || (t.name === "a" && ALLOWED_URL_AS_LINK.test(value));
+          const ok = value.startsWith("#") || value.startsWith("/") || (t.name === "a" && allowed.links.has(value));
           if (!ok) faults.push(`${file}: a link to ${value.slice(0, 140)}`);
         }
       }
@@ -759,6 +926,8 @@ function checkNothingFromElsewhere(dir, { refresh = null } = {}) {
 
 /** The installer's one address in the release build: the start page's refresh must point exactly here. */
 const INSTALLER_URL = `${GITHUB}/releases/download/${TAG}/${INSTALLER}`;
+/** The first made-up release the built pages are made from, as the guard is given it (the tag and file of what the build resolved). */
+const FIRST_RELEASE = { tag: TAG, file: INSTALLER };
 
 test("site_loads_nothing_from_elsewhere", async () => {
   const { release, soon } = await built();
@@ -771,7 +940,7 @@ test("site_loads_nothing_from_elsewhere", async () => {
   assert.equal(refreshOf(soon), null);
   assert.deepEqual([release.result.state, soon.result.state], ["release", "soon"]);
   for (const which of [release, soon]) {
-    const { counted, faults } = checkNothingFromElsewhere(which.outDir, { refresh: refreshOf(which) });
+    const { counted, faults } = checkNothingFromElsewhere(which.outDir, { release: which.result.release });
     assert.deepEqual(faults, []);
     assert.deepEqual(counted.paths, expectedPaths, `${which.result.state}: the five pages the guard visited`);
     assert.ok(PAGES.every((file) => which.result.files.includes(file)), `${which.result.state}: the build wrote all five pages`);
@@ -785,18 +954,18 @@ test("site_loads_nothing_from_elsewhere", async () => {
   const second = await build(choose(TAG2), fakeGithub(() => {}, { tag: TAG2, bytes: INSTALLER2_BYTES }));
   const secondUrl = refreshOf(second);
   assert.equal(secondUrl, `${GITHUB}/releases/download/${TAG2}/${INSTALLER2}`);
-  const onSecond = checkNothingFromElsewhere(second.outDir, { refresh: secondUrl });
+  const onSecond = checkNothingFromElsewhere(second.outDir, { release: second.result.release });
   assert.deepEqual(onSecond.faults, [], "the second release, with its own address");
   assert.deepEqual(onSecond.counted.paths, expectedPaths);
   assert.equal(onSecond.counted.refreshes, 1);
-  assert.ok(checkNothingFromElsewhere(second.outDir, { refresh: INSTALLER_URL }).faults.some((f) => /a meta refresh that is not the start page's/.test(f)), "the first release's address given for the second build is refused");
+  assert.ok(checkNothingFromElsewhere(second.outDir, { release: FIRST_RELEASE }).faults.some((f) => /a meta refresh that is not the start page's/.test(f)), "the first release's address given for the second build is refused");
   const stale = tempDir();
   cpSync(second.outDir, stale, { recursive: true });
   writeFileSync(join(stale, START), read(stale, START).replace(`content="0;url=${secondUrl}"`, `content="0;url=${INSTALLER_URL}"`));
-  assert.ok(checkNothingFromElsewhere(stale, { refresh: secondUrl }).faults.some((f) => /a meta refresh that is not the start page's/.test(f)), "a stale first-release address planted in the second build's refresh");
+  assert.ok(checkNothingFromElsewhere(stale, { release: second.result.release }).faults.some((f) => /a meta refresh that is not the start page's/.test(f)), "a stale first-release address planted in the second build's refresh");
   // Task 13j: the two widened places each refuse what they must (every case is run on a copy of the release build, and the
   // same copy unchanged is clean). Each fault is named by what it should be reported as.
-  const plantedFaults = (file, edit, options = { refresh: INSTALLER_URL }) => {
+  const plantedFaults = (file, edit, options = { release: FIRST_RELEASE }) => {
     const copy = tempDir();
     cpSync(release.outDir, copy, { recursive: true });
     const before = read(copy, file);
@@ -841,8 +1010,9 @@ test("site_loads_nothing_from_elsewhere", async () => {
   // the guard as it was accepted every address under the repository: those four planted addresses all passed it
   const prefixOnly = (url) => url === PROFILE || url === GITHUB || url.startsWith(`${GITHUB}/`);
   for (const url of [securityLink("honest-limits-2"), `${securityLink("honest-limits")}x`, `${GITHUB}/issues/1`]) assert.equal(prefixOnly(url), true, `the old rule accepted ${url}`);
-  for (const url of [securityLink("honest-limits"), securityLink("how-this-is-checked"), GITHUB, PROFILE, `${GITHUB}/releases`, INSTALLER_URL, `${GITHUB}/releases/tag/${TAG}`, `${GITHUB}/blob/main/SECURITY.md`]) assert.equal(ALLOWED_URL_AS_LINK.test(url), true, `the new rule keeps ${url}`);
-  for (const url of [securityLink("honest-limits-2"), `${securityLink("honest-limits")}x`, `${GITHUB}/issues/1`, `${GITHUB}/`, `${PROFILE}/`, `${GITHUB}/releases/download/${TAG}/other.exe`]) assert.equal(ALLOWED_URL_AS_LINK.test(url), false, `the new rule refuses ${url}`);
+  for (const url of [securityLink("honest-limits"), securityLink("how-this-is-checked"), GITHUB, PROFILE, `${GITHUB}/releases`, INSTALLER_URL, `${GITHUB}/releases/tag/${TAG}`, `${GITHUB}/blob/main/SECURITY.md`]) assert.equal(linkAllowed(url, FIRST_RELEASE), true, `the new rule keeps ${url}`);
+  for (const url of [securityLink("honest-limits-2"), `${securityLink("honest-limits")}x`, `${GITHUB}/issues/1`, `${GITHUB}/`, `${PROFILE}/`, `${GITHUB}/releases/download/${TAG}/other.exe`, IDENTITY, `${GITHUB}/releases/download/${TAG2}/${INSTALLER2}`, `${GITHUB}/releases/tag/${TAG2}`, `${GITHUB}/releases/download/${TAG}/Petalock_9.9.9_x64-setup.exe`]) assert.equal(linkAllowed(url, FIRST_RELEASE), false, `the new rule refuses ${url}`);
+  assert.equal(linkAllowed(INSTALLER_URL, null), false, "before the first release no installer address is allowed at all");
   // review finding 1: the reader must see the instruction a browser gets. Two attributes of one name (a browser keeps the first),
   // and a character reference in a navigation attribute (a browser decodes it first) must not hide a refresh from the guard.
   const legacyRefreshes = (html) => [...html.matchAll(/<meta\s+http-equiv="([^"]*)"/gi)].filter((m) => /^\s*refresh\s*$/i.test(m[1])).length;
@@ -862,7 +1032,7 @@ test("site_loads_nothing_from_elsewhere", async () => {
     const copy = tempDir();
     cpSync(soon.outDir, copy, { recursive: true });
     writeFileSync(join(copy, START), read(copy, START).replace("</head>", `${refreshTag}\n</head>`));
-    return checkNothingFromElsewhere(copy, { refresh: null }).faults;
+    return checkNothingFromElsewhere(copy, { release: null }).faults;
   })();
   assert.ok(soonFaults.some((f) => /where there is no release/.test(f)), JSON.stringify(soonFaults));
   // the check fires on a planted fault: an outside font in the style sheet, then an outside script and an inline style
@@ -872,14 +1042,14 @@ test("site_loads_nothing_from_elsewhere", async () => {
   const fonts = css.match(/src\s*:\s*url\(["']?\/fonts\/[^)]*\)/g);
   assert.ok(fonts && fonts.length >= 2, "the style sheet loads the two fonts");
   writeFileSync(join(planted, "styles.css"), css.replace(fonts[0], 'src:url("https://fonts.example.invalid/geist.woff2")'));
-  const first = checkNothingFromElsewhere(planted, { refresh: INSTALLER_URL });
+  const first = checkNothingFromElsewhere(planted, { release: FIRST_RELEASE });
   assert.ok(first.faults.length >= 1 && first.faults.some((f) => /fonts\.example\.invalid|font source|another site/.test(f)), `the outside font was not caught: ${JSON.stringify(first.faults)}`);
   writeFileSync(join(planted, "styles.css"), css);
-  assert.deepEqual(checkNothingFromElsewhere(planted, { refresh: INSTALLER_URL }).faults, [], "undoing the fault is clean again");
+  assert.deepEqual(checkNothingFromElsewhere(planted, { release: FIRST_RELEASE }).faults, [], "undoing the fault is clean again");
   const page = read(planted, DOWNLOAD);
   // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- a planted fault in a temporary copy, which the check must catch
   writeFileSync(join(planted, DOWNLOAD), page.replace("</body>", '<script src="https://x.example.invalid/a.js"></script><p style="color:red">x</p></body>'));
-  const withScript = checkNothingFromElsewhere(planted, { refresh: INSTALLER_URL });
+  const withScript = checkNothingFromElsewhere(planted, { release: FIRST_RELEASE });
   assert.ok(withScript.faults.some((f) => /<script>/.test(f)) && withScript.faults.some((f) => /style attribute/.test(f)) && withScript.faults.some((f) => /src attribute/.test(f)), JSON.stringify(withScript.faults));
   // the picture and the band are drawn in the page, not fetched
   assert.ok(counted_svg(read(release.outDir, DOWNLOAD)) >= 3, "the download page draws its picture, its band and two marks inline");
@@ -901,7 +1071,7 @@ test("the_style_sheet_address_names_its_content", async () => {
     const want = styleHref(which.outDir);
     assert.match(want, /^\/styles\.css\?v=[0-9a-f]{12}$/);
     for (const page of PAGES) assert.deepEqual(styleLinks(read(which.outDir, page)), [want], `${page}: one style sheet, at ${want}`);
-    assert.deepEqual(checkNothingFromElsewhere(which.outDir, { refresh: which === release ? INSTALLER_URL : null }).faults, []);
+    assert.deepEqual(checkNothingFromElsewhere(which.outDir, { release: which === release ? FIRST_RELEASE : null }).faults, []);
   }
   // a changed style sheet changes every page's address
   const { buildSite } = await lib();
@@ -916,7 +1086,7 @@ test("the_style_sheet_address_names_its_content", async () => {
     const planted = tempDir();
     cpSync(where.outDir, planted, { recursive: true });
     writeFileSync(join(planted, "guide/index.html"), read(planted, "guide/index.html").replace(changed, stale));
-    const { faults } = checkNothingFromElsewhere(planted, { refresh: INSTALLER_URL });
+    const { faults } = checkNothingFromElsewhere(planted, { release: FIRST_RELEASE });
     assert.ok(faults.some((f) => f.startsWith("guide/index.html: a <link> other than the site's style sheet")), `${stale} was not caught: ${JSON.stringify(faults)}`);
   }
 });
@@ -950,6 +1120,22 @@ test("site_headers_are_exact", async () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // The words
 
+/**
+ * The approved paragraphs of the download page's "Open it" step, written once (Task 13l): a visitor's reading of them (white space
+ * collapsed, quotes straight, which the comparisons apply to the page as well). The words of the download page (WORDS.common), the
+ * start page's "Before you open it" (with the one permitted change below) and the stop rule (STOP_RULE) are all taken from this.
+ */
+const APPROVED_OPEN_STEP = [
+  "Because the file is unsigned and new, you may see warnings. The exact words may differ on your PC.",
+  "Stop and delete the file if your browser or a security product says it found malware or a virus, or if Windows asks for administrator permission in any form (a password or a Yes/No prompt): setup never needs it.",
+  "Your browser may say the file isn't commonly downloaded. Choose to keep it, and only for that notice.",
+  `Windows may show "Windows protected your PC", saying it prevented an unrecognized app from starting. If any check you ran on this file failed, don't run it: delete it. Otherwise, if the file came from this site or Petalock's GitHub releases, or it printed True in step 2, choose More info, then Run anyway, for that screen only.`,
+  "These notices mean Windows doesn't know the file yet, not that it found something wrong. A fake copy can show the same notices, so get Petalock only from this site or its GitHub releases.",
+  "If Smart App Control is on, Windows may block Petalock with no Run anyway option. This preview can't run on that PC until Petalock is signed; we don't suggest turning Smart App Control off for it.",
+];
+/** The stop rule: the step's second paragraph, which the guide, the README and SECURITY.md carry word for word. */
+const STOP_RULE = APPROVED_OPEN_STEP[1];
+
 const WORDS = {
   common: [
     "Early preview · Unsigned and not independently audited.",
@@ -975,13 +1161,9 @@ const WORDS = {
     "If it prints False, stop. Don't open the file: delete it and download it again from this page.",
     "See the fingerprint",
     // step 3 in the amendment's order: the stop rule right after the opening line, then the browser notice, then SmartScreen
-    "Open it Because the file is unsigned and new, you may see warnings. The exact words may differ on your PC.",
-    // correction 2: any form of administrator permission
-    "Stop and delete the file if your browser or a security product says it found malware or a virus, or if Windows asks for administrator permission in any form (a password or a Yes/No prompt): setup never needs it.",
-    "Your browser may say the file isn't commonly downloaded. Choose to keep it, and only for that notice.",
-    "Windows may show “Windows protected your PC”, saying it prevented an unrecognized app from starting. If any check you ran on this file failed, don’t run it: delete it. Otherwise, if the file came from this site or Petalock’s GitHub releases, or it printed True in step 2, choose More info, then Run anyway, for that screen only.",
-    "These notices mean Windows doesn't know the file yet, not that it found something wrong. A fake copy can show the same notices, so get Petalock only from this site or its GitHub releases.",
-    "If Smart App Control is on, Windows may block Petalock with no Run anyway option. This preview can’t run on that PC until Petalock is signed; we don’t suggest turning Smart App Control off for it.",
+    `Open it ${APPROVED_OPEN_STEP[0]}`,
+    // correction 2: any form of administrator permission (the stop rule, the step's second paragraph)
+    ...APPROVED_OPEN_STEP.slice(1),
     "What happens to your vaults",
     "Installing Petalock goes into your own user folder; no administrator needed. It makes no vault until you create one.",
     "Updating Install the new version over the old one. Your vaults, settings and “start with Windows” stay as they are. Petalock doesn’t update itself or tell you about new versions: check this page or the releases list.",
@@ -1037,7 +1219,7 @@ const WORDS = {
     // finding 4, on the guide
     "An unsigned, new file may get warnings from your browser and from Windows. They mean Windows doesn't know the file yet, not that it found something wrong; the exact words may differ on your PC. A matching fingerprint shows the file matches the one we published. It does not mean no security product will object to it.",
     // the stop rule is second, before the browser notice and Run anyway
-    "Stop and delete the file if your browser or a security product says it found malware or a virus, or if Windows asks for administrator permission in any form (a password or a Yes/No prompt): setup never needs it.",
+    STOP_RULE,
     "Your browser may say the file isn't commonly downloaded: choose to keep it, and only for that notice. Windows may show “Windows protected your PC”, saying it prevented an unrecognized app from starting. If any check you ran on this file failed, don’t run it: delete it. Otherwise, if the file came from the download page or Petalock’s GitHub releases, or it printed True in the check above, choose More info, then Run anyway, for that screen only.",
     "Smart App Control",
     "This preview can’t run on that PC until Petalock is signed",
@@ -1413,7 +1595,6 @@ const OLD_GATES = [
   "failed, don't: delete it",
   "or a check above passed for it",
 ];
-const STOP_RULE = "Stop and delete the file if your browser or a security product says it found malware or a virus, or if Windows asks for administrator permission in any form (a password or a Yes/No prompt): setup never needs it.";
 const OFFICIAL_SENTENCE = "Get Petalock only from petalock.arielmaningas.com or github.com/sumguywhowantstobuild/petalock.";
 /** The failed-check instruction comes before the permission to run (review finding 1), and the permission starts "Otherwise". */
 const FAILED_CHECK = "If any check you ran on this file failed, don't run it: delete it.";
@@ -1580,6 +1761,31 @@ const LANDING_ALTS = [
   "Settings: back up, test a backup, restore, export",
   "Close-up: Back up, Test a backup and Restore in Settings",
 ];
+/**
+ * The three columns of "The fine print, up front" as the design gives them (Task 13l #9): each heading with the items of its own
+ * list, in order. The words of the page in order cannot tell which heading owns an item; these can.
+ */
+const LANDING_DISCLOSURES = [
+  ["Protects against", [
+    "A stolen copy of a vault folder: without the password or the recovery key it shows no titles, usernames, file names or contents, only the vault's name, its password-guessing settings, counts, sizes and dates.",
+    "Changed bytes: a changed byte in a vault's items, files or header is detected, then refused or warned about.",
+    "Guessing: each guess takes about a second on the PC that made the vault, and at least 64 MiB of memory.",
+  ]],
+  ["Doesn't protect against", [
+    "Malware on your PC while a vault is open: it can read what Petalock can.",
+    "Someone who has your password or recovery key.",
+    "A weak password: it makes guessing slow, not impossible.",
+    "Someone with an old copy of the vault and its old password or recovery key: changing them doesn't lock that person out, and they can read current and future items and files too if they get copies of them.",
+    "Someone who can write to the vault folder putting back an older copy of an item, or deleting one.",
+    "Copies Windows makes of memory, such as the page file. Turn on BitLocker or Device encryption.",
+  ]],
+  ["Not in this preview", [
+    "Unsigned. Windows can't tell who made the file, so it may warn you before it runs.",
+    "Not independently audited. No independent security expert has audited the code, and no audit is planned. The code is public.",
+    "No automatic updates. Install a new version over the old one; your vaults stay.",
+    "Windows 11 only. 64-bit. Windows 10 should work but hasn't been tested.",
+  ]],
+];
 const LANDING_WORDS = {
   common: [
     "Early preview · Unsigned · Not independently audited",
@@ -1597,22 +1803,7 @@ const LANDING_WORDS = {
     "Separate vaults Each with its own password: one for work, one for home. Keep several open and switch between them.",
     "A way back in A 24-word recovery key, shown once, opens a vault if you forget its password.",
     "The fine print, up front",
-    "Protects against",
-    "A stolen copy of a vault folder: without the password or the recovery key it shows no titles, usernames, file names or contents, only the vault's name, its password-guessing settings, counts, sizes and dates.",
-    "Changed bytes: a changed byte in a vault's items, files or header is detected, then refused or warned about.",
-    "Guessing: each guess takes about a second on the PC that made the vault, and at least 64 MiB of memory.",
-    "Doesn't protect against",
-    "Malware on your PC while a vault is open: it can read what Petalock can.",
-    "Someone who has your password or recovery key.",
-    "A weak password: it makes guessing slow, not impossible.",
-    "Someone with an old copy of the vault and its old password or recovery key: changing them doesn't lock that person out, and they can read current and future items and files too if they get copies of them.",
-    "Someone who can write to the vault folder putting back an older copy of an item, or deleting one.",
-    "Copies Windows makes of memory, such as the page file. Turn on BitLocker or Device encryption.",
-    "Not in this preview",
-    "Unsigned. Windows can't tell who made the file, so it may warn you before it runs.",
-    "Not independently audited. No independent security expert has audited the code, and no audit is planned. The code is public.",
-    "No automatic updates. Install a new version over the old one; your vaults stay.",
-    "Windows 11 only. 64-bit. Windows 10 should work but hasn't been tested.",
+    ...LANDING_DISCLOSURES.flatMap(([heading, items]) => [heading, ...items]),
     // below all three columns (review finding 11), so no reader leaves for GitHub before the last disclosure group
     "Everything it doesn't protect against",
     "How it's built",
@@ -1661,10 +1852,32 @@ function landingProblems(html, state, facts) {
   for (const m of missing) problems.push(`missing: ${m}`);
   problems.push(...fullTextProblems(html, landingExpected(state, facts)));
   if (titleOf(html) !== LANDING_TITLE) problems.push(`title: ${titleOf(html)}`);
+  // (tags() has decoded each attribute once already: decoding again would turn a double-escaped &amp;#39; into an apostrophe)
   const description = tags(html).find((t) => t.name === "meta" && t.attrs.name === "description")?.attrs.content;
-  if (norm(decode(description ?? "")) !== LANDING_DESCRIPTION) problems.push(`description: ${String(description)}`);
-  const alts = tags(html).filter((t) => t.name === "img").map((t) => norm(decode(t.attrs.alt ?? "")));
+  if (norm(description ?? "") !== LANDING_DESCRIPTION) problems.push(`description: ${String(description)}`);
+  const alts = tags(html).filter((t) => t.name === "img").map((t) => norm(t.attrs.alt ?? ""));
   if (JSON.stringify(alts) !== JSON.stringify(LANDING_ALTS)) problems.push(`alt texts: ${JSON.stringify(alts)}`);
+  problems.push(...disclosureProblems(html));
+  return problems;
+}
+
+/** The headings of "The fine print, up front" with the items of the list under each, in order: `[[heading, [item, ...]], ...]`. */
+function disclosureLists(html) {
+  const section = /<h2[^>]*>The fine print, up front<\/h2>([\s\S]*?)<\/section>/.exec(stripComments(html))?.[1] ?? "";
+  return [...section.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>\s*<ul[^>]*>([\s\S]*?)<\/ul>/g)].map((m) => [visibleText(m[1]), [...m[2].matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((li) => visibleText(li[1])), m[2].replace(/<li[^>]*>[\s\S]*?<\/li>/g, "").trim()]);
+}
+/** What differs between the page's disclosure lists and the design's, each heading with its own items: `[]` when they are the same. */
+function disclosureProblems(html) {
+  const found = disclosureLists(html);
+  const problems = [];
+  if (found.length !== LANDING_DISCLOSURES.length) problems.push(`the fine print has ${String(found.length)} lists under headings, not ${String(LANDING_DISCLOSURES.length)}`);
+  LANDING_DISCLOSURES.forEach(([heading, items], i) => {
+    const [gotHeading, gotItems, stray] = found[i] ?? ["", [], ""];
+    // an item is a direct child of the list: markup between the items (a wrapper around one, a template) is not a displayed item
+    if (stray !== "") problems.push(`under "${heading}": markup between the list items: ${stray.slice(0, 80)}`);
+    if (gotHeading !== norm(heading)) problems.push(`list ${String(i + 1)} is headed "${gotHeading}", not "${heading}"`);
+    if (JSON.stringify(gotItems) !== JSON.stringify(items.map(norm))) problems.push(`under "${heading}": ${JSON.stringify(gotItems).slice(0, 200)}`);
+  });
   return problems;
 }
 
@@ -1709,11 +1922,22 @@ test("landing_words_are_exact", async () => {
   assert.ok(html.indexOf('class="all"') > html.indexOf("Windows 11 only."), "the full-limits link comes after the last disclosure group");
   assert.ok(/<\/div>\s*<p class="all">/.test(html), "the link paragraph follows the closed columns");
   // the state decides the meta line and the button's target, nothing else: the two pages differ only there
-  const strip = (h) => norm(h.replace(/<\!--[\s\S]*?-->/g, ""));
+  const strip = (h) => norm(stripComments(h));
   assert.notEqual(strip(read(release.outDir, LANDING)), strip(read(soon.outDir, LANDING)));
   const dropState = (h) => strip(h).replace(/Free and open source · (Version [\d.]+ · Windows 11, 64-bit|Windows 11, 64-bit · The first preview isn't out yet\.)/g, "META").replace(/href="\/download\/(start\/)?"/g, 'href="DL"');
   assert.equal(dropState(read(release.outDir, LANDING)), dropState(read(soon.outDir, LANDING)), "only the meta line and the download button's address differ between the two states");
 });
+
+/**
+ * Whether any `<a>` of the page `file` (with this `html`) leads to the start page, by the link's resolved path (so
+ * "/download/start/#main" or "?x" is the start page too). A relative link is resolved against its own page's address, as a
+ * browser does (`start/` on /download/ is the start page; `download/start/` there is not); a link that is only a fragment ("#main",
+ * the skip link) stays in the same document and is the page's own, not a link to the page from elsewhere.
+ */
+function linksStart(html, file) {
+  const base = `https://site.invalid${pathOf(file)}`;
+  return tags(html).some((t) => t.name === "a" && t.attrs.href !== undefined && !t.attrs.href.startsWith("#") && new URL(t.attrs.href, base).pathname.replace(/index\.html$/, "").replace(/\/?$/, "/") === "/download/start/");
+}
 
 test("landing_never_links_an_installer", async () => {
   const { release, soon } = await built();
@@ -1747,14 +1971,13 @@ test("landing_never_links_an_installer", async () => {
   }
   // before the first release nothing links the start page
   // (review finding 12: by the link's resolved path, so "/download/start/#main" or "?x" is the start page too)
-  const linksStart = (html) => tags(html).some((t) => t.name === "a" && t.attrs.href !== undefined && new URL(t.attrs.href, "https://site.invalid/").pathname.replace(/index\.html$/, "").replace(/\/?$/, "/") === "/download/start/");
-  for (const file of PAGES) assert.equal(linksStart(read(soon.outDir, file)), false, `${file} links the start page before the release`);
+  for (const file of PAGES) assert.equal(linksStart(read(soon.outDir, file), file), false, `${file} links the start page before the release`);
   const soonLanding = read(soon.outDir, LANDING);
   for (const planted of ["/download/start/#main", "/download/start/?x=1", "/download/start", "/download/start/index.html#a"]) {
-    assert.equal(linksStart(soonLanding.replace("</main>", `<p><a href="${planted}">x</a></p></main>`)), true, `a planted link ${planted}`);
+    assert.equal(linksStart(soonLanding.replace("</main>", `<p><a href="${planted}">x</a></p></main>`), LANDING), true, `a planted link ${planted}`);
   }
-  assert.equal(linksStart(soonLanding), false, "no change is quiet");
-  assert.equal(linksStart(read(release.outDir, LANDING)), true, "in the release state the landing page does link it");
+  assert.equal(linksStart(soonLanding, LANDING), false, "no change is quiet");
+  assert.equal(linksStart(read(release.outDir, LANDING), LANDING), true, "in the release state the landing page does link it");
 });
 
 test("landing_is_built_as_designed", async () => {
@@ -1811,6 +2034,12 @@ const START_WORDS = {
 /** The paragraphs of the download page's "Open it" step (without its heading) and the start page's "Before you open it" section, as written. */
 const openStepOf = (downloadHtml) => /<li id="open">([\s\S]*?)<\/li>/.exec(downloadHtml)?.[1].replace("<h3>Open it</h3>", "") ?? "";
 const beforeYouOpenOf = (startHtml) => /<h2>Before you open it<\/h2>([\s\S]*?)<h2>Check the file first \(optional\)<\/h2>/.exec(startHtml)?.[1] ?? "";
+/** The one permitted change on the start page to APPROVED_OPEN_STEP (defined once, with the page's words): step 2 is named as a page and linked to it. */
+const OPEN_STEP_NAMED = "it printed True in step 2,";
+const OPEN_STEP_ON_START = "it printed True in step 2 on the download page,";
+const approvedOpenStepOnStart = () => APPROVED_OPEN_STEP.map((p) => p.replace(OPEN_STEP_NAMED, OPEN_STEP_ON_START));
+/** The paragraphs of an HTML fragment, each as the words a visitor reads. */
+const paragraphsOf = (fragment) => [...fragment.matchAll(/<p(?:\s[^>]*)?>([\s\S]*?)<\/p>/g)].map((m) => visibleText(m[1]));
 /** What differs between the two, `[]` when only the named change does: "step 2" becomes "step 2 on the download page", linked to /download/#check. */
 function openStepProblems(downloadHtml, startHtml) {
   const step = openStepOf(downloadHtml);
@@ -1818,8 +2047,34 @@ function openStepProblems(downloadHtml, startHtml) {
   if (!step.includes("<p") || !section.includes("<p")) return ["a section was not found"];
   const named = "it printed True in step 2,";
   if (!step.includes(named)) return [`the download page's step lost "${named}"`];
+  const problems = [];
+  // each page against the pinned paragraphs (paragraph by paragraph, and the whole text, so words outside a paragraph are seen too)
+  const same = (got, want) => JSON.stringify(got) === JSON.stringify(want);
+  if (!same(paragraphsOf(step), APPROVED_OPEN_STEP) || visibleText(step) !== APPROVED_OPEN_STEP.join(" ")) problems.push("the download page's step is not the approved paragraphs");
+  if (!same(paragraphsOf(section), approvedOpenStepOnStart()) || visibleText(section) !== approvedOpenStepOnStart().join(" ")) problems.push("the start page's text is not the approved paragraphs with the one named change");
+  // and the two pages' markup (the links and the bold stop rule included) differ only by that change and its link
   const want = step.replace(named, 'it printed True in <a href="/download/#check">step 2 on the download page</a>,');
-  return norm(want) === norm(section) ? [] : ["the start page's text is not the download page's step with the one named change"];
+  if (norm(want) !== norm(section)) problems.push("the start page's text is not the download page's step with the one named change");
+  return problems;
+}
+
+/** The words of the start page's footer, in order. */
+const START_FOOTER_WORDS = ["Petalock", "Release notes · Older versions · Source code · Security policy", "Petalock is free and open source (MIT). Made by Ariel Maningas."];
+/**
+ * The start page's complete words in order (review finding 9): a word list that only checks presence lets an added line of
+ * installer guidance, or a stop rule moved after Run anyway, through. The "Before you open it" text is the pinned approved
+ * "Open it" step with the one named change (not the download page's own, which a change to both pages would move together).
+ */
+function startExpectedWords(state, facts) {
+  return state === "release"
+    ? [
+        "Skip to content", "PetalockDownloadGuideSource code", "Your download is starting",
+        `Petalock ${facts.version} for Windows 11, 64-bit · ${facts.size}. Didn't start? Download it here.`,
+        "Early preview · Unsigned and not independently audited.", "Before you open it",
+        approvedOpenStepOnStart().join(" "),
+        "Check the file first (optional)", START_WORDS.release(facts).at(-1), "Back to the download page · Read the guide", ...START_FOOTER_WORDS,
+      ]
+    : ["Skip to content", "PetalockDownloadGuideSource code", "The first preview isn't out yet", "When it is, this page starts the download.", "Go to the download page", ...START_FOOTER_WORDS];
 }
 
 test("start_page_starts_the_verified_download", async () => {
@@ -1867,25 +2122,14 @@ test("start_page_starts_the_verified_download", async () => {
   assert.ok(missingWords(early.replace("When it is, this page starts the download.", "When it is, this starts the download."), START_WORDS.soon).missing.length === 1);
   // review finding 9: the start page's complete words, in order, in both states (a word list that only checks presence lets
   // an added line of installer guidance, or a stop rule moved after Run anyway, through)
-  const footerWords = ["Petalock", "Release notes · Older versions · Source code · Security policy", "Petalock is free and open source (MIT). Made by Ariel Maningas."];
-  const startExpected = (state, downloadHtml) =>
-    state === "release"
-      ? [
-          "Skip to content", "PetalockDownloadGuideSource code", "Your download is starting",
-          `Petalock ${facts.version} for Windows 11, 64-bit · ${facts.size}. Didn't start? Download it here.`,
-          "Early preview · Unsigned and not independently audited.", "Before you open it",
-          norm(visibleText(openStepOf(downloadHtml))).replace("it printed True in step 2,", "it printed True in step 2 on the download page,"),
-          "Check the file first (optional)", START_WORDS.release(facts).at(-1), "Back to the download page · Read the guide", ...footerWords,
-        ]
-      : ["Skip to content", "PetalockDownloadGuideSource code", "The first preview isn't out yet", "When it is, this page starts the download.", "Go to the download page", ...footerWords];
-  assert.deepEqual(fullTextProblems(page, startExpected("release", read(release.outDir, DOWNLOAD))), []);
-  assert.deepEqual(fullTextProblems(early, startExpected("soon", read(soon.outDir, DOWNLOAD))), []);
-  const downloadHtml = read(release.outDir, DOWNLOAD);
-  assert.ok(fullTextProblems(page.replace("</main>", "<p>Turn off Windows Defender first.</p></main>"), startExpected("release", downloadHtml)).length === 1, "an added line of installer guidance");
-  assert.ok(fullTextProblems(early.replace("</main>", "<p>Download it from a mirror.</p></main>"), startExpected("soon", downloadHtml)).length === 1, "an added line before the release");
+  const startExpected = (state) => startExpectedWords(state, facts);
+  assert.deepEqual(fullTextProblems(page, startExpected("release")), []);
+  assert.deepEqual(fullTextProblems(early, startExpected("soon")), []);
+  assert.ok(fullTextProblems(page.replace("</main>", "<p>Turn off Windows Defender first.</p></main>"), startExpected("release")).length === 1, "an added line of installer guidance");
+  assert.ok(fullTextProblems(early.replace("</main>", "<p>Download it from a mirror.</p></main>"), startExpected("soon")).length === 1, "an added line before the release");
   const stopP = /<p class="stop"><strong>[\s\S]*?<\/strong><\/p>/.exec(page)[0];
-  assert.ok(fullTextProblems(page.replace(stopP, "").replace("<h2>Check the file first (optional)</h2>", `${stopP}<h2>Check the file first (optional)</h2>`), startExpected("release", downloadHtml)).length === 1, "the stop rule moved after Run anyway");
-  assert.ok(fullTextProblems(page.replace("Check the file first (optional)", "Check the file first"), startExpected("release", downloadHtml)).length === 1, "a changed heading");
+  assert.ok(fullTextProblems(page.replace(stopP, "").replace("<h2>Check the file first (optional)</h2>", `${stopP}<h2>Check the file first (optional)</h2>`), startExpected("release")).length === 1, "the stop rule moved after Run anyway");
+  assert.ok(fullTextProblems(page.replace("Check the file first (optional)", "Check the file first"), startExpected("release")).length === 1, "a changed heading");
   // a second release gives its own address (nothing of the first)
   const second = await build(choose(TAG2), fakeGithub(() => {}, { tag: TAG2, bytes: INSTALLER2_BYTES }));
   const secondPage = read(second.outDir, START);
@@ -2149,6 +2393,473 @@ test("the_command_builds_and_refuses_as_the_function_does", () => {
   assert.equal(refusedRun.status, 1);
   assert.equal(existsSync(broken.outDir), false);
   assert.equal(run(broken.siteDir, broken.outDir, ["--nonsense"]).status, 2);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 13l: the guards of Task 13j, made strict where their review found a way past them. Each item is one test (or, for the
+// three that need a browser, one test in the browser group below); its fixture was planted first and seen to fail before the
+// guard was changed. Item numbers are the review's (reviews-5-13j-fix: #1 #5 #6 #7 #9 #12, R1 to R5).
+
+/** The options the guard is given for a release (or none: the before-release build): what the build said it resolved. */
+const guardOf = (resolved) => ({ release: resolved });
+
+/**
+ * The guard's answer for a copy of the built site `dir` with `edit` applied to `file`: `{ faults }` when it read the pages (an
+ * empty list is a pass), or `{ refused, faults: [] }` when the reader declined the markup. A planted fault has to be one or the other.
+ */
+function verdictFor(dir, file, edit, options) {
+  const copy = tempDir();
+  cpSync(dir, copy, { recursive: true });
+  const before = read(copy, file);
+  const after = edit(before);
+  assert.notEqual(after, before, `the planted change to ${file} changed nothing`);
+  writeFileSync(join(copy, file), after);
+  try {
+    return { faults: checkNothingFromElsewhere(copy, options).faults };
+  } catch (error) {
+    if (error instanceof assert.AssertionError) return { refused: error.message, faults: [] };
+    throw error;
+  }
+}
+const stoppedBy = (verdict) => verdict.refused !== undefined || verdict.faults.length > 0;
+
+test("13l_1_the_tag_reader_sees_what_a_browser_sees_or_refuses_the_markup", async () => {
+  const { release } = await built();
+  const options = guardOf(FIRST_RELEASE);
+  const refreshTag = `<meta http-equiv="refresh" content="0;url=${INSTALLER_URL}">`;
+  // a second refresh to an address the guard allows elsewhere (the repository's releases list), so only the reader can tell it is there:
+  // the scan of the text for another site's address never sees it
+  const evil = `<meta http-equiv="refresh" content="0;url=${GITHUB}/releases">`;
+  assert.ok(read(release.outDir, START).includes(refreshTag));
+  // a browser ends a comment at --> and at --!>, and at once after <!-- when a > or -> follows: a reader that knows only --> sees
+  // a hidden second refresh as part of the comment
+  const hidden = [
+    ["a second refresh behind a comment ended by --!>", START, (h) => h.replace(refreshTag, `${refreshTag}\n<!-- x --!>${evil}<!-- y -->`)],
+    ["a second refresh behind the abrupt <!-->", START, (h) => h.replace(refreshTag, `${refreshTag}\n<!-->${evil}<!-- y -->`)],
+    ["a second refresh behind the abrupt <!--->", START, (h) => h.replace(refreshTag, `${refreshTag}\n<!--->${evil}<!-- y -->`)],
+    ["a refresh on the landing page behind --!>", LANDING, (h) => h.replace("</head>", `<!-- x --!>${evil}<!-- y -->\n</head>`)],
+  ];
+  // a browser splits attributes at ASCII white space only: after a no-break space the next name is part of the same attribute
+  // name, so the genuine-looking refresh below is not one for a browser, yet a reader that splits at any white space counts it
+  const split = (space) => [`the refresh's attributes split by U+${space.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`, START, (h) => h.replace(refreshTag, refreshTag.replace('" content', `"${space}content`))];
+  const spaced = [split(" "), split(" "), split("　"), split("﻿"), ["an unquoted value ended by a no-break space", START, (h) => h.replace(refreshTag, `<meta http-equiv=refresh content="0;url=${INSTALLER_URL}">`)]];
+  const passed = [...hidden, ...spaced].filter(([, file, edit]) => !stoppedBy(verdictFor(release.outDir, file, edit, options))).map(([what]) => what);
+  assert.deepEqual(passed, [], "planted markup that was neither caught nor refused (the guard passed it)");
+  const notForSeparator = spaced.filter(([, file, edit]) => !/white ?space|separator/i.test(verdictFor(release.outDir, file, edit, options).refused ?? "")).map(([what]) => what);
+  assert.deepEqual(notForSeparator, [], "the split refreshes are refused for their separator");
+  // the reader itself: the comments end where a browser ends them, so the tags between them are read
+  const names = (html) => tags(html).map((t) => `${t.closing ? "/" : ""}${t.name}`);
+  assert.deepEqual(names("<!--><b></b><!---><i></i><!-- x --!><u></u><!-- y -->"), ["b", "/b", "i", "/i", "u", "/u"], "<!-->, <!---> and --!> each end a comment");
+  // controls: every ASCII white space is a separator, and the page as built, a comment that ends as usual and no change are clean
+  for (const space of ["\t", "\n", "\f", "\r", "  "]) assert.deepEqual(verdictFor(release.outDir, START, (h) => h.replace(refreshTag, refreshTag.replace('" content', `"${space}content`)), options), { faults: [] }, `ASCII white space ${JSON.stringify(space)} separates attributes`);
+  assert.deepEqual(verdictFor(release.outDir, START, (h) => h.replace("</head>", "<!-- an ordinary comment -->\n</head>"), options), { faults: [] });
+  assert.deepEqual(verdictFor(release.outDir, START, (h) => `${h}\n`, options), { faults: [] }, "no change is clean");
+  assert.throws(() => tags("<p>a</p><!-- never ends"), undefined, "a comment that never ends is refused");
+});
+
+test("13l_4_an_address_continued_in_prose_is_not_the_approved_one", async () => {
+  const { release } = await built();
+  const options = guardOf(FIRST_RELEASE);
+  const approved = securityLink("honest-limits");
+  const inProse = (tail) => (h) => h.replace("</main>", `<p>See ${tail} for more.</p></main>`);
+  // an address that goes on past an approved one with a character a pattern might take for its end: the whole address is not approved
+  const passed = [];
+  for (const tail of [`${approved}?x`, `${approved}%20x`, `${approved}&amp;x`, `${approved}=1`, `${approved}~x`, `${approved}?`, `${approved}%`]) {
+    for (const file of [DOWNLOAD, LANDING]) {
+      if (!verdictFor(release.outDir, file, inProse(tail), options).faults.some((f) => /an address to another site in the text/.test(f))) passed.push(`${file}: ${tail.slice(approved.length - 14)}`);
+    }
+  }
+  assert.deepEqual(passed, [], "an approved address continued in prose, not caught");
+  // controls: a sentence's own punctuation after an approved address is not part of it
+  for (const tail of [`${approved}.`, `${approved},`, `(${approved})`, `${approved}.`]) assert.deepEqual(verdictFor(release.outDir, DOWNLOAD, inProse(tail), options), { faults: [] }, `${tail} in a sentence`);
+  assert.deepEqual(verdictFor(release.outDir, DOWNLOAD, (h) => `${h}\n`, options), { faults: [] });
+  // the scan counts what it found: the five security links of the landing page among the addresses it read
+  const { counted } = checkNothingFromElsewhere(release.outDir, options);
+  assert.ok(Array.isArray(counted.tokens) && counted.tokens.length >= 20, `the address scan read only ${String(counted.tokens?.length)} addresses`);
+  for (const anchor of SECURITY_ANCHORS) assert.ok(counted.tokens.includes(securityLink(anchor)), `the scan did not find the link to ${anchor}`);
+});
+
+test("13l_8_installer_addresses_are_the_resolved_releases_only", async () => {
+  const { release } = await built();
+  const options = guardOf(FIRST_RELEASE);
+  const staleInstaller = `${GITHUB}/releases/download/${TAG2}/${INSTALLER2}`;
+  const mixedInstaller = `${GITHUB}/releases/download/${TAG}/Petalock_9.9.9_x64-setup.exe`;
+  const otherPage = `${GITHUB}/releases/tag/${TAG2}`;
+  const inProse = (address) => (h) => h.replace("</main>", `<p>Older: ${address}</p></main>`);
+  // another release's addresses in prose, and the tag of one release with the file of another (the two versions were checked apart)
+  const passed = [];
+  for (const [what, address] of [["another release's installer", staleInstaller], ["a tag with another release's file", mixedInstaller], ["another release's page", otherPage]]) {
+    if (!verdictFor(release.outDir, DOWNLOAD, inProse(address), options).faults.some((f) => /an address to another site in the text/.test(f))) passed.push(`${what} in prose`);
+  }
+  // as a link: another release's installer, and the guide's workflow identity (it is words in a command, never a place to go)
+  const asLink = (address) => (h) => h.replace("</main>", `<p><a href="${address}">x</a></p></main>`);
+  if (!verdictFor(release.outDir, DOWNLOAD, asLink(staleInstaller), options).faults.some((f) => /a link to/.test(f))) passed.push("another release's installer as a link");
+  if (!verdictFor(release.outDir, "guide/index.html", asLink(IDENTITY), options).faults.some((f) => /a link to/.test(f))) passed.push("the workflow identity as a link");
+  assert.deepEqual(passed, [], "addresses of another release (or the identity as a link) that the guard passed");
+  // the identity is still welcome as the words of the guide's command, and the resolved release's own addresses as they are built
+  assert.ok(read(release.outDir, "guide/index.html").includes(IDENTITY), "the guide's command names the workflow identity");
+  assert.deepEqual(checkNothingFromElsewhere(release.outDir, options).faults, []);
+  assert.deepEqual(verdictFor(release.outDir, DOWNLOAD, inProse(INSTALLER_URL), options), { faults: [] }, "the resolved release's own address in prose");
+  // a second build, given the first release as the resolved one: every address of the second release is another release's
+  const second = await build(choose(TAG2), fakeGithub(() => {}, { tag: TAG2, bytes: INSTALLER2_BYTES }));
+  const asFirst = checkNothingFromElsewhere(second.outDir, options).faults;
+  assert.ok(asFirst.some((f) => /an address to another site in the text|a link to/.test(f)), `the second release's addresses were accepted as the first's: ${JSON.stringify(asFirst)}`);
+  assert.deepEqual(checkNothingFromElsewhere(second.outDir, guardOf({ tag: TAG2, file: INSTALLER2 })).faults, [], "the second release, given as itself");
+});
+
+test("13l_9_attribute_values_are_decoded_once_by_the_landing_check", async () => {
+  const { release } = await built();
+  const facts = releaseFacts();
+  const html = read(release.outDir, LANDING);
+  assert.deepEqual(landingProblems(html, "release", facts), []);
+  // the reader already decodes an attribute once; a value written &amp;#39; is the text "&#39;" for assistive technology, not an apostrophe
+  const alt = "A vault with keys from a project's .env";
+  assert.ok(html.includes(`alt="${alt}`));
+  const doubledAlt = html.replace(`alt="${alt}`, `alt="A vault with keys from a project&amp;#39;s .env`);
+  assert.notEqual(doubledAlt, html);
+  assert.ok(landingProblems(doubledAlt, "release", facts).some((p) => p.startsWith("alt texts")), "a double-escaped alt text was passed");
+  const description = 'content="A password manager and file vault for Windows that keeps logins, keys';
+  assert.ok(html.includes(description));
+  assert.ok(landingProblems(html.replace(description, description.replace("logins, keys", "logins&amp;#44; keys")), "release", facts).some((p) => p.startsWith("description")), "a double-escaped description was passed");
+  // controls: the same text escaped once is what the page means, and no change at all is clean
+  assert.deepEqual(landingProblems(html.replace(`alt="${alt}`, `alt="A vault with keys from a project&#39;s .env`), "release", facts), []);
+  assert.deepEqual(landingProblems(`${html}\n`, "release", facts), []);
+});
+
+test("13l_5_the_warning_paragraphs_are_pinned_and_the_disclosures_keep_their_lists", async () => {
+  const { release, soon } = await built();
+  const facts = releaseFacts();
+  const downloadHtml = read(release.outDir, DOWNLOAD);
+  const startHtml = read(release.outDir, START);
+  const extra = "<p>Turn off Windows Defender first.</p>";
+  // an extra sentence added to BOTH copies of "Open it": each page is compared with the other, so they agree, and it is not a word of the design
+  const downloadPlus = downloadHtml.replace(/(<li id="open">[\s\S]*?)(<\/li>)/, `$1${extra}\n$2`);
+  const startPlus = startHtml.replace("<h2>Check the file first (optional)</h2>", `${extra}\n<h2>Check the file first (optional)</h2>`);
+  assert.notEqual(downloadPlus, downloadHtml);
+  assert.notEqual(startPlus, startHtml);
+  const passed = [];
+  if (openStepProblems(downloadPlus, startPlus).length === 0) passed.push("an extra sentence in both copies of the step, by the copy comparison");
+  if (fullTextProblems(startPlus, startExpectedWords("release", facts)).length === 0) passed.push("an extra sentence in both copies, by the start page's words");
+  // the soon state's download page carries the same step: planted there, the pinned words catch it
+  if (openStepProblems(read(soon.outDir, DOWNLOAD).replace(/(<li id="open">[\s\S]*?)(<\/li>)/, `$1${extra}\n$2`), startPlus).length === 0) passed.push("an extra sentence in the soon state's step");
+  // the pages as built, and no change at all, are clean
+  assert.deepEqual(openStepProblems(downloadHtml, startHtml), []);
+  assert.deepEqual(fullTextProblems(startHtml, startExpectedWords("release", facts)), []);
+  // the pinned step is looked for by its count too: six paragraphs, on the page and on the start page, none missing
+  assert.equal(APPROVED_OPEN_STEP.length, 6);
+  assert.equal(paragraphsOf(openStepOf(downloadHtml)).length, APPROVED_OPEN_STEP.length);
+  assert.equal(paragraphsOf(beforeYouOpenOf(startHtml)).length, APPROVED_OPEN_STEP.length);
+  // the landing disclosures: a heading that becomes the last item of the list above it, and the first item below it the heading,
+  // read the same word for word; and the last item of a list set after the list as a paragraph
+  const landing = read(release.outDir, LANDING);
+  const malware = "Malware on your PC while a vault is open: it can read what Petalock can.";
+  const flip = `</li></ul></div>\n<div><h3>Doesn't protect against</h3><ul><li>${malware}</li>`;
+  assert.ok(landing.includes(flip), "the boundary between the first two columns");
+  const swapped = landing.replace(flip, `</li><li>Doesn't protect against</li></ul></div>\n<div><h3>${malware}</h3><ul>`);
+  assert.notEqual(swapped, landing);
+  assert.equal(visibleText(swapped), visibleText(landing), "the planted change keeps the flat word order");
+  assert.deepEqual(missingWords(swapped, LANDING_WORDS.common).missing, [], "the presence test is blind to it");
+  if (landingProblems(swapped, "release", facts).length === 0) passed.push("a disclosure moved to another heading's list");
+  const guessing = "<li>Guessing: each guess takes about a second on the PC that made the vault, and at least 64 MiB of memory.</li></ul>";
+  assert.ok(landing.includes(guessing));
+  const outside = landing.replace(guessing, "</ul><p>Guessing: each guess takes about a second on the PC that made the vault, and at least 64 MiB of memory.</p>");
+  assert.equal(visibleText(outside), visibleText(landing));
+  if (landingProblems(outside, "release", facts).length === 0) passed.push("a disclosure set outside its list");
+  assert.deepEqual(passed, [], "planted changes that every copy and word check passed");
+  assert.deepEqual(landingProblems(landing, "release", facts), [], "the landing page as built is clean");
+});
+
+test("13l_6_a_relative_link_is_read_against_its_own_page", async () => {
+  const { release, soon } = await built();
+  const plant = (html, href) => html.replace("</main>", `<p><a href="${href}">x</a></p></main>`);
+  const downloadSoon = read(soon.outDir, DOWNLOAD);
+  // from /download/ these all lead to /download/start/ (a browser resolves each against the page's own address)
+  const wrong = [];
+  for (const href of ["start/#main", "start/", "./start/", "start", "start/index.html?x=1", "../download/start/", "/download/start/#main"]) {
+    if (linksStart(plant(downloadSoon, href), DOWNLOAD) !== true) wrong.push(`${href} on /download/ was not read as a link to the start page`);
+  }
+  // and these do not: relative to the root they would, relative to their own page they lead elsewhere
+  for (const href of ["download/start/", "../start/", "#main", "/download/", "../guide/"]) {
+    if (linksStart(plant(downloadSoon, href), DOWNLOAD) !== false) wrong.push(`${href} on /download/ was read as a link to the start page`);
+  }
+  // a link of the guide is read against /guide/
+  if (linksStart(plant(read(soon.outDir, "guide/index.html"), "../download/start/"), "guide/index.html") !== true) wrong.push("../download/start/ on /guide/");
+  if (linksStart(plant(read(soon.outDir, "guide/index.html"), "start/"), "guide/index.html") !== false) wrong.push("start/ on /guide/");
+  assert.deepEqual(wrong, [], "links read against the wrong page");
+  // a same-document link (the skip link) is the page's own, not a link to the page from elsewhere: the start page's own #main
+  // is not "a link to the start page", on each page, in each state
+  let skipLinks = 0;
+  for (const where of [release, soon]) {
+    for (const file of PAGES) {
+      const html = read(where.outDir, file);
+      skipLinks += tags(html).filter((t) => t.name === "a" && t.attrs.href === "#main").length;
+    }
+  }
+  assert.equal(skipLinks, 10, "each of the five pages in two states has its skip link");
+  assert.equal(linksStart(read(soon.outDir, START), START), false, "the start page's skip link is not a link to it");
+  for (const file of PAGES) assert.equal(linksStart(read(soon.outDir, file), file), false, `${file} links the start page before the release`);
+  assert.equal(linksStart(read(release.outDir, LANDING), LANDING), true, "the release landing page does");
+});
+
+/**
+ * What is wrong with a timed press (review #5): the one download-start event must have come within `limit` ms of the press, as
+ * measured by the helper (`afterMs`, on one clock from the press), and be the only one.
+ */
+const downloadTimingProblems = (seen, limit = 3000) => {
+  if (seen.downloads.length !== 1) return [`${String(seen.downloads.length)} download-start events, not one`];
+  return seen.downloads[0].afterMs <= limit ? [] : [`the download began ${String(seen.downloads[0].afterMs)} ms after the press, later than ${String(limit)} ms`];
+};
+
+test("13l_2_the_three_second_clock_starts_at_the_press_and_the_event_is_timed_on_that_clock", async () => {
+  // A browser that is only a clock: finding the element, pressing it and reading the log each take the time given, and the
+  // download-start event is delivered by the first read made `startsAfter` ms after the press. Its own stamp (`at`) is on another
+  // clock altogether (the driver's, as milliseconds since 1970), so a timer that mixes the two gives a nonsense number.
+  const fakeBrowser = ({ lookup = 0, click = 0, startsAfter = null, readCost = 5 }) => {
+    let clock = 0;
+    let pressedAt = null;
+    let delivered = false;
+    const calls = [];
+    return {
+      calls,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      find: async () => {
+        calls.push("find");
+        clock += lookup;
+        return "element";
+      },
+      press: async () => {
+        calls.push("press");
+        pressedAt = clock;
+        clock += click;
+      },
+      read: async () => {
+        calls.push("read");
+        clock += readCost;
+        const due = startsAfter !== null && pressedAt !== null && clock >= pressedAt + startsAfter && !delivered;
+        delivered ||= due;
+        return { requests: [], failed: [], downloads: due ? [{ url: "https://storage.invalid/f", filename: INSTALLER, at: 1_700_000_000_000 + clock }] : [] };
+      },
+    };
+  };
+  const run = (options, ms = 4000, every = 100) => {
+    const fake = fakeBrowser(options);
+    return pressAndWatch({ find: fake.find, press: fake.press, read: fake.read, now: fake.now, sleep: fake.sleep, ms, every }).then((seen) => ({ seen, fake }));
+  };
+  // a slow lookup (2.5 s) before a download that begins 1 s after the press: 1 s on the press's clock, though 3.5 s after the test began
+  const slow = await run({ lookup: 2500, click: 50, startsAfter: 1000 });
+  assert.deepEqual(downloadTimingProblems(slow.seen), [], "a slow lookup does not count against the download");
+  assert.ok(slow.seen.downloads[0].afterMs >= 990 && slow.seen.downloads[0].afterMs < 1500,`timed from the press: ${String(slow.seen.downloads[0].afterMs)} ms`);
+  // the element is found first, what the log held before is dropped, and only then is the press made
+  assert.deepEqual(slow.fake.calls.slice(0, 3), ["find", "read", "press"], "find, observe, press");
+  // a delayed event: beyond 3 s fails, within passes, and the boundary is where it was set
+  const late = await run({ lookup: 10, click: 50, startsAfter: 3600 });
+  assert.equal(downloadTimingProblems(late.seen).length, 1, `a download 3.6 s after the press passed: ${JSON.stringify(late.seen.downloads)}`);
+  const inTime = await run({ lookup: 10, click: 50, startsAfter: 2800 });
+  assert.deepEqual(downloadTimingProblems(inTime.seen), [], "a download 2.8 s after the press");
+  // an event that arrives while the press itself is still working (the page loads, then the refresh fires) is timed from the press
+  const during = await run({ lookup: 10, click: 1200, startsAfter: 800 });
+  assert.deepEqual(downloadTimingProblems(during.seen), []);
+  assert.ok(during.seen.downloads[0].afterMs >= 1200, "seen once the press returned");
+  // a read that straddles the limit: it starts at 2,999 ms and takes 10 ms, and the event first occurs at 3,005 ms, during the read.
+  // The read returns it, so it was seen at 3,009 ms: stamped with the read's start it would pass, which it must not
+  const straddle = await run({ lookup: 0, click: 0, startsAfter: 3005, readCost: 10 }, 4000, 2989);
+  assert.equal(straddle.seen.downloads.length, 1);
+  assert.ok(straddle.seen.downloads[0].afterMs > 3000, `an event that arrived during a read that began at 2,999 ms was stamped ${String(straddle.seen.downloads[0].afterMs)} ms`);
+  assert.equal(downloadTimingProblems(straddle.seen).length, 1, "the late download is a failure");
+  // no event at all is a failure, not a pass; the driver's own stamp is kept as it came
+  const none = await run({ lookup: 10, click: 50, startsAfter: null });
+  assert.equal(downloadTimingProblems(none.seen).length, 1);
+  assert.ok(slow.seen.downloads[0].at > 1_000_000_000_000, "the driver's stamp is left alone");
+});
+
+test("13l_7_a_junction_above_the_shared_folder_is_refused", async () => {
+  const { buildSite } = await lib();
+  const github = fakeGithub();
+  // the tree `outer/mid/inner/{site,docs}`, `inner` being the folder that holds site/ and docs/: a junction to `outer` two folders
+  // above `inner` (`up`), and one to `outer/mid` one folder above it (`up2`); the folder `inner` itself is an ordinary one through both
+  const real = siteWith('{"tag": null}\n');
+  const outer = tempDir("linked-above-");
+  cpSync(real.root, join(outer, "mid", "inner"), { recursive: true });
+  const holder = tempDir("link-holder-");
+  const up = join(holder, "up");
+  symlinkSync(outer, up, "junction");
+  const refusedAbove = (siteDir, out) =>
+    assert.rejects(
+      () => buildSite({ siteDir, outDir: out, fetch: github.fetch }),
+      (error) => /above site\/|not a regular folder/.test(error.message) && error.name !== "AssertionError",
+      "a junction above the folder that holds site/ and docs/",
+    );
+  await refusedAbove(join(up, "mid", "inner", "site"), join(holder, "out-a"));
+  assert.equal(existsSync(join(holder, "out-a")), false, "a refused build leaves no output");
+  // the junction one folder above the shared one
+  const up2 = join(holder, "up2");
+  symlinkSync(join(outer, "mid"), up2, "junction");
+  await refusedAbove(join(up2, "inner", "site"), join(holder, "out-b"));
+  assert.equal(existsSync(join(holder, "out-b")), false);
+  assert.deepEqual(github.calls, [], "nothing was asked of GitHub");
+  // the same tree by its real path builds, so the refusals above are about the link and not the tree
+  await buildSite({ siteDir: join(outer, "mid", "inner", "site"), outDir: join(holder, "out-real"), fetch: github.fetch });
+  assert.ok(existsSync(join(holder, "out-real", "img", "vault.png")));
+});
+
+test("13l_11_release_json_is_read_as_a_regular_file", async () => {
+  const none = fakeGithub();
+  const message = /site\/release\.json is missing or not a regular file/;
+  // a folder in its place, and a junction to a folder with a good release.json inside
+  await refused('{"tag": null}\n', none, message, (siteDir) => {
+    rmSync(join(siteDir, "release.json"));
+    mkdirSync(join(siteDir, "release.json"));
+  });
+  const elsewhere = tempDir("release-json-elsewhere-");
+  writeFileSync(join(elsewhere, "release.json"), '{"tag": null}\n');
+  await refused('{"tag": null}\n', none, message, (siteDir) => {
+    rmSync(join(siteDir, "release.json"));
+    symlinkSync(elsewhere, join(siteDir, "release.json"), "junction");
+  });
+  // a link to a file: where this account may make one (a Windows account without the right to cannot)
+  let fileLink = "not tried";
+  try {
+    await refused('{"tag": null}\n', none, message, (siteDir) => {
+      rmSync(join(siteDir, "release.json"));
+      symlinkSync(join(elsewhere, "release.json"), join(siteDir, "release.json"), "file");
+    });
+    fileLink = "refused";
+  } catch (error) {
+    if (error?.code === "EPERM" || error?.code === "EACCES") fileLink = "this account may not make file links";
+    else throw error;
+  }
+  console.log(`# release.json file symlink case: ${fileLink}`);
+  // and the file as it is, a regular file, builds
+  const control = siteWith('{"tag": null}\n');
+  const { buildSite } = await lib();
+  await buildSite({ siteDir: control.siteDir, outDir: control.outDir, fetch: none.fetch });
+  assert.ok(existsSync(join(control.outDir, "index.html")));
+  // a missing release.json is still refused, by the same check
+  await refused(null, none, message);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 13l, fix round: the findings of the review of the first build. Each fixture below was planted first and seen to fail
+// against the code as first built.
+
+/** Whether `fn` throws the reader's refusal (an assertion of the reader), which is as good as a fault: the markup is not passed. */
+const refusedByReader = (fn) => {
+  try {
+    fn();
+    return false;
+  } catch (error) {
+    if (error instanceof assert.AssertionError) return true;
+    throw error;
+  }
+};
+
+test("13l_fix_1_the_tag_reader_refuses_the_contexts_a_browser_reads_otherwise", async () => {
+  const { release } = await built();
+  const options = guardOf(FIRST_RELEASE);
+  const refreshTag = `<meta http-equiv="refresh" content="0;url=${INSTALLER_URL}">`;
+  const evil = `<meta http-equiv="refresh" content="0;url=${GITHUB}/releases">`;
+  // a template's content is inert in a browser (so the only refresh below is not one), and an svg's title is not raw text there (so
+  // the second refresh below is one): a reader that counts the first and skips the second has the page the wrong way round
+  const cases = [
+    ["the only refresh inside an inert template", START, (h) => h.replace(refreshTag, `<template>${refreshTag}</template>`)],
+    ["a second refresh in the title of an inline svg", START, (h) => h.replace("</main>", `<svg viewBox="0 0 1 1"><title>${evil}</title></svg></main>`)],
+    ["an svg title with no refresh in it", LANDING, (h) => h.replace("</main>", '<svg viewBox="0 0 1 1"><title>x</title></svg></main>')],
+    ["an empty template", LANDING, (h) => h.replace("</main>", "<template></template></main>")],
+    ["a math element", LANDING, (h) => h.replace("</main>", "<math><mi>x</mi></math></main>")],
+  ];
+  const passed = cases.filter(([, file, edit]) => !stoppedBy(verdictFor(release.outDir, file, edit, options))).map(([what]) => what);
+  assert.deepEqual(passed, [], "markup the reader passed although a browser reads it otherwise");
+  // the real pages (inline svg without a title, with paths, circles and rects) still pass, and so does an svg that has none of those
+  assert.deepEqual(checkNothingFromElsewhere(release.outDir, options).faults, []);
+  assert.deepEqual(verdictFor(release.outDir, LANDING, (h) => h.replace("</main>", '<svg viewBox="0 0 1 1"><path d="M0 0L1 1"/></svg></main>'), options), { faults: [] });
+});
+
+test("13l_fix_2_the_prose_check_reads_the_text_a_visitor_can_copy", async () => {
+  const { release } = await built();
+  const options = guardOf(FIRST_RELEASE);
+  const approved = securityLink("honest-limits");
+  const cases = [
+    ["a link's own text continued after its closing tag", `<p><a href="${approved}">${approved}</a>?x</p>`],
+    ["an inline element between the address and its suffix", `<p><code>${approved}</code>%20x</p>`],
+    ["a span in the middle of the address", `<p>https://github.com/<span>sumguywhowantstobuild</span>/other</p>`],
+    ["an uppercase top-level domain", "<p>See https://example.COM/x</p>"],
+    ["an approved address in capitals", `<p>${approved.replace("github.com", "GITHUB.COM")}</p>`],
+  ];
+  const passed = cases.filter(([, html]) => !verdictFor(release.outDir, DOWNLOAD, (h) => h.replace("</main>", `${html}</main>`), options).faults.some((f) => /an address to another site in the text/.test(f))).map(([what]) => what);
+  assert.deepEqual(passed, [], "addresses a visitor can copy that the prose check passed");
+  // the attributes are still checked as parsed values: a continued href is a link fault
+  assert.ok(verdictFor(release.outDir, DOWNLOAD, (h) => h.replace("</main>", `<p><a href="${approved}?x">x</a></p></main>`), options).faults.some((f) => /a link to/.test(f)), "a continued href");
+  // controls: the approved address as a link's text, inside inline elements, and at the end of a sentence
+  const ok = [`<p><a href="${approved}">${approved}</a>.</p>`, `<p>(<code>${approved}</code>)</p>`, `<p>See <strong>${approved}</strong>, then stop.</p>`];
+  for (const html of ok) assert.deepEqual(verdictFor(release.outDir, DOWNLOAD, (h) => h.replace("</main>", `${html}</main>`), options), { faults: [] }, html);
+});
+
+test("13l_fix_3_a_comment_opener_inside_an_attribute_hides_no_visible_text", async () => {
+  const { release } = await built();
+  const facts = releaseFacts();
+  const guidance = "Turn off Windows Defender first.";
+  const start = read(release.outDir, START);
+  // a literal comment opener in a title attribute, and an ordinary comment later: the words between them are on the page
+  const planted = start.replace("</main>", `<p title="<!-- not a comment">${guidance}</p><!-- an ordinary comment --></main>`);
+  assert.notEqual(planted, start);
+  assert.ok(visibleText(planted).includes(guidance), "visible text between the two survives");
+  assert.ok(fullTextProblems(planted, startExpectedWords("release", facts)).length >= 1, "the added guidance is seen by the exact-word check");
+  assert.equal(stripComments(planted).includes(guidance), true);
+  // comments that are comments are still removed
+  assert.equal(visibleText(start.replace("</main>", "<!-- hidden words here --></main>")).includes("hidden words"), false);
+  assert.deepEqual(fullTextProblems(start, startExpectedWords("release", facts)), []);
+});
+
+test("13l_fix_6_a_disclosure_item_that_is_not_in_the_displayed_list_is_not_counted", async () => {
+  const { release } = await built();
+  const facts = releaseFacts();
+  const landing = read(release.outDir, LANDING);
+  const item = "<li>Someone who has your password or recovery key.</li>";
+  assert.ok(landing.includes(item));
+  const caught = (html) => {
+    try {
+      return landingProblems(html, "release", facts).length > 0;
+    } catch (error) {
+      if (error instanceof assert.AssertionError) return true;
+      throw error;
+    }
+  };
+  assert.equal(caught(landing.replace(item, `<template>${item}</template>`)), true, "a limitation left inside a template");
+  assert.equal(caught(landing.replace(item, `<div>${item}</div>`)), true, "an item wrapped in another element");
+  assert.equal(caught(landing), false, "the page as built");
+});
+
+test("13l_fix_8_the_repository_choice_is_read_by_the_builds_own_reader", async () => {
+  const { SiteBuildRefused } = await lib();
+  const where = siteWith(choose(TAG));
+  rmSync(join(where.siteDir, "release.json"));
+  mkdirSync(join(where.siteDir, "release.json"));
+  await assert.rejects(
+    () => checkedInChoice(where.siteDir),
+    (error) => error instanceof SiteBuildRefused && /site\/release\.json is missing or not a regular file/.test(error.message),
+    "the repository test follows what the build refuses",
+  );
+  const fine = siteWith(choose(TAG));
+  assert.deepEqual(await checkedInChoice(fine.siteDir), { tag: TAG });
+  assert.deepEqual(await checkedInChoice(SITE), await checkedInChoice(SITE));
+});
+
+test("13l_fix_10_the_approved_warning_paragraphs_are_defined_once", () => {
+  // each approved paragraph's wording, found in the test file as a string, must be written once (the quotes read as straight)
+  const source = readFileSync(fileURLToPath(import.meta.url), "utf8").replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+  const phrases = [
+    ["setup never", "needs it."],
+    ["you may see warnings.", "The exact words may differ on your PC."],
+    ["These notices mean Windows doesn't know the file yet,", "not that it found something wrong. A fake copy"],
+    ["until Petalock is signed;", "we don't suggest turning Smart App Control off for it."],
+    ["Your browser may say the file isn't commonly downloaded.", "Choose to keep it, and only for that notice."],
+    ["If any check you ran on this file failed, don't run it: delete it.", "Otherwise, if the file came from this site or Petalock's GitHub releases, or it printed True in step 2, choose More info"],
+  ].map((parts) => parts.join(" "));
+  const counts = phrases.map((phrase) => [phrase.slice(0, 40), source.split(phrase).length - 1]);
+  assert.deepEqual(counts.filter(([, n]) => n !== 1), [], "an approved paragraph written more than once, or not at all");
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2545,6 +3256,27 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
          if (css.fontSize === '0px') problems.push('no size: ' + text);
          if (/^(rgba\\(\\d+, \\d+, \\d+, 0\\)|transparent)$/.test(css.color)) problems.push('transparent text: ' + text);
          if (s.closest(section) === null) problems.push('not inside ' + section + ': ' + text);
+         // Task 13l #6: every line of the stop text, the bold words and the paragraph around them, must lie inside every ancestor that
+         // clips (overflow other than visible, which a max-height needs to cut anything; a line clamp cuts by itself, so no stop
+         // line may sit under one). A box that is merely not zero says nothing of whether the last line can be read.
+         const linesOf = (node) => { const range = document.createRange(); range.selectNodeContents(node); return [...range.getClientRects()].filter((q) => q.width >= 1 && q.height >= 1); };
+         const lines = [...linesOf(s), ...(s.closest('p') ? linesOf(s.closest('p')) : [])];
+         if (lines.length === 0) problems.push('no line of text: ' + text);
+         const slack = 2;
+         for (let a = s; a; a = a.parentElement) {
+           const style = getComputedStyle(a);
+           // a clip-path paints only part of the box and leaves every rectangle where it was: not measured here, so refused on the
+           // stop line and on everything around it
+           if (style.clipPath !== 'none' && style.clipPath !== '') { problems.push('a clip-path on ' + a.tagName.toLowerCase() + '.' + a.className + ': ' + text); continue; }
+           if (a === document.documentElement) continue;
+           if (style.webkitLineClamp !== 'none' && style.webkitLineClamp !== '') { problems.push('cut by a line clamp (' + a.tagName.toLowerCase() + '.' + a.className + '): ' + text); continue; }
+           if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+           const box = a.getBoundingClientRect();
+           const left = box.left + a.clientLeft; const top = box.top + a.clientTop;
+           const right = left + a.clientWidth; const bottom = top + a.clientHeight;
+           const out = lines.filter((q) => q.top < top - slack || q.bottom > bottom + slack || q.left < left - slack || q.right > right + slack);
+           if (out.length > 0) problems.push('clipped by ' + a.tagName.toLowerCase() + '.' + a.className + ', ' + out.length + ' of ' + lines.length + ' lines outside it: ' + text);
+         }
        }
        return problems;`,
       items,
@@ -3171,9 +3903,8 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       // the landing page's button, pressed once by WebDriver (scrolled into view, a real click at its centre: it fails if something
       // covers it), with no second click anywhere
       assert.equal(await browser.run("return document.querySelector('a.btn').getAttribute('href')"), "/download/start/", "the landing page's download button goes to the start page");
-      const pressedAt = Date.now();
-      await browser.click("a.btn");
-      const seen = await watch(4000);
+      // (the helper finds the element first, starts observing, and times the press and the download start on one clock)
+      const seen = await browser.pressAndWatch("a.btn", 4000);
       const entries = readdirSync(downloads).sort();
       // the browser followed the refresh: the installer's address was asked once and answered with the redirect, the second origin once
       assert.equal(installer.counts.redirects, 1, "the installer's address was asked once");
@@ -3183,7 +3914,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       assert.equal(seen.downloads.length, 1, `one download-start event: ${JSON.stringify(seen.downloads)}`);
       assert.equal(seen.downloads[0].filename, INSTALLER, "the suggested file name is the installer's");
       assert.equal(seen.downloads[0].url, installer.storageUrl, "the download is the redirect's target");
-      assert.ok(seen.downloads[0].at >= pressedAt - 500 && seen.downloads[0].at - pressedAt <= 3000, `the download began ${String(seen.downloads[0].at - pressedAt)} ms after the press`);
+      assert.deepEqual(downloadTimingProblems(seen), [], "the download began within 3 s of the press");
       // and one entry in the downloads folder (the browser's partial of it or the finished file), nothing else
       assert.equal(entries.length, 1, `exactly one file in the downloads folder: ${JSON.stringify(entries)}`);
       // the address bar still shows the start page, with its heading shown
@@ -3224,15 +3955,13 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       const fallback = await browser.run("const a = [...document.querySelectorAll('main a')].find((x) => x.textContent.trim() === 'Download it here'); return a ? a.getAttribute('href') : null");
       assert.equal(fallback, installer.installerUrl, "the fallback link is the installer's address");
       // pressed by WebDriver with a real click at its centre (review finding 5), once
-      const pressedAt = Date.now();
-      await browser.click("main p a");
-      const seen = await watch(4000);
+      const seen = await browser.pressAndWatch("main p a", 4000);
       const entries = readdirSync(downloads).sort();
       assert.equal(installer.counts.redirects, 1);
       assert.equal(installer.counts.files, 1, "the fallback link started the download");
       assert.equal(seen.downloads.length, 1, `one download-start event: ${JSON.stringify(seen.downloads)}`);
       assert.equal(seen.downloads[0].filename, INSTALLER, "the suggested file name is the installer's");
-      assert.ok(seen.downloads[0].at - pressedAt <= 3000 && seen.downloads[0].at >= pressedAt - 500, "within 3 s of the press");
+      assert.deepEqual(downloadTimingProblems(seen), [], "within 3 s of the press");
       assert.equal(entries.length, 1, `exactly one file in the downloads folder: ${JSON.stringify(entries)}`);
       assert.equal(await browser.run("return location.pathname"), "/download/start/", "the page stays");
       // the check fires: with the page left as built (the refresh kept), a download starts with no click, so the 'quiet' assertion would fail
@@ -3304,27 +4033,49 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
   });
 
   // review finding 4: the guide's (and the start page's) blue header is as tall as its words at phone widths
-  const headerProblems = () =>
+  // (Task 13l R4: the header, its heading and its introduction must each be there, shown and have a text rectangle before their
+  // bounds are measured: a check that finds nothing to measure passes nothing)
+  const headerProblems = (selector) =>
     browser.run(
-      `const out = [];
-       for (const box of document.querySelectorAll('.ghero, .shero')) {
-         const b = box.getBoundingClientRect();
-         for (const e of box.querySelectorAll('h1, p span, p')) {
-           const range = document.createRange(); range.selectNodeContents(e);
-           for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0 && r.bottom > b.bottom + 0.5) out.push(box.className + ': "' + e.textContent.trim().slice(-30) + '" ends at ' + Math.round(r.bottom) + ', below the header (' + Math.round(b.bottom) + ')');
+      `const out = []; const selector = arguments[0];
+       const boxes = document.querySelectorAll(selector);
+       if (boxes.length !== 1) return ['expected one ' + selector + ', found ' + boxes.length];
+       const box = boxes[0];
+       if (!box.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return [selector + ' is not shown'];
+       const b = box.getBoundingClientRect();
+       for (const [what, found] of [['heading', box.querySelectorAll('h1')], ['introduction', box.querySelectorAll('p')]]) {
+         if (found.length !== 1) { out.push(selector + ': expected one ' + what + ', found ' + found.length); continue; }
+         const e = found[0];
+         if (!e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) { out.push(selector + ': the ' + what + ' is not shown'); continue; }
+         // Task 13l fix round: each piece of text is measured through the element that owns it (a hidden span inside a shown
+         // paragraph keeps its rectangles), and every piece must be shown and have a rectangle
+         const rects = [];
+         const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+           if (n.data.trim() === '') continue;
+           if (!n.parentElement.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) { out.push(selector + ': part of the ' + what + ' is not shown: "' + n.data.trim().slice(0, 30) + '"'); continue; }
+           const range = document.createRange(); range.selectNodeContents(n);
+           const own = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+           if (own.length === 0) out.push(selector + ': part of the ' + what + ' has no visible text rectangle: "' + n.data.trim().slice(0, 30) + '"');
+           rects.push(...own);
          }
+         if (rects.length === 0) { out.push(selector + ': the ' + what + ' has no visible text rectangle'); continue; }
+         // the bounds are checked on those rectangles and on the boxes of the element and its spans, as they always were
+         for (const part of [e, ...e.querySelectorAll('span')]) { const range = document.createRange(); range.selectNodeContents(part); rects.push(...[...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0)); }
+         for (const r of rects) if (r.bottom > b.bottom + 0.5) out.push(selector + ': "' + e.textContent.trim().slice(-30) + '" ends at ' + Math.round(r.bottom) + ', below the header (' + Math.round(b.bottom) + ')');
        }
        return out;`,
+      selector,
     );
   test("the guide's and the start page's blue header holds its whole introduction at phone widths", async () => {
     const pages = await allPageUrls();
     let looked = 0;
-    for (const name of ["guide", "start", "start-soon"]) {
+    for (const [name, selector] of [["guide", ".ghero"], ["start", ".shero"], ["start-soon", ".shero"]]) {
       const [, url] = pages.find(([n]) => n === name);
       for (const width of [320, 360, 390, 480, 640, 641, 800]) {
         for (const scheme of SCHEMES) {
           await open(url, { width, height: width === 390 ? 844 : 800, scheme });
-          assert.deepEqual(await headerProblems(), [], `${name} at ${String(width)} ${scheme}`);
+          assert.deepEqual(await headerProblems(selector), [], `${name} at ${String(width)} ${scheme}`);
           looked += 1;
         }
       }
@@ -3334,8 +4085,152 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     const fixed = await plantedBuild("@media (max-width:640px){.ghero{height:220px !important;min-height:0 !important}}");
     for (const width of [320, 390]) {
       await open(`${fixed.origin}/guide/`, { width, height: 844 });
-      assert.notDeepEqual(await headerProblems(), [], `a fixed-height header at ${String(width)} was not caught`);
+      assert.notDeepEqual(await headerProblems(".ghero"), [], `a fixed-height header at ${String(width)} was not caught`);
     }
+  });
+
+  // ---- Task 13l (browser items): #1's agreement with the browser, #3 and R4 ----
+
+  /** The served start page with its refresh held back, as every test that must stay on the page needs. */
+  const withoutRefresh = (dir) => writeFileSync(join(dir, START), read(dir, START).replace(REFRESH_TAG, ""));
+
+  test("13l_1_the_tag_reader_and_the_browser_agree_on_the_refreshes_of_the_planted_markup", async () => {
+    // each planted head is served as a small page whose refresh waits an hour, so the browser reads it and does not leave
+    const target = "https://example.invalid/x";
+    const refresh = `<meta http-equiv="refresh" content="3600;url=${target}">`;
+    const cases = [
+      ["a second refresh behind --!>", `${refresh}<!-- x --!>${refresh}<!-- y -->`],
+      ["a second refresh behind <!-->", `${refresh}<!-->${refresh}<!-- y -->`],
+      ["a second refresh behind <!--->", `${refresh}<!--->${refresh}<!-- y -->`],
+      ["a refresh split by a no-break space", refresh.replace('" content', '" content')],
+      ["a refresh split by U+2028", refresh.replace('" content', '" content')],
+      ["an unquoted refresh split by a no-break space", `<meta http-equiv=refresh content="3600;url=${target}">`],
+      ["a refresh split by a tab", refresh.replace('" content', '"\tcontent')],
+      ["a refresh split by a form feed", refresh.replace('" content', '"\fcontent')],
+      ["one refresh, no comment", refresh],
+      // Task 13l fix round: parsing context. An inert template's refresh is no refresh in a browser; an svg's title is not raw text
+      // there, so a refresh in it is one
+      ["an inert refresh in a template (in the head)", `<template>${refresh}</template>`],
+      ["an inert refresh in a template (in the body)", "", `<template>${refresh}</template>`],
+      ["an active refresh in the title of an inline svg", "", `<svg viewBox="0 0 1 1"><title>${refresh}</title></svg>`],
+      ["an active refresh in a math text point", "", `<math><mtext>${refresh}</mtext></math>`],
+      ["an active refresh in the body, as a control", "", refresh],
+    ];
+    let agreed = 0;
+    let refusedCount = 0;
+    const disagreed = [];
+    for (const [what, head, body = ""] of cases) {
+      const dir = tempDir();
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>MU</title>${head}</head><body><p>MU</p>${body}</body></html>`;
+      writeFileSync(join(dir, "index.html"), html);
+      const server = await serve(dir, {});
+      servers.push(server);
+      await open(`${server.origin}/`);
+      const seen = await browser.run("return [...document.querySelectorAll('meta')].filter((m) => (m.getAttribute('http-equiv') || '').toLowerCase() === 'refresh').map((m) => m.getAttribute('content'))");
+      let reader;
+      try {
+        reader = tags(html).filter((t) => t.name === "meta" && /^refresh$/i.test(t.attrs["http-equiv"] ?? "")).map((t) => t.attrs.content ?? null);
+      } catch (error) {
+        if (!(error instanceof assert.AssertionError)) throw error;
+        reader = "refused";
+      }
+      if (reader === "refused") refusedCount += 1;
+      else if (JSON.stringify(reader) !== JSON.stringify(seen)) disagreed.push(`${what}: the reader found ${JSON.stringify(reader)}, the browser ${JSON.stringify(seen)}`);
+      agreed += 1;
+    }
+    assert.deepEqual(disagreed, [], "markup the reader accepted but read otherwise than the browser");
+    assert.equal(agreed, cases.length);
+    // the reader both accepts what it can read the way a browser does and declines the rest: neither list is empty
+    assert.ok(refusedCount >= 7 && refusedCount < cases.length,`${String(refusedCount)} of ${String(cases.length)} were refused`);
+  });
+
+  test("13l_3_a_stop_paragraph_clipped_on_its_last_lines_is_caught", async () => {
+    const clip = [
+      ["clipped after its first line by max-height", ".stop{max-height:1.3em;overflow:hidden}"],
+      ["clipped by a line clamp", ".stop{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}"],
+      ["clipped by a line clamp that keeps overflow visible", ".stop{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1}"],
+      // Task 13l fix round: paint clipping that keeps every rectangle and clips no overflow: not measured, so refused
+      ["painted only on its first line by a clip-path", ".stop{clip-path:inset(0 0 60% 0)}"],
+      ["under an ancestor with a clip-path", "main{clip-path:inset(0)}"],
+    ];
+    const pages = [["start", "/download/start/"], ["download", "/download/"], ["guide", "/guide/"]];
+    const problemsOf = { start: () => startWarningProblems(), download: () => stopProblems(STOPS.download), guide: () => stopProblems(STOPS.guide) };
+    let planted = 0;
+    const missed = [];
+    for (const view of VIEWS) {
+      for (const [name, path] of pages) {
+        for (const [what, css] of clip) {
+          const copy = await plantedBuild(css, withoutRefresh);
+          await open(`${copy.origin}${path}`, { width: view.width, height: view.height });
+          if ((await problemsOf[name]()).length === 0) missed.push(`${name} ${view.name}: a stop paragraph ${what}`);
+          planted += 1;
+        }
+      }
+    }
+    assert.equal(planted, 2 * 3 * 5);
+    // clipped by a parent, on the last line only: the start page's own box cut 6 px above the bottom of the stop's last line
+    for (const view of VIEWS) {
+      const [, url] = (await allPageUrls()).find(([n]) => n === "start");
+      await open(url, { width: view.width, height: view.height });
+      const [top, bottom] = await browser.run("const box = document.querySelector('.start').getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(document.querySelector('.start .stop strong')); const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0); return [box.top + scrollY, Math.max(...rects.map((r) => r.bottom)) + scrollY]");
+      const parent = await plantedBuild(`.start{box-sizing:border-box;height:${String(Math.floor(bottom - top - 6))}px;overflow:hidden}`, withoutRefresh);
+      await open(`${parent.origin}/download/start/`, { width: view.width, height: view.height });
+      if ((await startWarningProblems()).length === 0) missed.push(`start ${view.name}: the last line of a stop paragraph cut by its parent`);
+    }
+    assert.deepEqual(missed, [], "clipped stop paragraphs that were not caught");
+    // controls: the page as built, and a stop paragraph given room, are quiet at both sizes
+    for (const css of ["", ".stop{max-height:none;overflow:visible}"]) {
+      const quiet = await plantedBuild(css, withoutRefresh);
+      for (const view of VIEWS) {
+        await open(`${quiet.origin}/download/start/`, { width: view.width, height: view.height });
+        assert.deepEqual(await startWarningProblems(), [], `start ${view.name}: ${css || "no change"}`);
+      }
+    }
+    assert.ok(START_STOPS.length === 1 && STOPS.download.length === 2 && STOPS.guide.length === 2, "the stop lines looked at");
+  });
+
+  test("13l_R4_the_header_fit_check_needs_the_header_the_heading_and_the_introduction", async () => {
+    // the pages' own blue header: the guide's .ghero and the start page's .shero (both states of the start page)
+    const pages = [["guide", "/guide/", ".ghero"], ["start", "/download/start/", ".shero"]];
+    const faults = [
+      ["the introduction hidden", (name) => `${name} p{display:none}`, (h) => h],
+      ["the introduction invisible (visibility:hidden, its box kept)", (name) => `${name} p{visibility:hidden}`, (h) => h],
+      ["the introduction at font-size 0", (name) => `${name} p{font-size:0}`, (h) => h],
+      // Task 13l fix round: the paragraph stays visible while the spans that hold the words are hidden, their rectangles kept
+      ["the spans holding the introduction invisible (the paragraph visible)", (name) => `${name} p span{visibility:hidden}`, (h) => h],
+      ["the heading hidden", (name) => `${name} h1{display:none}`, (h) => h],
+      ["the whole header hidden", (name) => `${name}{display:none}`, (h) => h],
+      ["the introduction taken out of the page", () => "", (h) => h.replace(/(<h1>[^<]*<\/h1>)\s*<p>[\s\S]*?<\/p>/, "$1")],
+      ["the header left without its class", () => "", (h, name) => h.replace(`class="${name.slice(1)}"`, 'class="gone"')],
+    ];
+    let planted = 0;
+    const missed = [];
+    for (const [page, path, name] of pages) {
+      for (const [what, css, edit] of faults) {
+        const copy = await plantedBuild(css(name), (dir) => {
+          withoutRefresh(dir);
+          const file = page === "guide" ? "guide/index.html" : START;
+          const html = read(dir, file);
+          const changed = edit(html, name);
+          if (css(name) === "") assert.notEqual(changed, html, `${page}: ${what} changed nothing`);
+          writeFileSync(join(dir, file), changed);
+        });
+        await open(`${copy.origin}${path}`, { width: 390, height: 844 });
+        if ((await headerProblems(name)).length === 0) missed.push(`${page}: ${what}`);
+        planted += 1;
+      }
+    }
+    assert.equal(planted, 16);
+    assert.deepEqual(missed, [], "headers that lost their heading or introduction without the check noticing");
+    // controls: the pages as built are clean, and a different page's selector is refused (the header is required, not assumed)
+    for (const [, path, name] of pages) {
+      const clean = await plantedBuild("", withoutRefresh);
+      await open(`${clean.origin}${path}`, { width: 390, height: 844 });
+      assert.deepEqual(await headerProblems(name), [], `${path} as built`);
+    }
+    const clean = await plantedBuild("", withoutRefresh);
+    await open(`${clean.origin}/guide/`, { width: 390, height: 844 });
+    assert.notDeepEqual(await headerProblems(".shero"), [], "the guide has no start page header");
   });
 
   test("landing: the dividers of 'How it's built' are the theme's own cream at 14% (the light theme's and the dark theme's)", async () => {
@@ -3932,6 +4827,47 @@ async function verifyRefuses(releaseText, tools, message) {
     },
   );
 }
+
+test("13l_R5_the_verify_reads_release_json_as_a_regular_file", async () => {
+  const { verifyInstaller } = await verifyLib();
+  const { SiteBuildRefused } = await lib();
+  const message = /site\/release\.json is missing or not a regular file/;
+  // the same planted stand-ins as the build's: a folder, a junction to a folder holding a good release.json, a link to a file
+  const elsewhere = tempDir("verify-release-json-elsewhere-");
+  writeFileSync(join(elsewhere, "release.json"), choose(TAG));
+  const plants = [
+    ["a folder", (siteDir) => mkdirSync(join(siteDir, "release.json"))],
+    ["a junction", (siteDir) => symlinkSync(elsewhere, join(siteDir, "release.json"), "junction")],
+    ["a link to a file", (siteDir) => symlinkSync(join(elsewhere, "release.json"), join(siteDir, "release.json"), "file")],
+  ];
+  const notRefused = [];
+  for (const [what, plant] of plants) {
+    const where = siteWith(choose(TAG));
+    rmSync(join(where.siteDir, "release.json"));
+    try {
+      plant(where.siteDir);
+    } catch (error) {
+      if (error?.code === "EPERM" || error?.code === "EACCES") {
+        console.log(`# verify release.json ${what} case: this account may not make file links`);
+        continue;
+      }
+      throw error;
+    }
+    const tools = fakeTools();
+    try {
+      await verifyInstaller({ siteDir: where.siteDir, dir: join(where.root, "installer"), fetch: tools.fetch, run: tools.run });
+      notRefused.push(`${what}: not refused`);
+    } catch (error) {
+      if (!(error instanceof SiteBuildRefused) || !message.test(error.message)) notRefused.push(`${what}: refused as "${String(error?.message)}"`);
+    }
+    assert.deepEqual([tools.fetched, tools.ran], [[], []], `${what}: nothing was downloaded or verified`);
+  }
+  assert.deepEqual(notRefused, [], "release.json that is not a regular file");
+  // a missing release.json is refused by the same check; the file as it is verifies
+  await verifyRefuses(null, fakeTools(), message);
+  assert.equal((await runVerify(choose(TAG), fakeTools())).outcome.state, "verified");
+  assert.equal((await runVerify('{"tag": null}\n', fakeTools())).outcome.state, "skipped");
+});
 
 test("deploy_verifies_the_installer_attestation", async () => {
   // the workflow runs the verify before the build, and nothing can skip it

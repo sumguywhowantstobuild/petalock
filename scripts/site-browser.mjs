@@ -128,6 +128,37 @@ function freePort() {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * Presses something and watches what the browser reports for `ms` after the press, with every download-start event timed on one
+ * clock from the press (Task 13l, review #5). The order is what makes the time honest:
+ *   1. `find()` resolves the element first, so a slow lookup is not counted against the download;
+ *   2. `read()` once, dropping what the log held before, so an earlier event cannot be taken for this press's;
+ *   3. the clock starts when the press is sent, and every reading is stamped on that same clock (`now`, the caller's own, never the
+ *      log entry's stamp, which the driver makes with its own clock when it reads the entry);
+ *   4. `read()` every `every` ms until `ms` have passed. An event is stamped with the moment the read that first returned it
+ *      came back (`afterMs`, from the press, not rounded): an event that arrives during a read is known to have happened by then, and
+ *      never earlier than the read began, so this bound never lets a late download look early.
+ * `find`, `press`, `read`, `now` and `sleep` are given so a test can run it on a clock of its own. Returns
+ * `{ requests, downloads, failed }` (`downloads` as `read` gives them, each with `afterMs`), in the order seen.
+ */
+export async function pressAndWatch({ find, press, read, ms, every = 100, now = () => performance.now(), sleep = (wait) => new Promise((resolve) => setTimeout(resolve, wait)) }) {
+  const target = await find();
+  await read();
+  const pressedAt = now();
+  await press(target);
+  const all = { requests: [], downloads: [], failed: [] };
+  for (;;) {
+    const askedAt = now();
+    const got = await read();
+    const answeredAt = now();
+    all.requests.push(...got.requests);
+    all.failed.push(...got.failed);
+    for (const download of got.downloads) all.downloads.push({ ...download, afterMs: answeredAt - pressedAt });
+    if (askedAt - pressedAt >= ms) return all;
+    await sleep(every);
+  }
+}
+
+/**
  * Starts the driver and one headless Edge session (scrollbars hidden, so a window width is a layout width). Returns the
  * client; `quit()` ends the session and the driver. With `downloadDir` (an existing folder) the browser saves downloads there
  * without asking where, so a test can list the folder to see that a download began.
@@ -187,6 +218,8 @@ export async function openBrowser({ driver, downloadDir }) {
   }
   const at = (path) => `/session/${sid}${path}`;
   const cdp = (cmd, params = {}) => call("POST", at("/ms/cdp/execute"), { cmd, params });
+  const findElement = async (selector) => Object.values(await call("POST", at("/element"), { using: "css selector", value: selector }))[0];
+  const clickElement = (id) => call("POST", at(`/element/${id}/click`), {});
   return {
     version,
     async goto(url) {
@@ -229,9 +262,11 @@ export async function openBrowser({ driver, downloadDir }) {
     },
     /** Presses the element `selector` names the way WebDriver does: scrolled into view, then a real click at its centre (refused when something covers it). */
     async click(selector) {
-      const found = await call("POST", at("/element"), { using: "css selector", value: selector });
-      const id = Object.values(found)[0];
-      await call("POST", at(`/element/${id}/click`), {});
+      await clickElement(await findElement(selector));
+    },
+    /** Presses `selector`'s element and reports the next `ms` of the browser's requests and download starts, timed from the press (see `pressAndWatch`). */
+    pressAndWatch(selector, ms) {
+      return pressAndWatch({ find: () => findElement(selector), press: clickElement, read: () => this.requests(), ms });
     },
     /** The browser's console since the last call, `[{ level, message }]`. */
     async console() {

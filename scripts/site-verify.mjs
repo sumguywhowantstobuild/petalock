@@ -7,7 +7,7 @@
 //
 //   node scripts/site-verify.mjs --dir <folder> [--site <folder>]       the site defaults to site/
 //
-// `site/release.json` is read as the build reads it. Only when it is exactly `{"tag": null}` (no release offered, the page is
+// `site/release.json` is read as the build reads it (by the build's own reader: a regular file, never a link). Only when it is exactly `{"tag": null}` (no release offered, the page is
 // "Coming soon") is there no installer, and the check ends with nothing downloaded; any other release.json that is not a valid
 // choice is refused, never skipped. The installer is written into `--dir` (which must not hold it already) and given to `gh` as
 // a file name, with no shell. `gh` needs a token in GH_TOKEN (the run's own, read-only). Once `gh` has accepted the file, its
@@ -19,11 +19,11 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assetNames, parseTag } from "./release-guard.mjs";
-import { ATTEST_ARGS, SiteBuildRefused, VERIFIED_FILE, downloadPublic, readReleaseChoice } from "./site-build.mjs";
+import { ATTEST_ARGS, SiteBuildRefused, VERIFIED_FILE, downloadPublic, readReleaseChoiceFromSite } from "./site-build.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -37,13 +37,8 @@ const refuse = (message) => {
  * `fetch` and `run` (a `spawnSync`) are the outside world, replaceable for tests.
  */
 export async function verifyInstaller({ siteDir, dir, fetch = globalThis.fetch, run = spawnSync }) {
-  let text;
-  try {
-    text = readFileSync(join(siteDir, "release.json"), "utf8");
-  } catch {
-    text = undefined;
-  }
-  const { tag } = readReleaseChoice(text);
+  // read as the build reads it: a regular file in real folders, never a link (the build's own reader)
+  const { tag } = readReleaseChoiceFromSite(siteDir);
   if (tag === null) return { state: "skipped" };
 
   const { installer } = assetNames(parseTag(tag));

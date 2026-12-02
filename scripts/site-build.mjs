@@ -19,8 +19,8 @@
 // sidecar for other bytes: the build stops with the reason and writes nothing, so a deploy of it leaves the last good page
 // live. The output folder must not hold anything yet; the pages are written beside it and moved into place only when all
 // of them are made. Only the five templates, the style sheet, `_headers`, two fonts and their two licences are read from
-// site/, and the four named screenshots from `<site>/../docs/images/`, each as a regular file (never a link) in real
-// folders (no link or junction on the way). The start page holds the one `<meta http-equiv="refresh">` of the site, in the
+// site/ (release.json included), and the four named screenshots from `<site>/../docs/images/`, each as a regular file (never
+// a link) in real folders (no link or junction on the way, from the checkout's root or the disk's down). The start page holds the one `<meta http-equiv="refresh">` of the site, in the
 // release state only, to the same verified installer address the download page's button uses.
 //
 // Exit status: 0 built, 1 refused (the reason on stderr), 2 not understood. The GitHub token (GITHUB_TOKEN, optional: the
@@ -28,7 +28,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assetNames, parseTag } from "./release-guard.mjs";
 import { band, guidePicture, heroPicture, icon, notFoundPicture } from "./site-picture.mjs";
@@ -371,6 +371,32 @@ function requireRealSiteFolder(siteDir) {
     refuse("the folder that holds site/ and docs/ is missing");
   }
   if (!stat.isDirectory()) refuse(`the folder that holds site/ and docs/ (${shared}) is not a regular folder (a link, a junction or a file)`);
+  // and every folder above it, down from the top of the checkout (this repository's own root) or, for a site outside it, from
+  // the root of the disk: a link or junction at any of them redirects both trees just as one at the shared folder would, and
+  // from the shared folder alone it looks like an ordinary folder
+  for (const above of foldersAbove(resolve(shared))) {
+    let aboveStat;
+    try {
+      aboveStat = lstatSync(above);
+    } catch {
+      refuse(`the folder ${above} above site/ and docs/ is missing`);
+    }
+    if (!aboveStat.isDirectory()) refuse(`the folder ${above} above site/ and docs/ is not a regular folder (a link, a junction or a file)`);
+  }
+}
+
+/**
+ * The folders from the top down to (not including) `shared`, in order: from this repository's root when `shared` is inside it,
+ * else from the root of the disk. What lies above the repository's root is the machine's own; inside it, a checkout can hold a link.
+ */
+function foldersAbove(shared) {
+  const repo = resolve(ROOT);
+  const inside = relative(repo, shared);
+  const underRepo = inside === "" || (inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside));
+  const top = underRepo ? repo : parse(shared).root;
+  const folders = [top];
+  for (const part of relative(top, shared).split(sep).filter((p) => p !== "")) folders.push(join(folders.at(-1), part));
+  return folders.slice(0, -1);
 }
 
 /**
@@ -402,6 +428,16 @@ function readRegular(base, path, label = "site") {
 }
 
 /**
+ * The release choice of the site folder (`{ tag: null }` or `{ tag }`), read as every other input is: the site folder a real
+ * folder (and every folder above the one that holds it), `release.json` a regular file, never a link. The build and the deploy's
+ * verify (scripts/site-verify.mjs) both read it here, so they cannot disagree about which file is the choice.
+ */
+export function readReleaseChoiceFromSite(siteDir) {
+  requireRealSiteFolder(siteDir);
+  return readReleaseChoice(readRegular(siteDir, "release.json").toString("utf8"));
+}
+
+/**
  * Every file of the site as `Map(path -> Buffer)`: the five pages filled for `release` (or null: Coming soon), the six copied
  * files, and the four screenshots, read from `<site>/../docs/images/` with the same checks as the site's own files (real
  * folders all the way, each a regular file) and published as `img/<name>`.
@@ -427,13 +463,8 @@ export function renderSite({ siteDir, release }) {
 export async function buildSite({ siteDir, outDir, fetch = globalThis.fetch, token, verifiedFrom }) {
   requireRealSiteFolder(siteDir);
   if (existsSync(outDir) && readdirSync(outDir).length > 0) refuse(`the output folder ${outDir} already exists and is not empty; remove it first`);
-  let text;
-  try {
-    text = readFileSync(join(siteDir, "release.json"), "utf8");
-  } catch {
-    text = undefined;
-  }
-  const choice = readReleaseChoice(text);
+  // the release choice is the file that decides what the site offers: it is read as every other input is, a regular file in a real folder
+  const choice = readReleaseChoiceFromSite(siteDir);
   // With `verifiedFrom` (the folder scripts/site-verify.mjs wrote to) a named release is built only if its installer is the one
   // that was verified; with none named there is no installer, so nothing was verified and the folder is not read.
   const verified = choice.tag !== null && verifiedFrom !== undefined ? readVerifiedDigest(verifiedFrom) : undefined;
