@@ -162,6 +162,7 @@ is fixed.
 | A vault on a USB drive unplugged while open (or parked, with the reason) | |
 | Printing the recovery key to a real printer | parked: no printer |
 | Every screen walked with NVDA and in a Windows high contrast theme (the PRD's "How it is checked"), or the owner's written exception | |
+| WebView2's crash reports after a renderer crash with a made-up password typed (RELEASING.md step 7): any report found, where, and whether it holds the password | |
 
 Signed (at RELEASING.md step 2): I walked through `SECURITY.md` against commit `<commit>`, every requirement R1 to R7,
 and the R1 to R7 table above is true. `<name>`, `<YYYY-MM-DD>`. The hands-on rows are filled at step 7, by their own
