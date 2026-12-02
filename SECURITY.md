@@ -23,9 +23,11 @@ Petalock keeps everything on your own PC, in one folder per vault. It is built s
   guessing, how many items and files there are, item sizes rounded up to 512-byte steps, the exact sizes of stored
   files, and file dates. Item titles, usernames, file names and contents are all inside encrypted items. A stolen disk
   or PC gives more than the vault folder unless the disk is encrypted: Petalock's list of vaults (each vault's name and
-  folder), its settings and backup dates, any opened-file copies left behind, and Windows' pagefile and hibernation file,
-  which can hold the vault key while a vault is open (see "Copies the operating system makes" below). Use full-disk
-  encryption.
+  folder), its settings and backup dates, its output and restore journals (which show where copies were saved), any
+  opened-file copies left behind, any plaintext copy a crash left beside the place you saved to, WebView2's crash reports
+  (kept in Petalock's app-data folder, and able to hold what the window held), and Windows' pagefile and hibernation
+  file, which can hold the vault key from a time a vault was open, also after it was closed (see "Copies the operating
+  system makes" below). Use full-disk encryption.
 - **Changes are noticed (R2).** Changing a byte of a key slot, the header, an item or a file chunk is detected and
   refused or warned about. Swapping a file into another slot or vault is detected too.
 - **Guessing a password is slow (R3).** Each guess costs one Argon2id run of at least 64 MiB, 3 passes and 4 parallel
@@ -67,7 +69,8 @@ Petalock keeps everything on your own PC, in one folder per vault. It is built s
 - **Copies the operating system makes.** Windows may write secrets to the pagefile (memory it parks on disk), the
   hibernation file (memory saved when the PC hibernates), crash dumps (memory saved when a program crashes) or the print
   spooler (the queue of print jobs), and Petalock cannot control that. WebView2, the browser engine inside Petalock's
-  window, may also keep its own crash reports in Petalock's app-data folders, and a report can hold what the window held
+  window, may also keep its own crash reports in Petalock's app-data folder, and a report can hold what the window held.
+  Petalock turns on WebView2's custom crash reporting, so these reports are not sent to Microsoft; they stay on the PC
   (see "WebView2's crash reports" under "Honest limits"). Use full-disk encryption (BitLocker on Windows Pro
   and above; "Device encryption" on supported Home PCs). Deleted files on an SSD are not guaranteed to be erased.
 - **Copies made by the interface and other programs.** Text typed or shown in the app's window passes through the
@@ -637,13 +640,20 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
   nothing is wiped if the process is killed or crashes (spec 5.6). *Accepted:* this is true of every program; we keep
   secrets in fixed-size wiped buffers to leave as few copies as we can.
 - **WebView2's crash reports.** If the browser engine inside Petalock's window crashes, WebView2 may save a crash report
-  under Petalock's app-data folders (`%LOCALAPPDATA%\io.github.sumguywhowantstobuild.petalock\`), and a report can hold
-  what the window held at that moment: a password being typed, a value being shown. Petalock does not turn these reports
-  off or clear them, and an uninstall keeps that folder unless you tick its box. Whether this version's WebView2 writes
-  them there is checked by hand before each release is published (the release record's hands-on list), and a report
-  holding what was typed stops that release, unless the owner accepts it in writing in that release's record.
-  *Accepted for now:* a crash is rare, the folder is reachable by your Windows user and the PC's administrators (and any
-  backup software you run), and full-disk encryption covers a stolen disk.
+  in its data folder, `%LOCALAPPDATA%\io.github.sumguywhowantstobuild.petalock\EBWebView\`, and a report can hold what
+  the window held at that moment: a password being typed, a value being shown. By default WebView2 also sends such a
+  report to Microsoft when Windows' optional diagnostic data is on. Petalock turns that off: it starts the window's
+  browser engine with WebView2's custom crash reporting on (`IsCustomCrashReportingEnabled`), and Microsoft documents
+  that with it on, "Windows won't send crash data to Microsoft endpoint". So the reports are not sent anywhere; they are
+  kept only in that folder, where they were kept before. They stay in that folder unless the Windows setting
+  `WEBVIEW2_USER_DATA_FOLDER` or an administrator's policy points WebView2 somewhere else. If that engine cannot be
+  started with the setting, or is too old to have it, no window is built and Petalock can't start, rather than run with
+  the sending on. A test checks that the setting is on; that WebView2 then sends nothing is Microsoft's documented
+  behaviour, and we have not watched the network to confirm it. Petalock does not clear the local reports, and an uninstall keeps that folder unless you tick its box. Whether this
+  version's WebView2 writes them there is checked by hand before each release is published (the release record's
+  hands-on list), and a report holding what was typed stops that release, unless the owner accepts it in writing in that
+  release's record. *Accepted for now:* a crash is rare, the folder is reachable by your Windows user and the PC's
+  administrators (and any backup software you run), and full-disk encryption covers a stolen disk.
 - **Keys stay in one place; other secrets can still move.** The vault key, each file key (`Key32`) and the recovery
   secret each keep their bytes in their own wiped allocation, filled where they live, so moving one copies only a
   pointer (tests pin that a moved key keeps its address). Other secrets, such as a password being typed or a note being
@@ -667,6 +677,15 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
     Rust may copy it to a new place in memory without wiping the old one (see "Wiping cannot reach every copy").
     *Accepted:* the copy is short-lived and reading it needs a live memory read, the same as every limit in this
     section.
+  - SHA-256's compression step, which runs on every 64-byte block it hashes, keeps the block's words and its working
+    values in local variables that `sha2` 0.11.0 does not wipe: on a PC without the SHA instructions, the 16 words of
+    the block and the eight working values (`src/sha256/soft.rs`, `soft/unroll.rs`); on a PC with them, the same data
+    in CPU registers (`src/sha256/x86_sha.rs`), which can spill to the stack. Whether a value sits in a register or in
+    stack memory is the compiler's choice, and a stack copy stays there until later calls overwrite it. Where a block
+    holds a secret (the recovery secret hashed for its checksum, and the keys that HKDF and HMAC hash), a copy of it can
+    be left behind this way. *Accepted:* wiping it means hand-writing SHA-256 (forbidden) or patching the crate. The copy
+    stays in memory until something overwrites it and, like any memory, can reach the pagefile, the hibernation file or a
+    crash dump (see "Copies the operating system makes").
 - **Titles, usernames, URLs and attached file names are not wiped.** Item titles, login usernames and URLs, the names of
   attached files (which can be revealing, such as a client's contract), and the search index built from all four (it
   holds each attached file's name as well, so a name is in memory twice, and a search result carries it to the page

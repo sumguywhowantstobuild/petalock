@@ -143,12 +143,25 @@ test("shipped_grants_and_config_allow_only_the_listed_commands", { skip: SKIP, t
       if (entry.isDirectory()) walk(full);
       else if (entry.name.endsWith(".rs")) {
         scannedSources += 1;
-        assert.doesNotMatch(readFileSync(full, "utf8"), /devtools|additional_browser_args|remote-debugging|\bWEBVIEW2_(ADDITIONAL_BROWSER_ARGUMENTS|USER_DATA_FOLDER)\b/i, `${entry.name} sets no web-view debugging option`);
+        assert.doesNotMatch(readFileSync(full, "utf8"), /devtools|remote-debugging|\bWEBVIEW2_(ADDITIONAL_BROWSER_ARGUMENTS|USER_DATA_FOLDER)\b/i, `${entry.name} sets no web-view debugging option`);
       }
     }
   };
   walk(join(DESKTOP, "src"));
   assert.ok(scannedSources >= 20, `scanned the app's sources (${scannedSources})`);
+  // The app makes WebView2's environment itself (to keep its crash reports on the PC), so the browser arguments are
+  // Petalock's own: exactly the two switches wry gave the window before, and no debugging or automation switch. They are
+  // set in one place, from one constant.
+  const environmentSource = readFileSync(join(DESKTOP, "src", "os", "win", "environment.rs"), "utf8");
+  const argumentsConstant = [...environmentSource.matchAll(/^pub const ADDITIONAL_BROWSER_ARGS: &str = "([^"]*)";$/gm)];
+  assert.equal(argumentsConstant.length, 1, "the browser arguments are one constant with one string literal");
+  assert.equal(
+    argumentsConstant[0][1],
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required",
+    "the browser arguments are the two wry gave the window, and nothing else",
+  );
+  assert.equal(environmentSource.split("set_additional_browser_arguments(").length - 1, 1, "the browser arguments are set in one place");
+  assert.ok(environmentSource.includes("set_additional_browser_arguments(ADDITIONAL_BROWSER_ARGS.to_owned());"), "from that constant, and nothing else");
 
   // the page the app embeds
   let scannedPage = 0;

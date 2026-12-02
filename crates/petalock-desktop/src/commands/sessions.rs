@@ -125,7 +125,8 @@ mod tests {
     use crate::commands::handler;
     use crate::settings::SettingsStore;
     use crate::testing::TestShell;
-    use crate::window::main_window;
+    // The window as the real one is set up, but with no WebView2 environment: the test runtime has none to give.
+    use crate::window::window_without_environment as main_window;
 
     fn app_with(ts: &TestShell) -> App<MockRuntime> {
         let app = mock_builder()
