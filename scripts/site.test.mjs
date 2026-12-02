@@ -837,18 +837,20 @@ const linkAllowed = (url, release) => allowedAddresses(release).links.has(url);
  * `?`, `%`, `=` or anything else is another address.
  */
 function addressTokens(html) {
-  // the text a visitor can copy, with the text on either side of an inline element joined and other tags as a break; each
-  // attribute value and each comment is a text of its own (an attribute is also checked as the parsed value it is, by the caller)
+  // the text a visitor can copy, with the text on either side of an inline element, a <wbr> or a comment joined (none of them
+  // adds text) and other tags as a break; each attribute value and each comment is also a text of its own (an attribute is
+  // also checked as the parsed value it is, by the caller)
   const texts = [];
   let page = "";
   for (const event of scanHtml(html)) {
     if (event.type === "text") page += decode(html.slice(event.start, event.end));
     else if (event.type === "tag") {
-      page += INLINE_ELEMENTS.has(event.name) ? "" : " ";
+      page += INLINE_ELEMENTS.has(event.name) || event.name === "wbr" ? "" : " ";
       texts.push(...Object.values(event.attrs));
+    } else if (event.type === "comment") {
+      texts.push(html.slice(event.start, event.end));
     } else {
       page += " ";
-      if (event.type === "comment") texts.push(html.slice(event.start, event.end));
     }
   }
   texts.push(page);
@@ -2787,6 +2789,9 @@ test("13l_fix_2_the_prose_check_reads_the_text_a_visitor_can_copy", async () => 
     ["a span in the middle of the address", `<p>https://github.com/<span>sumguywhowantstobuild</span>/other</p>`],
     ["an uppercase top-level domain", "<p>See https://example.COM/x</p>"],
     ["an approved address in capitals", `<p>${approved.replace("github.com", "GITHUB.COM")}</p>`],
+    // a comment and a <wbr> add no text: the browser joins what is on either side of them
+    ["a comment between the address and its suffix", `<p>${approved}<!-- split -->?x</p>`],
+    ["a <wbr> between the address and its suffix", `<p>${approved}<wbr>?x</p>`],
   ];
   const passed = cases.filter(([, html]) => !verdictFor(release.outDir, DOWNLOAD, (h) => h.replace("</main>", `${html}</main>`), options).faults.some((f) => /an address to another site in the text/.test(f))).map(([what]) => what);
   assert.deepEqual(passed, [], "addresses a visitor can copy that the prose check passed");
