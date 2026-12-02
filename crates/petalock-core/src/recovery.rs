@@ -28,7 +28,13 @@ const LONGEST_WORD: usize = 8;
 static LIST_WORDS: LazyLock<Vec<&'static str>> = LazyLock::new(|| LIST.lines().collect());
 
 /// 32 secret bytes. Wiped on drop; deliberately not `Clone`, `PartialEq` or `Display`.
-pub struct RecoverySecret(Zeroizing<[u8; 32]>);
+///
+/// The bytes live in their own heap allocation (the same as `Key32`), so moving a `RecoverySecret` moves only the
+/// pointer: a move leaves no copy of the secret behind. On drop the bytes are wiped where they are, then the allocation
+/// is freed. (`Zeroizing<Box<[u8; 32]>>` has no `Zeroize` impl in zeroize 1.9, so the wipe sits inside the box.) This
+/// is only about moves: hashing the secret (the checksum) and deriving the recovery key (HKDF) still keep short-lived
+/// stack copies inside those libraries, which SECURITY.md's HKDF limit covers.
+pub struct RecoverySecret(Box<Zeroizing<[u8; 32]>>);
 
 impl fmt::Debug for RecoverySecret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -97,9 +103,15 @@ fn find_word(token: &[u8]) -> Option<u16> {
 }
 
 impl RecoverySecret {
+    /// The allocation first, all zero; the secret is written into it in place.
+    fn zeroed() -> Box<Zeroizing<[u8; 32]>> {
+        Box::new(Zeroizing::new([0u8; 32]))
+    }
+
+    /// A fresh random secret, filled directly inside its own wiped allocation (no stray copy).
     pub(crate) fn generate() -> Self {
-        let mut bytes = Zeroizing::new([0u8; 32]);
-        fill_random(&mut *bytes);
+        let mut bytes = Self::zeroed();
+        fill_random(&mut **bytes);
         Self(bytes)
     }
 
@@ -107,7 +119,7 @@ impl RecoverySecret {
     /// Built in a pre-sized buffer so it never reallocates.
     pub fn to_display(&self) -> Zeroizing<String> {
         let mut bits = Zeroizing::new([0u8; BIT_BYTES]);
-        bits[..SECRET_BYTES].copy_from_slice(&*self.0);
+        bits[..SECRET_BYTES].copy_from_slice(&**self.0);
         bits[SECRET_BYTES] = checksum(&self.0);
         let mut text = Zeroizing::new(String::with_capacity(WORDS * (LONGEST_WORD + 1)));
         for i in 0..WORDS {
@@ -147,7 +159,8 @@ impl RecoverySecret {
         for (i, &index) in indices.iter().enumerate() {
             write_word_index(&mut bits, i, index);
         }
-        let mut bytes = Zeroizing::new([0u8; SECRET_BYTES]);
+        // Written straight into the secret's own allocation; a secret that fails the check is wiped as it is dropped.
+        let mut bytes = Self::zeroed();
         bytes.copy_from_slice(&bits[..SECRET_BYTES]);
         if bits[SECRET_BYTES] != checksum(&bytes) {
             return Err(CoreError::RecoveryKeyTypo);
@@ -158,7 +171,7 @@ impl RecoverySecret {
 
 /// The key that wraps the vault key in the recovery slot (HKDF-SHA256, spec 5.2).
 pub fn derive_recovery_key(secret: &RecoverySecret, salt: &[u8; 16]) -> Key32 {
-    Key32::hkdf_sha256(Some(salt), &*secret.0, INFO)
+    Key32::hkdf_sha256(Some(salt), &**secret.0, INFO)
 }
 
 #[cfg(test)]
@@ -181,11 +194,16 @@ mod tests {
             .collect()
     }
 
+    /// A secret with these fixed bytes, copied into its own allocation.
+    fn secret_from_bytes(bytes: [u8; 32]) -> RecoverySecret {
+        let mut secret = RecoverySecret::zeroed();
+        secret.copy_from_slice(&bytes);
+        RecoverySecret(secret)
+    }
+
     /// A fixed secret that differs with `seed`.
     fn secret_from_seed(seed: usize) -> RecoverySecret {
-        RecoverySecret(Zeroizing::new(std::array::from_fn(|j| {
-            (seed * 37 + j * 11 + 5) as u8
-        })))
+        secret_from_bytes(std::array::from_fn(|j| (seed * 37 + j * 11 + 5) as u8))
     }
 
     /// A fixed secret whose first word is word number `index` of the list.
@@ -193,7 +211,7 @@ mod tests {
         let mut bytes: [u8; 32] = std::array::from_fn(|j| (seed * 37 + j * 11 + 5) as u8);
         bytes[0] = (index >> 3) as u8;
         bytes[1] = (bytes[1] & 0x1F) | ((index & 7) << 5) as u8;
-        RecoverySecret(Zeroizing::new(bytes))
+        secret_from_bytes(bytes)
     }
 
     fn words_of(secret: &RecoverySecret) -> Vec<String> {
@@ -201,7 +219,7 @@ mod tests {
     }
 
     fn parsed_equals(text: &str, secret: &RecoverySecret) -> bool {
-        matches!(RecoverySecret::parse(text), Ok(back) if *back.0 == *secret.0)
+        matches!(RecoverySecret::parse(text), Ok(back) if **back.0 == **secret.0)
     }
 
     #[test]
@@ -244,10 +262,10 @@ mod tests {
         ];
         for (entropy, mnemonic) in vectors {
             let bytes: [u8; 32] = hex(entropy).try_into().unwrap();
-            let secret = RecoverySecret(Zeroizing::new(bytes));
+            let secret = secret_from_bytes(bytes);
             assert_eq!(&**secret.to_display(), mnemonic, "{entropy}");
             let back = RecoverySecret::parse(mnemonic).unwrap();
-            assert_eq!(*back.0, bytes, "{mnemonic}");
+            assert_eq!(**back.0, bytes, "{mnemonic}");
         }
     }
 
@@ -298,6 +316,39 @@ mod tests {
         }
         let secret = RecoverySecret::generate();
         assert!(parsed_equals(&secret.to_display(), &secret));
+    }
+
+    // The three move tests below prove that a moved secret keeps its address. They cannot prove that `generate` and
+    // `parse` fill the bytes in place (no stack array copied in): a safe test cannot see a stack copy, and `Key32`'s
+    // tests prove no more. That is held by review and by the single `zeroed()` constructor both of them use.
+
+    /// Moves `secret` the ways a caller does (into a box, then into a list) and returns where its bytes are before and
+    /// after.
+    fn addresses_before_and_after_moving(secret: RecoverySecret) -> (usize, usize) {
+        let before = secret.0.as_ptr() as usize;
+        let boxed = Box::new(secret);
+        let list: Vec<RecoverySecret> = std::iter::once(*boxed).collect();
+        (before, list[0].0.as_ptr() as usize)
+    }
+
+    #[test]
+    fn a_generated_secret_keeps_its_address_when_moved() {
+        let (before, after) = addresses_before_and_after_moving(RecoverySecret::generate());
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn a_parsed_secret_keeps_its_address_when_moved() {
+        let text = secret_from_seed(9).to_display();
+        let (before, after) =
+            addresses_before_and_after_moving(RecoverySecret::parse(&text).unwrap());
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn a_built_secret_keeps_its_address_when_moved() {
+        let (before, after) = addresses_before_and_after_moving(secret_from_seed(4));
+        assert_eq!(before, after);
     }
 
     #[test]
@@ -615,7 +666,7 @@ mod tests {
         //           t = hmac.new(prk, t + info + bytes([i]), hashlib.sha256).digest(); okm += t; i += 1
         //       return okm[:L]
         //   print(hkdf(bytes(range(32)), bytes(range(100,116)), b"lockbox recovery key v1").hex())
-        let secret = RecoverySecret(Zeroizing::new(std::array::from_fn(|i| i as u8)));
+        let secret = secret_from_bytes(std::array::from_fn(|i| i as u8));
         let salt: [u8; 16] = std::array::from_fn(|i| 100 + i as u8);
         let key = derive_recovery_key(&secret, &salt);
         let hex: String = key.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
