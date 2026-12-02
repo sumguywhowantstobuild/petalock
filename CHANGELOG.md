@@ -12,6 +12,8 @@ dated and marked as the release. How a release is made is in
 
 ## [Unreleased]
 
+## [0.1.1] - candidate
+
 The first public preview of Petalock, version 0.1: a password manager and encrypted file vault for Windows that keeps
 everything on your own PC. It is unsigned and has not been independently audited. No independent audit is planned.
 
@@ -60,4 +62,5 @@ Deleting a vault from inside Petalock (remove it from the list, then delete its 
 
 Every known limit, with the reason it is accepted, is in [SECURITY.md](SECURITY.md#honest-limits).
 
-[Unreleased]: https://github.com/sumguywhowantstobuild/petalock/commits/main
+[Unreleased]: https://github.com/sumguywhowantstobuild/petalock/compare/v0.1.1...main
+[0.1.1]: https://github.com/sumguywhowantstobuild/petalock/releases/tag/v0.1.1
