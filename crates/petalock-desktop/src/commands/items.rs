@@ -2446,7 +2446,8 @@ mod tests {
             .build(tauri::generate_context!())
             .expect("the app builds");
         assert!(app.manage(Arc::clone(&ts.shell)));
-        let main = crate::window::main_window(app.handle()).expect("the main window builds");
+        let main = crate::window::window_without_environment(app.handle())
+            .expect("the main window builds");
         let invoke = |window: &WebviewWindow<_>, body: Value| -> Result<Value, Value> {
             let request = InvokeRequest {
                 cmd: "empty_trash".into(),

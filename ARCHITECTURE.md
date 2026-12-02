@@ -352,7 +352,8 @@ Everything in this table is in `crates/petalock-desktop/src/`.
 | `commands/batch.rs` | What the two batch jobs share: the bar over every file's bytes together, the 30 ms the vault is let go between two files, the wait while another command has the vault (tried every 50 ms for 30 s by the shell's clock), and what a cancelled job's token means |
 | `commands/save_all.rs` | Saving all of a folder's files: `save_all_files` (the picker, the shared destination checks, the batch's space, the plan), `save_all_files_confirm` (the cloud question's yes), `save_all_start` (the checks again, then one job over every file, each its own read of the vault, never replacing; a damaged file, one that went, a full drive and a Stop each named in the summary) and the summary's handle, Save all's and an export's (`show_output_in_explorer`, which opens only a folder that is not a link, and `close_output`) |
 | `os/mod.rs` | The traits (`Dialogs`, `Launcher` (a link, an opened copy, a folder in Explorer), `IdleSource`, `Power`, `Clock` (monotonic time, the wall clock, the PC's local date and its offset from UTC, which turns a backup's UTC date into the day the person calls it), `Timer`, `ClipboardBackend`, `Volumes`, `Env`, `MainWindow`, `Hotkey`, `StartupEntry`, `StartupNotice` (Ask 14's notice when Petalock can't start)) and the shared clipboard steps |
-| `os/win.rs` | The real Windows calls (the real clocks included), the hidden signal window and the one-copy mutex. The only place the shell allows `unsafe` |
+| `os/win.rs` | The real Windows calls (the real clocks included), the hidden signal window and the one-copy mutex. The only place the shell allows `unsafe` (with its `os/win/` submodules) |
+| `os/win/environment.rs` | WebView2's environment, made by Petalock instead of wry so that custom crash reporting is on: the options (wry's own, kept the same) and the call that makes the environment in Tauri's app-local data folder |
 | `os/signals.rs` | Turns a window message into an `OsSignal` |
 | `testing.rs` | The fakes (test builds only) |
 
@@ -375,8 +376,10 @@ State lives in `%LOCALAPPDATA%\Petalock\`: `vaults.json`, `settings.json`, `vaul
 **Launch** (the `.setup` hook in `lib.rs`). The single-instance plugin hands a second copy over to the first window. A
 named mutex then catches the case it misses, so a second copy never runs launch work. The signal window starts, and the
 app refuses to run without it. `Shell::launch_work` settles a half-done restore, sweeps the output journal, then sweeps
-`open\`. Only then is the shell made available to commands and the window built, and the app refuses to run if WebView2
-cannot confirm that external file drops are off.
+`open\`. Only then is the shell made available to commands and the window built, in a WebView2 environment Petalock makes
+itself (`os/win/environment.rs`: wry's own options, plus custom crash reporting on, so WebView2's crash reports stay on the
+PC and none is sent to Microsoft). The app refuses to run if that environment cannot be made, or if WebView2 cannot
+confirm that external file drops are off.
 
 **Unlock** (`unlock_vault`). The page sends the vault's row (the list's identity and the row's ID) and the password,
 never a path. The strict parser reads them into a wiped string. The session opens under its location, so a vault opens

@@ -1,12 +1,16 @@
 //! The one app window. Every rule about what the webview may load, open, download or receive is set here, in
 //! [`main_window`] (spec §4.2).
 
+use std::io;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::webview::{NewWindowResponse, ScrollBarStyle};
+use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller;
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    ICoreWebView2Controller, ICoreWebView2Environment,
+};
 
 use crate::shell::Shell;
 
@@ -45,6 +49,15 @@ static EXTERNAL_DROP_OFF: AtomicBool = AtomicBool::new(false);
 /// own overlay ones (WebView2's Fluent overlay style: thin, shown while scrolling or pointed at; the page sets no
 /// scrollbar style, which would be drawn over them; an older WebView2 keeps its usual ones).
 ///
+/// The window runs in a WebView2 environment that Petalock makes
+/// ([`environment_options`](crate::os::win::environment::environment_options): WebView2's crash reports,
+/// which can hold what the window held, are kept on the PC and never sent to Microsoft), in the folder Tauri would have
+/// chosen, `%LOCALAPPDATA%\<identifier>` (WebView2 keeps its files in an `EBWebView` folder inside it). Wry reads the
+/// scroll bar style only when it makes an environment itself, so the environment carries it and the builder does not. When
+/// the environment cannot be made no window is built and this answers an error, so setup ends in the notice that
+/// Petalock can't start: never a window whose reports could leave the PC. Call it on the main thread, as setup does (the
+/// environment belongs to the thread that makes it).
+///
 /// The settings that need the webview itself (external drop, the browser keys and the default context menu, capture
 /// protection) are applied after the window exists, and only then is it shown: the caller runs [`start_main_window`]
 /// right after, inside the setup hook, and ends the app when it answers [`StayedHidden`]. The window is hidden until
@@ -53,6 +66,34 @@ static EXTERNAL_DROP_OFF: AtomicBool = AtomicBool::new(false);
 /// runs a webview callback, so the order and the refusal are tested through [`show_when_locked_down`] with a fake, and
 /// the real window by review and by hand.)
 pub fn main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
+    main_window_in(app, crate::os::win::environment::create_environment)
+}
+
+/// [`main_window`] with the way the environment is made behind a seam, so the fail-closed refusal and the folder it is
+/// asked for are tested without starting WebView2 (the real way is
+/// [`create_environment`](crate::os::win::environment::create_environment)).
+fn main_window_in<R: Runtime>(
+    app: &AppHandle<R>,
+    make_environment: impl FnOnce(&Path) -> io::Result<ICoreWebView2Environment>,
+) -> tauri::Result<WebviewWindow<R>> {
+    // The folder Tauri gives wry when a window names none (`manager/webview.rs`: the app's local data folder).
+    let user_data_folder = app.path().app_local_data_dir()?;
+    let environment = make_environment(&user_data_folder)?;
+    window_builder(app).with_environment(environment).build()
+}
+
+/// The window as the tests make it: every setting of [`main_window`] but the environment, which the test runtime has no
+/// use for and which would start WebView2. It exists only in the crate's own tests: the app never builds a window
+/// without its environment.
+#[cfg(test)]
+pub fn window_without_environment<R: Runtime>(
+    app: &AppHandle<R>,
+) -> tauri::Result<WebviewWindow<R>> {
+    window_builder(app).build()
+}
+
+/// Every setting of the main window but its environment.
+fn window_builder<'a, R: Runtime, M: Manager<R>>(app: &'a M) -> WebviewWindowBuilder<'a, R, M> {
     WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title(WINDOW_TITLE)
         .inner_size(WINDOW_SIZE.0, WINDOW_SIZE.1)
@@ -63,9 +104,7 @@ pub fn main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindo
         .on_download(|_webview, _event| false)
         .general_autofill_enabled(false)
         .incognito(true)
-        .scroll_bar_style(ScrollBarStyle::FluentOverlay)
         .disable_drag_drop_handler()
-        .build()
 }
 
 /// Whether WebView2 confirmed that the main window refuses external file drops.
@@ -266,6 +305,7 @@ pub fn bring_to_front<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use std::cell::RefCell;
 
+    use tauri::test::mock_builder;
     use zeroize::Zeroizing;
 
     use super::*;
@@ -278,6 +318,68 @@ mod tests {
         assert_eq!(WINDOW_SIZE, (1280.0, 800.0));
         assert_eq!(MIN_WINDOW_SIZE, (960.0, 460.0));
         assert!(WINDOW_SIZE.0 >= MIN_WINDOW_SIZE.0 && WINDOW_SIZE.1 >= MIN_WINDOW_SIZE.1);
+    }
+
+    /// The folder WebView2 is given is the one Tauri would have chosen for this window: its app-local data folder, which is
+    /// `%LOCALAPPDATA%\<identifier>` (SECURITY.md names it, and WebView2 keeps its own files in an `EBWebView` folder in
+    /// it). It is asked for once, and before any window exists.
+    #[test]
+    fn webview2_gets_the_apps_local_data_folder() {
+        let app = mock_builder()
+            .build(tauri::generate_context!())
+            .expect("the app builds");
+        let asked = RefCell::new(Vec::new());
+        let built = main_window_in(app.handle(), |folder| {
+            assert!(
+                app.get_webview_window(MAIN).is_none(),
+                "a window existed before its environment"
+            );
+            asked.borrow_mut().push(folder.to_path_buf());
+            Err(std::io::Error::other("MU-no-environment"))
+        });
+        assert!(built.is_err());
+        let asked = asked.into_inner();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(asked[0], app.path().app_local_data_dir().unwrap());
+        assert_eq!(
+            asked[0].file_name().and_then(|name| name.to_str()),
+            Some("io.github.sumguywhowantstobuild.petalock")
+        );
+        assert_eq!(
+            asked[0].parent(),
+            std::env::var_os("LOCALAPPDATA")
+                .map(std::path::PathBuf::from)
+                .as_deref()
+        );
+    }
+
+    /// Fail closed: with no environment of Petalock's own the window is not built at all (a window of WebView2's own
+    /// making could send its crash reports to Microsoft), and the error reaches the caller. Setup turns that error into
+    /// the one notice that Petalock can't start (`launch`'s `every_setup_failure_reaches_the_notice_once` fails the
+    /// window step and checks the notice, the clean-up and the exit code).
+    #[test]
+    fn no_window_is_built_when_the_environment_cannot_be_made() {
+        let app = mock_builder()
+            .build(tauri::generate_context!())
+            .expect("the app builds");
+        let built = main_window_in(app.handle(), |_| {
+            Err(std::io::Error::other("MU-no-environment"))
+        });
+        assert!(built.is_err(), "a window was built without its environment");
+        assert!(app.get_webview_window(MAIN).is_none());
+        assert!(app.webview_windows().is_empty());
+    }
+
+    /// With an environment the window is built as before, under its label: the mock runtime takes no environment, so
+    /// this is the builder's own settings, which the other window tests rely on.
+    #[test]
+    fn the_window_without_an_environment_is_still_the_main_window() {
+        let app = mock_builder()
+            .build(tauri::generate_context!())
+            .expect("the app builds");
+        let window = window_without_environment(app.handle()).expect("the main window builds");
+        assert_eq!(window.label(), MAIN);
+        assert!(app.get_webview_window(MAIN).is_some());
     }
 
     /// A window that records each step in the order it was taken, and answers as the test says.

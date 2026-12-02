@@ -1,7 +1,8 @@
 //! The IPC bridge: which commands the page may call, from which window and origin, and what a bad request gets back.
 //! The app is built from the real `tauri.conf.json` and `capabilities/main.json`, so the real ACL applies.
 //!
-//! The test runtime (`MockRuntime`) ignores the window's webview settings. Navigation, downloads and dropped files
+//! The test runtime (`MockRuntime`) ignores the window's webview settings, and has no WebView2 environment to give the
+//! real window (`window::main_window` makes one), so these tests build a window of the same label and page. Navigation, downloads and dropped files
 //! were checked by hand on a release build (the hands-on probes of Plan 4A's first tasks, since removed). A popup's
 //! outcome is the only thing observable: wry refuses new windows even without Tauri's handler. Autofill and the
 //! in-private profile cannot be observed from the page; they are covered only by review of `window::main_window`.
@@ -23,7 +24,7 @@ use petalock_desktop::shell::{
     CLOSE_ASKED_EVENT, Events, JOB_STARTED_EVENT, LOCK_EPOCH_EVENT, PROGRESS_EVENT,
 };
 use petalock_desktop::views::OrphanView;
-use petalock_desktop::window::{allowed_navigation, main_window};
+use petalock_desktop::window::{MAIN, allowed_navigation};
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
@@ -45,8 +46,13 @@ fn app() -> App<MockRuntime> {
         .expect("the app builds")
 }
 
+/// The main window as far as these tests can tell: its label and its page, which are what the real window's grants rest
+/// on (the test runtime ignores every other setting of `window::main_window`, which also makes a WebView2 environment
+/// that this runtime has no use for).
 fn main_webview(app: &App<MockRuntime>) -> WebviewWindow<MockRuntime> {
-    main_window(app.handle()).expect("the main window builds")
+    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+        .build()
+        .expect("the main window builds")
 }
 
 /// Sends `cmd` with `body` from `window`, as a page loaded from `origin` would.
