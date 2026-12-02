@@ -5086,7 +5086,11 @@ function checkUploaderPackage(packageText, lockText, files) {
   assert.deepEqual([...files].sort(), ["package-lock.json", "package.json"], "the folder holds the two files, nothing that could change where npm installs from (no .npmrc)");
   const pkg = JSON.parse(packageText);
   const lock = JSON.parse(lockText);
-  assert.deepEqual(Object.keys(pkg).sort(), ["dependencies", "description", "name", "private", "version"], "no scripts, no overrides, no other dependency kinds");
+  // The one override exists for GHSA-37g9-w4hg-h9qr: miniflare pins ws 8.21.0 exactly. It goes once miniflare pins a fixed ws.
+  const allowedKeys = ["dependencies", "description", "name", "private", "version"];
+  if ("overrides" in pkg) allowedKeys.push("overrides");
+  assert.deepEqual(Object.keys(pkg).sort(), allowedKeys.sort(), "no scripts, no other dependency kinds, and no overrides but the one reviewed below");
+  if ("overrides" in pkg) assert.deepEqual(pkg.overrides, { ws: "8.23.0" }, "the one reviewed override: ws, one exact version, nothing nested, nothing else");
   assert.equal(pkg.private, true);
   assert.deepEqual(Object.keys(pkg.dependencies), ["wrangler"], "one dependency");
   const version = pkg.dependencies.wrangler;
@@ -5099,6 +5103,16 @@ function checkUploaderPackage(packageText, lockText, files) {
   for (const [path, entry] of entries) {
     assert.match(entry.resolved ?? "", /^https:\/\/registry\.npmjs\.org\/[^\s]+\.tgz$/, `${path}: comes from the npm registry`);
     assert.match(entry.integrity ?? "", /^sha512-[A-Za-z0-9+/]+={0,2}$/, `${path}: has an integrity hash`);
+  }
+  // GHSA-37g9-w4hg-h9qr: ws below 8.23.0 is vulnerable. Whatever the manifest says, the lockfile decides what is installed,
+  // so every ws it resolves (the top one and any nested copy) must be 8.23.0 or later, compared number by number.
+  const wsEntries = entries.filter(([path]) => /(^|\/)node_modules\/ws$/.test(path));
+  assert.ok(wsEntries.length >= 1, "every ws in the lockfile is a fixed version: the lockfile has a ws entry (none found)");
+  for (const [path, entry] of wsEntries) {
+    const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(entry.version ?? "")?.slice(1).map(Number);
+    assert.ok(parts, `every ws in the lockfile is a fixed version: ${path} has a plain version (${String(entry.version)})`);
+    const [major, minor] = parts;
+    assert.ok(major > 8 || (major === 8 && minor >= 23), `every ws in the lockfile is a fixed version: ${path} is ${entry.version}, below 8.23.0`);
   }
 }
 
@@ -5181,6 +5195,29 @@ test("the_uploader_is_installed_from_a_lockfile_without_the_token", () => {
   breaks("a package without a hash", null, [/"integrity": "sha512-[^"]+",?\s*/.exec(lockText)?.[0] ?? "no integrity found", ""]);
   breaks("a package from another address", null, ["https://registry.npmjs.org/", "http://registry.npmjs.org/"]);
   breaks("a package from git", null, [/"resolved": "https:\/\/registry\.npmjs\.org\/[^"]+"/.exec(lockText)?.[0] ?? "no resolved found", '"resolved": "git+https://example.invalid/x.git"']);
+  // every ws the lockfile resolves must be a fixed version, whatever the manifest says
+  const lockBreaks = (what, lockChange) => {
+    const l = wfMutate(lockText, lockChange[0], lockChange[1]);
+    assert.throws(() => checkUploaderPackage(packageText, l, files), { name: "AssertionError", message: /every ws in the lockfile/ }, `${what}: the check passed, or failed for another reason`);
+  };
+  const wsEntry = `"node_modules/ws": {\n      "version": "8.23.0",`;
+  lockBreaks("the old 8.21.0 entry beside the right manifest override", [wsEntry, `"node_modules/ws": {\n      "version": "8.21.0",`]);
+  lockBreaks("a stale nested copy of ws", [`"node_modules/ws": {`, `"node_modules/miniflare/node_modules/ws": {\n      "version": "8.21.0",\n      "resolved": "https://registry.npmjs.org/ws/-/ws-8.21.0.tgz",\n      "integrity": "sha512-AAAA"\n    },\n    "node_modules/ws": {`]);
+  lockBreaks("a version that sorts after 8.23.0 as text but is older (8.4.0)", [wsEntry, `"node_modules/ws": {\n      "version": "8.4.0",`]);
+  lockBreaks("no ws entry at all", [`"node_modules/ws": {`, `"node_modules/wss": {`]);
+  if ("overrides" in JSON.parse(packageText)) {
+    // the one override: refused when it is a range, has a second key, names another package, or is nested.
+    // Retire these with the override (they test only it); the lockfile check above stays.
+    const overrideBreaks = (what, to) => {
+      const p = wfMutate(packageText, `"ws": "8.23.0"`, to);
+      assert.throws(() => checkUploaderPackage(p, lockText, files), { name: "AssertionError", message: /one reviewed override/ }, `${what}: the check passed, or failed for another reason`);
+    };
+    overrideBreaks("an override with a range", `"ws": "^8.23.0"`);
+    overrideBreaks("a second override key", `"ws": "8.23.0",\n    "left-pad": "1.3.0"`);
+    overrideBreaks("an override of another package", `"left-pad": "1.3.0"`);
+    overrideBreaks("a nested override object", `"ws": { ".": "8.23.0" }`);
+    overrideBreaks("another version of ws", `"ws": "8.21.0"`);
+  }
   breaks("an .npmrc beside them", null, null, [...files, ".npmrc"]);
   breaks("a missing lockfile", null, null, ["package.json"]);
 });
