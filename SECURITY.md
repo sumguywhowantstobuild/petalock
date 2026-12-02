@@ -658,16 +658,16 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
   *Accepted for now:* a crash is rare, the folder is reachable by your Windows user and the PC's administrators (and
   any backup software you run), and full-disk encryption covers a stolen disk.
 - **Windows' own crash reports of Petalock may be sent to Microsoft.** The setting above covers WebView2 only. If
-  Petalock's own program crashes hard (a fault Windows itself catches, not one of Rust's controlled stops), Windows
-  Error Reporting handles it as it does any program's crash: depending on Windows' settings it may save a report, which
-  can include a copy of Petalock's memory (an open vault's key, and the items and values Petalock has open), and it may
-  send that report to Microsoft when Windows' diagnostic data settings allow it. Neither Petalock nor the libraries it
-  uses for its window change those settings. You can turn off optional diagnostic data under Settings, Privacy &
-  security, Diagnostics & feedback; Windows still sends its required data, and an administrator's policy can change
-  what is kept and sent. *Accepted for now:* a crash is rare, and the choice is Windows' setting, made for every
-  program. Windows can leave one program out of its error reporting, but Microsoft's description of that is brief and
-  we have not confirmed that it stops the sending, so it is not relied on until a real crash shows what it does; that
-  test is planned for a later version.
+  Petalock's own program crashes hard (a fault Windows itself catches, or Rust aborting the program, for example when
+  memory runs out), Windows Error Reporting handles it as it does any program's crash: depending on Windows' settings
+  it may save a report, which can include a copy of Petalock's memory (an open vault's key, and the items and values
+  Petalock has open), and it may send that report to Microsoft when Windows' diagnostic data settings allow it. Neither
+  Petalock nor the libraries it uses for its window change those settings. You can turn off optional diagnostic data
+  under Settings, Privacy & security, Diagnostics & feedback; Windows still sends its required data, and an
+  administrator's policy can change what is kept and sent. *Accepted for now:* a crash is rare, and the choice is
+  Windows' setting, made for every program. Windows can leave one program out of its error reporting, but Microsoft's
+  description of that is brief and we have not confirmed that it stops the sending, so it is not relied on until a
+  real crash shows what it does; that test is planned for a later version.
 - **Keys stay in one place; other secrets can still move.** The vault key, each file key (`Key32`) and the recovery
   secret each keep their bytes in their own wiped allocation, filled where they live, so moving one copies only a
   pointer (tests pin that a moved key keeps its address). Other secrets, such as a password being typed or a note being
