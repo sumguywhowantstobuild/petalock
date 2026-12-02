@@ -39,6 +39,12 @@ name: Site
 #
 # Changing the Wrangler version: edit site-deploy/package.json, regenerate its lockfile, and commit both in a reviewed
 # commit on main; read the release notes first. The dependency scan reads the lockfile.
+#
+# The override in site-deploy/package.json: "ws" is forced to 8.23.0 because Wrangler's miniflare pins ws 8.21.0 exactly,
+# which carries advisory GHSA-37g9-w4hg-h9qr (fixed in 8.23.0). Drop the override, and regenerate the lockfile, once the
+# Wrangler in use depends on a miniflare that pins ws 8.23.0 or later. In the same commit, retire the override-specific
+# assertions in the uploader test (scripts/site.test.mjs, the_uploader_is_installed_from_a_lockfile_without_the_token), and
+# check with `npm ls ws` that every resolved ws is a fixed version (8.23.0 or later); several fixed copies are fine.
 
 on:
   push:
