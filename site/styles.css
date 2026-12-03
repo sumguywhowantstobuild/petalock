@@ -1,4 +1,4 @@
-/* Petalock's public site: one style sheet for the landing page, the download page, the start page, the guide and the
+/* Petalock's public site: one style sheet for the landing page, the download page, the guide and the
    not-found page (and the three screenshots and the video the landing page shows, under img/ and media/). No script and no inline style anywhere
    (the Content-Security-Policy allows styles from this file only); the two fonts are this site's own.
    Colours: light by default, dark follows the visitor's setting (prefers-color-scheme); a Windows contrast theme
@@ -40,7 +40,7 @@ a{color:var(--head);text-underline-offset:3px;text-decoration-thickness:1px}
 
 /* focus: the page's blue on the paper, cream on the blue areas */
 :focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:4px}
-.hero :focus-visible,.ghero :focus-visible,.nf :focus-visible,.skip:focus-visible,.shead :focus-visible,.shero :focus-visible,.landing .bd.blue :focus-visible,.landing .bd.navy :focus-visible{outline-color:var(--focus-blue)}
+.hero :focus-visible,.ghero :focus-visible,.nf :focus-visible,.skip:focus-visible,.landing .bd.blue :focus-visible,.landing .bd.navy :focus-visible{outline-color:var(--focus-blue)}
 
 .skip{position:absolute;left:-999px;top:12px}
 .skip:focus{left:16px;background:var(--hero);color:var(--hink);padding:8px 12px;border-radius:8px;z-index:9}
@@ -139,22 +139,6 @@ footer .f{display:flex;align-items:center;gap:10px;color:var(--ink)}
 .nf .row{display:flex;gap:12px;justify-content:center;margin-top:28px;flex-wrap:wrap}
 .nf .ghost{background:transparent;color:var(--hink);border:1px solid currentColor}
 
-/* the start page (/download/start/): the guide's short blue header, but its <header> holds only the top bar and the blue area
-   with the heading is the first part of <main>; the engraving (from 1024 px, as in the guide) is drawn from the top of the page
-   (300 px) and so reaches up behind the top bar: the top bar is 80 px and this area is at least 220 px tall */
-.shead{background:var(--hero);color:var(--hink)}
-.shero{position:relative;display:flow-root;background:var(--hero);color:var(--hink);min-height:220px}
-.shero .ht{position:absolute;left:0;bottom:0;width:100%;height:300px;fill:var(--dot)}
-.shero h1{position:relative;z-index:2;max-width:1280px;margin:40px auto 0;padding:0 48px;font-size:48px}
-.shero p{position:relative;z-index:2;max-width:1280px;margin:12px auto 0;padding:0 48px 32px;color:var(--hdim);font-size:17px}
-.shero p span{display:block;max-width:560px}
-.shero p a{color:var(--hink)}
-.start{max-width:760px;padding-top:56px;padding-bottom:96px}
-.start h2{font-size:28px;margin:40px 0 14px}
-.start p{margin:0 0 14px;line-height:1.6}
-.start .stop{margin:18px 0}
-.pill-plain{display:inline-block;border:1px solid var(--rule);border-radius:99px;padding:4px 12px;font-size:14px;color:var(--dim)}
-
 /* the landing page (/): C's opening, with C3's bands below it (docs/design/2026-12-01-landing-page-design.md). Every rule here is
    under .landing, so the download page (which has its own .g4) does not change. */
 .landing main{padding-bottom:0}
@@ -245,7 +229,7 @@ footer .f{display:flex;align-items:center;gap:10px;color:var(--ink)}
 .landing footer{border-top:0}
 
 @media (max-width:1180px){.hc{gap:40px}.hero h1{font-size:clamp(40px,4.8vw,60px)}}
-@media (max-width:1023.98px){.ghero .ht,.shero .ht{display:none}}
+@media (max-width:1023.98px){.ghero .ht{display:none}}
 @media (max-width:900px){
   .hc{grid-template-columns:minmax(0,1fr);gap:8px}
   .hero .ht-text{padding-bottom:0}
@@ -276,10 +260,6 @@ footer .f{display:flex;align-items:center;gap:10px;color:var(--ink)}
   .ghero{height:auto;min-height:220px;padding-bottom:28px}
   .ghero h1{font-size:36px;padding:0 16px;margin-top:20px}
   .ghero p{padding:0 16px}
-  .shero{min-height:0}
-  .shero h1{font-size:36px;padding:0 16px;margin-top:20px}
-  .shero p{padding:0 16px 28px}
-  .start{padding-top:36px;padding-bottom:64px}
   .nf{min-height:600px}
   .nf h1{font-size:38px}
   .nf .box{margin-top:60px}
@@ -316,7 +296,7 @@ footer .f{display:flex;align-items:center;gap:10px;color:var(--ink)}
 /* Windows contrast themes: the picture takes the system's text colour on the system's background, the band (a dissolve
    between two colours the theme replaces) is not drawn, and nothing relies on colour alone */
 @media (forced-colors:active){
-  .hero .ht,.ghero .ht,.nf .ht,.shero .ht{fill:CanvasText}
+  .hero .ht,.ghero .ht,.nf .ht{fill:CanvasText}
   .band{display:none}
   .hero,.ghero,.nf{border-bottom:1px solid CanvasText}
   .btn,.btn-soon,.nf .ghost{border:1px solid ButtonText}

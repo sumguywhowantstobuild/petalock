@@ -76,13 +76,22 @@ export function band({ width = 1280, height = 110, step = 10 } = {}) {
   return paths;
 }
 
-/** The small solid three-petal mark (the app's icon rule: r = 100 * (0.56 + 0.34 * sin(3t)) with a hole at the centre). */
-export function icon(size) {
+/**
+ * The path of the small solid three-petal mark in a 200 by 200 box (the app's icon rule: r = 100 * (0.56 + 0.34 * sin(3t)) with a
+ * hole at the centre), filled with `fill-rule: evenodd`. The site's tab icon (`site/icon.svg`, made by scripts/make-icon.mjs) takes
+ * this same path, so the top bar and the tab show one mark.
+ */
+export function iconPath() {
   let d = "";
   for (let deg = 0; deg <= 360; deg += 2) {
     const t = (deg * Math.PI) / 180;
     const r = 100 * (0.56 + 0.34 * Math.sin(3 * t));
     d += `${deg === 0 ? "M" : "L"}${num(100 + r * Math.cos(t))} ${num(100 + r * Math.sin(t))}`;
   }
-  return `<svg class="ic" width="${String(size)}" height="${String(size)}" viewBox="0 0 200 200" aria-hidden="true"><path d="${d}ZM115 100A15 15 0 1 0 85 100A15 15 0 1 0 115 100Z" fill="currentColor" fill-rule="evenodd"/></svg>`;
+  return `${d}ZM115 100A15 15 0 1 0 85 100A15 15 0 1 0 115 100Z`;
+}
+
+/** The small solid three-petal mark, inline, in the page's text colour (the style sheet's `fill`, here `currentColor`). */
+export function icon(size) {
+  return `<svg class="ic" width="${String(size)}" height="${String(size)}" viewBox="0 0 200 200" aria-hidden="true"><path d="${iconPath()}" fill="currentColor" fill-rule="evenodd"/></svg>`;
 }

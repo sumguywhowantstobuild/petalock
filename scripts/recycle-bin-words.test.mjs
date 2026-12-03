@@ -56,7 +56,8 @@ test("no_document_or_screen_says_to_empty_the_recycle_bin", () => {
   ];
   // the scan read the app's source and every page template, not an empty list
   assert.ok(files.filter((f) => f.startsWith("ui/src/")).length >= 50, "the app's source was found");
-  assert.ok(files.filter((f) => f.startsWith("site/")).length >= 5, "the site's page templates were found");
+  // (four page templates since the start page was removed, Plan 5 Task 13y)
+  assert.ok(files.filter((f) => f.startsWith("site/")).length >= 4, "the site's page templates were found");
   const found = files.flatMap((f) => emptyBinAdvice(read(f)).map((hit) => `${f}: ${hit}`));
   assert.deepEqual(found, []);
 });
