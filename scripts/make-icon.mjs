@@ -15,6 +15,12 @@
 // the slate blue there measured 3.8 and looked dull beside other apps' icons, and Ariel picked the brighter of board H's
 // three light blues, 2026-11-25).
 //
+// The same small solid trefoil is the public site's tab icon (Plan 5, Task 13y), written to site/ beside the app's files:
+// icon.svg (the page's own mark path, in slate blue on the path itself, with one rule that lightens it for dark tabs),
+// favicon.ico (the 16, 32 and 48 frames, each drawn at its own size) and apple-touch-icon.png (180 pixels, the mark in white on an
+// opaque slate blue square with a fifth of the square as padding all round: iOS rounds the corners itself and fills
+// transparency with black). `--check` compares those by their pixels too, and the SVG by its text.
+//
 // No package is used: a pixel's colour is how much of it the drawing covers (64 samples a pixel), and the PNG and
 // ICO files are written by hand (zlib comes with Node). The same input always gives the same bytes.
 
@@ -22,12 +28,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync, inflateSync } from "node:zlib";
+import { iconPath } from "./site-picture.mjs";
 
 /** The icon's colour for a light taskbar, and the program's own icon. */
 export const COLOUR = [0x5b, 0x7b, 0xa8];
 /** The icon's colour for a dark taskbar: the colour the app's dark side draws the mark in (`--field-mark`). */
 export const COLOUR_ON_DARK = [0xbc, 0xd0, 0xec];
 const ICONS = join(dirname(fileURLToPath(import.meta.url)), "..", "crates", "petalock-desktop", "icons");
+/** Where the public site's three icons are written and checked: the site's own folder, which its build copies as it is. */
+const SITE = join(dirname(fileURLToPath(import.meta.url)), "..", "site");
 
 // The drawings, in the formula's own units (a circle of 62 in a 200 square): radius = 100 (base + amp sin(points
 // angle + phase)) for each line. `pattern` is the lock screen's fourteen lines.
@@ -52,6 +61,16 @@ export const FRAMES = [
 
 /** The large picture beside the .ico (Tauri's bundle lists it): the pattern at 512 pixels. */
 export const PNG_FRAME = { size: 512, drawing: "pattern", stroke: 3.2 };
+
+/** The site's favicon.ico: the solid trefoil at 16, 32 and 48 pixels (the sizes a tab and a bookmark ask for), each drawn at its own size. */
+export const FAVICON_FRAMES = FRAMES.filter(({ size }) => [16, 32, 48].includes(size));
+
+/**
+ * The site's apple-touch-icon.png: `size` pixels square, the solid trefoil drawn in `markFrame` (its top petal reaches 90% of the way
+ * from the centre to the edge of its box, so a 120 pixel box puts the mark's top at 36 pixels, a fifth of 180) placed `offset` pixels
+ * in from each edge, in white, on an opaque square of the app's slate blue.
+ */
+export const TOUCH = { size: 180, markFrame: { size: 120, drawing: "solid", stroke: 0 }, offset: 30, mark: [0xff, 0xff, 0xff] };
 
 const POINTS = 3;
 const SAMPLES = 8;
@@ -152,8 +171,11 @@ function coveredOnce(frame) {
 
 /** A frame as a PNG file, in `colour`. */
 export function png(frame, colour = COLOUR) {
-  const { size } = frame;
-  const rows = rawRows(frame, colour);
+  return pngFromRows(frame.size, rawRows(frame, colour));
+}
+
+/** A `size` pixel square RGBA PNG file from its rows before compression (each a filter byte, then red, green, blue and alpha per pixel). */
+export function pngFromRows(size, rows) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(size, 0);
   header.writeUInt32BE(size, 4);
@@ -197,6 +219,43 @@ export function files() {
   };
 }
 
+/** The apple-touch icon's rows before compression: the mark's cover blends white over the slate blue, and every pixel is opaque. */
+export function touchRows() {
+  const { size, markFrame, offset, mark } = TOUCH;
+  const cover = coveredOnce(markFrame);
+  const rows = Buffer.alloc(size * (1 + size * 4));
+  for (let y = 0; y < size; y += 1) {
+    const row = y * (1 + size * 4);
+    for (let x = 0; x < size; x += 1) {
+      const inside = x >= offset && x < offset + markFrame.size && y >= offset && y < offset + markFrame.size;
+      const alpha = inside ? cover[(y - offset) * markFrame.size + (x - offset)] : 0;
+      for (let c = 0; c < 3; c += 1) rows[row + 1 + x * 4 + c] = Math.round(COLOUR[c] + (mark[c] - COLOUR[c]) * alpha);
+      rows[row + 1 + x * 4 + 3] = 255;
+    }
+  }
+  return rows;
+}
+
+/**
+ * The site's icon.svg: standalone (its namespace and viewBox, no script and nothing loaded from anywhere), the page's mark path
+ * (`iconPath`, the one the top bar draws) with its colour on the path itself, so the mark shows in the slate blue even where a style
+ * is not applied; the one rule lightens it for dark tabs.
+ */
+export function iconSvg() {
+  const [r, g, b] = COLOUR_ON_DARK;
+  const hex = (c) => c.map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><style>@media (prefers-color-scheme: dark){path{fill:#${hex([r, g, b])}}}</style><path d="${iconPath()}" fill="#${hex(COLOUR)}" fill-rule="evenodd"/></svg>\n`;
+}
+
+/** What the site's three icon files should hold, by their names in site/. */
+export function siteFiles() {
+  return {
+    "icon.svg": Buffer.from(iconSvg(), "utf8"),
+    "favicon.ico": ico(FAVICON_FRAMES),
+    "apple-touch-icon.png": pngFromRows(TOUCH.size, touchRows()),
+  };
+}
+
 /** A PNG file's size and its rows before compression (the IDAT chunks joined, then inflated). */
 export function readPng(bytes) {
   if (!bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return undefined;
@@ -230,13 +289,13 @@ export function frameProblem(bytes, frame, colour = COLOUR) {
   return undefined;
 }
 
-/** Why one .ico is not the frames the script draws in `colour`, one line a problem, each starting with `name`. */
-function icoProblems(bytes, colour, name) {
+/** Why one .ico is not the `drawn` frames the script draws in `colour`, one line a problem, each starting with `name`. */
+function icoProblems(bytes, colour, name, drawn = FRAMES) {
   const frames = icoFrames(bytes);
-  if (bytes.readUInt16LE(2) !== 1 || frames.length !== FRAMES.length) {
-    return [`${name}: ${String(frames.length)} frames, ${String(FRAMES.length)} drawn`];
+  if (bytes.readUInt16LE(2) !== 1 || frames.length !== drawn.length) {
+    return [`${name}: ${String(frames.length)} frames, ${String(drawn.length)} drawn`];
   }
-  return FRAMES.flatMap((frame, i) => {
+  return drawn.flatMap((frame, i) => {
     const listed = frame.size >= 256 ? 0 : frame.size;
     if (frames[i].listed !== listed) return [`${name} frame ${String(i + 1)}: lists ${String(frames[i].listed)}, drawn ${String(listed)}`];
     const problem = frameProblem(frames[i].png, frame, colour);
@@ -256,17 +315,37 @@ export function problems(icoBytes, pngBytes, darkIcoBytes) {
   return found;
 }
 
+/**
+ * Why the site's three files are not what the script draws, one line a problem, or none: the SVG by its text (it has no pixels of its
+ * own), the ICO's frames and the touch icon by their pixels, for the same reason as above.
+ */
+export function siteIconProblems(svgText, icoBytes, touchBytes) {
+  const found = [];
+  if (svgText !== iconSvg()) found.push("icon.svg: its text differs from the drawing");
+  found.push(...icoProblems(icoBytes, COLOUR, "favicon.ico", FAVICON_FRAMES));
+  const read = readPng(touchBytes);
+  if (read === undefined || read.size !== TOUCH.size) found.push(`apple-touch-icon.png: not a ${String(TOUCH.size)} px PNG`);
+  else if (!read.rows.equals(touchRows())) found.push("apple-touch-icon.png: its pixels differ from the drawing");
+  return found;
+}
+
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv.includes("--check")) {
     const read = (name) => readFileSync(join(ICONS, name));
     const found = problems(read("icon.ico"), read("icon.png"), read("icon-dark-taskbar.ico"));
+    const site = (name) => readFileSync(join(SITE, name));
+    found.push(...siteIconProblems(site("icon.svg").toString("utf8"), site("favicon.ico"), site("apple-touch-icon.png")));
     for (const line of found) console.error(`${line}; run node scripts/make-icon.mjs to remake the icon`);
-    if (found.length === 0) console.log("icon.ico, icon.png and icon-dark-taskbar.ico match the drawing");
+    if (found.length === 0) {
+      console.log("icon.ico, icon.png and icon-dark-taskbar.ico match the drawing");
+      console.log("site/icon.svg, site/favicon.ico and site/apple-touch-icon.png match the drawing");
+    }
     process.exit(found.length === 0 ? 0 : 1);
   }
-  const wanted = files();
-  for (const [name, bytes] of Object.entries(wanted)) {
-    writeFileSync(join(ICONS, name), bytes);
-    console.log(`wrote ${name} (${bytes.length} bytes)`);
+  for (const [folder, wanted] of [[ICONS, files()], [SITE, siteFiles()]]) {
+    for (const [name, bytes] of Object.entries(wanted)) {
+      writeFileSync(join(folder, name), bytes);
+      console.log(`wrote ${name} (${bytes.length} bytes)`);
+    }
   }
 }

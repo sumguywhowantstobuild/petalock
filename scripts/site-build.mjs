@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Builds the public site (Plan 5, Tasks 6, 13j and 13x): the landing page (/), the download page (/download/), the start page
-// (/download/start/), the guide and the not-found page, from the templates in site/ and the one published release that
-// site/release.json names, the landing page's video and its cover (site/media/), and the three screenshots its tour shows,
-// from docs/images/ beside site/.
+// Builds the public site (Plan 5, Tasks 6, 13j, 13x and 13y): the landing page (/), the download page (/download/), the guide and
+// the not-found page, from the templates in site/ and the one published release that site/release.json names, the landing
+// page's video and its cover (site/media/), the three screenshots its tour shows, from docs/images/ beside site/, and the tab
+// icon's three files (site/icon.svg, favicon.ico and apple-touch-icon.png).
 //
 //   node scripts/site-build.mjs [--site <folder>] [--out <folder>] [--verified-from <folder>]     defaults: site/ and target/site/
 //
@@ -19,12 +19,13 @@
 // followed by hand to GitHub's release-storage hosts only. Any other release.json, any answer that is not as described, a
 // sidecar for other bytes: the build stops with the reason and writes nothing, so a deploy of it leaves the last good page
 // live. The output folder must not hold anything yet; the pages are written beside it and moved into place only when all
-// of them are made. Only the five templates, the style sheet, `_headers`, two fonts and their two licences, and the two files of
-// `site/media/` (the video and its cover, read before any page is made, each page naming the file's version: the first 12 hex
-// digits of its SHA-256) are read from site/ (release.json included), and the three named screenshots from
-// `<site>/../docs/images/`, each as a regular file (never a link) in real folders (no link or junction on the way, from the
-// checkout's root or the disk's down). The start page holds the one `<meta http-equiv="refresh">` of the site, in the
-// release state only, to the same verified installer address the download page's button uses.
+// of them are made. Only the four templates, the style sheet, `_headers`, two fonts and their two licences, the three icon files,
+// and the two files of `site/media/` (the video and its cover, read before any page is made, each page naming the file's
+// version: the first 12 hex digits of its SHA-256; the style sheet and each icon are named the same way) are read from site/
+// (release.json included), and the three named screenshots from `<site>/../docs/images/`, each as a regular file (never a link) in
+// real folders (no link or junction on the way, from the checkout's root or the disk's down). No page holds a
+// `<meta http-equiv="refresh">` or starts a download by itself: the landing page's button opens the download page, whose own
+// button is the only link to the installer.
 //
 // Exit status: 0 built, 1 refused (the reason on stderr), 2 not understood. The GitHub token (GITHUB_TOKEN, optional: the
 // repository is public) is only ever a request header to api.github.com and is masked in any message.
@@ -280,7 +281,7 @@ export const attestationAlternative = () => `gh attestation verify $f ${ATTEST_P
 // ---------------------------------------------------------------------------------------------------------------------
 // The pages
 
-const PAGES = ["index.html", "download/index.html", "download/start/index.html", "guide/index.html", "404.html"];
+const PAGES = ["index.html", "download/index.html", "guide/index.html", "404.html"];
 /**
  * The screenshots the landing page's tour shows: read from `docs/images/` (the README's own pictures) and published under `img/`.
  * (`vault.png`, the README's opening picture, is not one of them: the landing page's opening is the video, Task 13x.)
@@ -299,6 +300,9 @@ function variables(release) {
     releases_url: `${GITHUB}/releases`,
     security_url: `${GITHUB}/blob/main/SECURITY.md`,
     profile_url: PROFILE,
+    // the landing page's download button: the download page in both states (before the first release it says "Coming soon"; with
+    // one it holds the warnings and the file check, and its own button starts the download: no page starts one by itself)
+    get_url: "/download/",
   };
   const raw = {
     picture_hero: heroPicture(),
@@ -314,8 +318,6 @@ function variables(release) {
       text: {
         ...links,
         notes_url: links.releases_url,
-        // the landing page's download button: before the first release the download page itself (it says "Coming soon")
-        get_url: "/download/",
         ps_line: powershellLine({ path: downloadsPath(PLACEHOLDER_FILE), fingerprint: "<fingerprint>" }),
         ps_alt: powershellAlternative({ fingerprint: "<fingerprint>" }),
         gh_line: attestationLine(PLACEHOLDER_FILE),
@@ -332,8 +334,6 @@ function variables(release) {
       date: release.date,
       file: release.file,
       download_url: publicUrl(release.tag, release.file),
-      // the landing page's download button: the start page, which starts the verified download by itself
-      get_url: "/download/start/",
       notes_url: `${GITHUB}/releases/tag/${release.tag}`,
       ps_line: powershellLine({ path: downloadsPath(release.file), fingerprint: release.fingerprint.toUpperCase() }),
       ps_alt: powershellAlternative({ fingerprint: release.fingerprint.toUpperCase() }),
@@ -358,8 +358,8 @@ export function renderTemplate(template, vars, state) {
   return filled;
 }
 
-/** The files copied as they are: the style sheet, the headers, the two fonts and their two licences. Nothing else in site/ ships. */
-const COPIED = ["styles.css", "_headers", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "fonts/LICENSE-geist.txt", "fonts/LICENSE-geist-mono.txt"];
+/** The files copied as they are: the style sheet, the headers, the two fonts and their two licences, and the three icons (scripts/make-icon.mjs makes them). Nothing else in site/ ships. */
+const COPIED = ["styles.css", "_headers", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "fonts/LICENSE-geist.txt", "fonts/LICENSE-geist-mono.txt", "favicon.ico", "icon.svg", "apple-touch-icon.png"];
 
 /** The site folder itself must be a real folder: a link or junction to another tree would let every file below it pass the checks. */
 function requireRealSiteFolder(siteDir) {
@@ -446,7 +446,7 @@ export function readReleaseChoiceFromSite(siteDir) {
 }
 
 /**
- * Every file of the site as `Map(path -> Buffer)`: the five pages filled for `release` (or null: Coming soon), the six copied
+ * Every file of the site as `Map(path -> Buffer)`: the four pages filled for `release` (or null: Coming soon), the nine copied
  * files, the video and its cover from `site/media/` (published as `media/<name>`), and the three screenshots, read from
  * `<site>/../docs/images/` with the same checks as the site's own files (real folders all the way, each a regular file) and
  * published as `img/<name>`. The video and its cover are read, as regular files, before any page is made.
@@ -460,6 +460,10 @@ export function renderSite({ siteDir, release }) {
   // The pages name the style sheet by its content (`/styles.css?v=<12 hex>`): Cloudflare Pages lets browsers keep it for
   // 4 hours, so a changed sheet at an unchanged address would reach recent visitors with the new pages and the old styles.
   vars.text.style_version = sha256(files.get("styles.css")).slice(0, 12);
+  // The three icons the same way (`/favicon.ico?v=<12 hex>` and so on), from the bytes that are written.
+  vars.text.favicon_version = sha256(files.get("favicon.ico")).slice(0, 12);
+  vars.text.icon_version = sha256(files.get("icon.svg")).slice(0, 12);
+  vars.text.touch_version = sha256(files.get("apple-touch-icon.png")).slice(0, 12);
   // The same for the video and its cover (`/media/<name>?v=<12 hex>`). Each is read once, and the bytes that are hashed for the
   // address are the bytes that are written, so a page can never name a version of a file other than the one it ships with.
   const film = readRegular(siteDir, `media/${MEDIA.film}`);

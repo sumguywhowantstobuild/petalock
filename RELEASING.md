@@ -204,13 +204,13 @@ fingerprint) and deploys it. The build refuses a draft, a missing or extra file,
 don't match, and then the last good page stays live.
 
 - **Pass mark:** the live checks in the record, section 9, on the landing page (`/`), the download page (`/download/`),
-  the start page (`/download/start/`), the guide and a missing page: headers exact, no cookie, no script, every page
-  resource (style sheet, fonts, screenshots) from the site's own address on all five pages, and the only request to
-  another site the one the release-state start page makes by itself: the verified installer's address on GitHub and the
-  redirect GitHub answers it with, to its release storage (nothing else leaves the site); `http://` sends to `https://`,
-  the download page's fingerprint equals the SHA-256 of the file downloaded through its button (the start page starts the
-  same file by itself, tried by hand in Edge, Chrome and Firefox), a missing page answers 404, and the pages' links reach
-  the release, the releases list and `SECURITY.md`.
+  the guide and a missing page: headers exact, no cookie, no script, every page resource (style sheet, fonts, icons,
+  screenshots) from the site's own address on all four pages, and no page requests another site by itself (the installer
+  is fetched from GitHub only when someone presses the download page's button); `http://` sends to `https://`, the
+  landing page's Download button opens the download page, the download page's fingerprint equals the SHA-256 of the file
+  downloaded through its button (tried by hand in Edge, Chrome and Firefox), a missing page answers 404 (an old
+  `/download/start/` link gets it too, and it links home and to the download page), the three icon files answer 200
+  with their own types, and the pages' links reach the release, the releases list and `SECURITY.md`.
 - **Way back:** in a reviewed pull request, set `site/release.json` back to the earlier tag (or to `{"tag": null}`,
   which shows "Coming soon"), keeping the record; the next deploy puts the earlier page back. Never revert the whole pull
   request: that would remove the record too.

@@ -19,7 +19,8 @@ Windows 11, 64-bit is the only tested setup. Windows 10 (64-bit) should work but
 Get the installer from the [download page](https://petalock.arielmaningas.com/download/) and open it. Checking its
 fingerprint first is optional (the next section). No administrator password is needed: Petalock goes into your own user
 folder. If Petalock is running, setup asks you to quit it from its icon by the clock, with Retry and Cancel; it never
-closes Petalock itself. If GitHub shows an error instead of downloading, go back and use the download page.
+closes Petalock itself. If GitHub shows an error instead of downloading, try the download page's button again in a few
+minutes, or get it from [Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases).
 
 Setup shows what it will do on one screen. Choose Install; to put Petalock in another folder, open Options first. When it
 has finished, you can open Petalock from that screen or from the Start menu.

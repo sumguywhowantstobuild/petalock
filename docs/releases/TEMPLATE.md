@@ -225,20 +225,19 @@ gh attestation verify "<folder>\Petalock_<version>_x64-setup.exe" --repo sumguyw
 - [ ] The four assets download signed out, and the installer's SHA-256 is still `<64 hex>`.
 - [ ] `site/release.json` set to `{"tag": "v<version>"}` in pull request `#<n>`, merged as `<commit>`; the Site workflow's
   run `<run id>` verified the attestation, built and deployed.
-- [ ] Live checks on the landing page (`/`), the download page (`/download/`), the start page (`/download/start/`), the
-  guide and a missing page (status 404): the headers exactly as in `site/_headers`, no cookie, no script, every page
-  resource (style sheet, fonts, screenshots) from the site's own address on all five pages, and the only request to
-  another site the one the release-state start page makes by itself: the verified installer's address on GitHub and the
-  redirect GitHub answers it with, to its release storage (nothing else leaves the site), `http://` sends to `https://`,
-  `/download` (no slash) reaches the download page, the download
-  page's fingerprint equals the SHA-256 of the file downloaded through its button, and its links reach this release, the
-  releases list and `SECURITY.md`.
-- [ ] The start page tried by hand on the live site, once each in Edge, Chrome and Firefox on Windows: the landing page's
-  Download button opens the start page, the download starts by itself with no further click, the address bar still shows
-  `/download/start/`, and the file is the same one the download page's button gives (a prompt the browser shows, such as
-  where to save or keep or discard, is noted apart from a failure). Once in Edge with Narrator and the keyboard only: the
-  title is read out, and after the browser's download notice is dismissed the stop rules and the fallback link can be
-  reached. Result by browser: `<Edge / Chrome / Firefox / Narrator: what happened>`.
+- [ ] Live checks on the landing page (`/`), the download page (`/download/`), the guide and a missing page (status 404,
+  and the removed `/download/start/` gets it too, with its links home and to the download page): the headers exactly as
+  in `site/_headers`, no cookie, no script, every page resource (style sheet, fonts, icons, screenshots) from the site's
+  own address on all four pages, and no page requests another site by itself (the installer is fetched from GitHub only
+  when someone presses the download page's button), `http://` sends to `https://`, `/download` (no slash) reaches the
+  download page, the three icon files answer 200 (`/favicon.ico`, `/icon.svg`, `/apple-touch-icon.png`, with their own
+  types), the landing page's Download button links `/download/`, the download page's fingerprint equals the SHA-256 of
+  the file downloaded through its button, and its links reach this release, the releases list and `SECURITY.md`.
+- [ ] The landing page's Download button tried by hand on the live site, once each in Edge, Chrome and Firefox on Windows:
+  it opens the download page, whose "Check the file matches" link goes to step 2, and whose Download button gives the
+  file (a prompt the browser shows, such as where to save or keep or discard, is noted apart from a failure); the tab
+  shows the mark (and, on a dark tab, whether it is the light or the slate blue). Once in Edge with Narrator and the keyboard only: the title is read out, and the stop rules and the
+  check link can be reached. Result by browser: `<Edge / Chrome / Firefox / Narrator: what happened>`.
 - Walk-through as a stranger, in the spare account (RELEASING.md, step 10): `<date; findings, each with its pull request,
   or "clean">`
 

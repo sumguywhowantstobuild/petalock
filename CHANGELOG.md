@@ -13,6 +13,15 @@ release is made is in
 
 ## [Unreleased]
 
+### Changed
+
+- **The website's tab shows Petalock's mark, and its Download button goes to the download page:** the browser tab (and a
+  phone's home screen) now shows the same three-petal mark as the app. The landing page's Download for Windows button
+  opens the download page, where the warnings and the file check are, and that page's opening line links straight to the
+  check. The one-click start page (`/download/start/`) is gone; an old link to it shows the "page not found" page, which
+  links home and to the download page. The guide's line for a GitHub error now says to try the download page's button
+  again, or to use Petalock's releases on GitHub.
+
 ## [0.1.2] - 2026-12-03
 
 The release: the 0.1.2 candidate promoted on 2026-12-03, the same file as the pre-release. Its walk-through as a

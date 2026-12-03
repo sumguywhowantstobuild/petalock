@@ -2,7 +2,7 @@
 // answers the way Cloudflare Pages will (the headers from `_headers`, `/guide/` for the guide, `404.html` with status 404),
 // and a minimal client for Edge WebDriver (the W3C protocol over HTTP, no package). It is test equipment: nothing here ships.
 // The server also records each request with its full address, offers every file in byte ranges (the video's player asks for
-// them: a 206, a 416 past the end), and types `.mp4` and `.jpg` (Task 13x); the client can press a point of the window.
+// them: a 206, a 416 past the end), and types `.mp4` and `.jpg` (Task 13x) and `.ico` (Task 13y); the client can press a point of the window.
 //
 //   const server = await serve(dir, { headers });       // headers: parseHeaders(text)'s rules; none means none
 //   const browser = await openBrowser({ driver });      // driver: the full path to msedgedriver.exe
@@ -38,7 +38,7 @@ export function parseHeaders(text) {
 
 // ---- the server -------------------------------------------------------------------------------------------------
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4" };
 
 /**
  * The part of a file a `Range: bytes=...` header asks for, as the static hosts the site is served by answer it: `{ start, end }`

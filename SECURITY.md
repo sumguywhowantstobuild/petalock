@@ -426,8 +426,7 @@ in the code with a `shortcut:` comment.
   in the way, but whoever holds the owner's account holds those too. *Accepted:* the owner's account is outside what the
   code can protect; each release's record reads the live settings back from GitHub before it is made public.
 - **The download page rests on Cloudflare and the domain too.** The installer itself comes from GitHub, but the page that
-  names its address, shows its fingerprint and, on the start page, starts the download by itself is served by Cloudflare
-  Pages. Whoever controls the owner's Cloudflare account, the `site` environment's deploy token (which can deploy to
+  names its address and shows its fingerprint is served by Cloudflare Pages. Whoever controls the owner's Cloudflare account, the `site` environment's deploy token (which can deploy to
   every Pages project on that account), or the DNS of `arielmaningas.com` could point the page and its fingerprint at
   another file. This file and the guide say checking is optional for a file from the download page, so a visitor would
   not notice. *Accepted:* those accounts are the owner's, outside what the code can protect; the token is kept only in
@@ -1009,9 +1008,8 @@ app grants only its listed commands. Another job builds the installer from the s
 those exact bytes on a clean runner: the standard folder (a new install, a repair, `/D` naming it), a `/D` that names another
 folder, an uninstall entry that names another folder or is damaged, each state of the standard folder that is refused, who
 may write what setup installed, a list of everything setup wrote, an upgrade between two versions and a downgrade, the
-uninstall with and without the app-data box, junctions, held and read-only copies, and Petalock running during each. The site's tests check the landing page's, the download page's, the start page's and the guide's words,
-links and headers, that a page loads nothing from another site, and that the one download the site starts by itself (the
-start page's) goes only to the verified installer's address. A release is built only by the release workflow,
+uninstall with and without the app-data box, junctions, held and read-only copies, and Petalock running during each. The site's tests check the landing page's, the download page's and the guide's words,
+links and headers, that a page loads nothing from another site, and that no page starts a download by itself. A release is built only by the release workflow,
 from a protected tag on `main`, after every one of those jobs passed on that commit ([RELEASING.md](RELEASING.md)).
 Per the spec, a release only counts as "reviewed" when a written walk-through of this file against the code is signed
 off first. That walk-through is done for each release candidate, against its exact commit, and kept in its record in
