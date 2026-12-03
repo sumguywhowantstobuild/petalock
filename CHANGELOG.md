@@ -74,5 +74,6 @@ Deleting a vault from inside Petalock (remove it from the list, then delete its 
 
 Every known limit, with the reason it is accepted, is in [SECURITY.md](SECURITY.md#honest-limits).
 
-[Unreleased]: https://github.com/sumguywhowantstobuild/petalock/compare/v0.1.1...main
+[Unreleased]: https://github.com/sumguywhowantstobuild/petalock/compare/v0.1.2...main
+[0.1.2]: https://github.com/sumguywhowantstobuild/petalock/releases/tag/v0.1.2
 [0.1.1]: https://github.com/sumguywhowantstobuild/petalock/releases/tag/v0.1.1
