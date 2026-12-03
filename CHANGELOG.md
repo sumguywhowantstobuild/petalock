@@ -12,6 +12,8 @@ dated and marked as the release. How a release is made is in
 
 ## [Unreleased]
 
+## [0.1.1] - candidate
+
 The first public preview of Petalock, version 0.1: a password manager and encrypted file vault for Windows that keeps
 everything on your own PC. It is unsigned and has not been independently audited. No independent audit is planned.
 
@@ -37,6 +39,9 @@ everything on your own PC. It is unsigned and has not been independently audited
   window closes, and when a vault's drive goes away.
 - **Staying out of screen capture:** Petalock asks Windows to leave its window out of screenshots, recordings, screen
   sharing and Recall. Windows doesn't guarantee it.
+- **Crash reports stay on your PC:** if the browser engine inside Petalock's window (WebView2) crashes, its report is kept
+  in Petalock's own folder and never sent to Microsoft. A WebView2 too old to honour that (before version 1.0.1518, from
+  2022; Windows 11 keeps it updated) stops Petalock from starting.
 - **Start with Windows**, off unless you turn it on; Petalock then starts in the tray with every vault locked.
 - **An installer** for your own Windows account, with no administrator rights: one screen, the folder under Options, and
   Petalock opens when it finishes. It writes only its program folder, its uninstall entry and its shortcuts.
@@ -60,4 +65,5 @@ Deleting a vault from inside Petalock (remove it from the list, then delete its 
 
 Every known limit, with the reason it is accepted, is in [SECURITY.md](SECURITY.md#honest-limits).
 
-[Unreleased]: https://github.com/sumguywhowantstobuild/petalock/commits/main
+[Unreleased]: https://github.com/sumguywhowantstobuild/petalock/compare/v0.1.1...main
+[0.1.1]: https://github.com/sumguywhowantstobuild/petalock/releases/tag/v0.1.1
