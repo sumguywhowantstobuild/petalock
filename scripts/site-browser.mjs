@@ -1,6 +1,8 @@
 // What the site's tests use to load the built pages in a real browser (Plan 5, Task 6): a small static server that
 // answers the way Cloudflare Pages will (the headers from `_headers`, `/guide/` for the guide, `404.html` with status 404),
 // and a minimal client for Edge WebDriver (the W3C protocol over HTTP, no package). It is test equipment: nothing here ships.
+// The server also records each request with its full address, offers every file in byte ranges (the video's player asks for
+// them: a 206, a 416 past the end), and types `.mp4` and `.jpg` (Task 13x); the client can press a point of the window.
 //
 //   const server = await serve(dir, { headers });       // headers: parseHeaders(text)'s rules; none means none
 //   const browser = await openBrowser({ driver });      // driver: the full path to msedgedriver.exe
@@ -36,7 +38,25 @@ export function parseHeaders(text) {
 
 // ---- the server -------------------------------------------------------------------------------------------------
 
-const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4" };
+
+/**
+ * The part of a file a `Range: bytes=...` header asks for, as the static hosts the site is served by answer it: `{ start, end }`
+ * (both inclusive) for `bytes=a-b`, `bytes=a-` and `bytes=-n`; `"unsatisfiable"` when it starts at or past the end; null for no
+ * header or anything this does not read (the whole file is then sent, as a host that ignores a header it does not understand does).
+ */
+export function parseRange(header, size) {
+  const m = typeof header === "string" ? /^bytes=(\d*)-(\d*)$/.exec(header) : null;
+  if (m === null || (m[1] === "" && m[2] === "")) return null;
+  if (m[1] === "") {
+    const last = Number(m[2]);
+    return last === 0 ? "unsatisfiable" : { start: Math.max(0, size - last), end: size - 1 };
+  }
+  const start = Number(m[1]);
+  const end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (start >= size) return "unsatisfiable";
+  return end < start ? null : { start, end };
+}
 
 /** The file a request path names under `dir`, or null: `/x/` is `/x/index.html`, a path that leaves `dir` is nothing. */
 function fileFor(dir, pathname) {
@@ -55,19 +75,26 @@ function fileFor(dir, pathname) {
 
 /**
  * Serves `dir` on a free local port. `headers` are `_headers` rules (only `/*` is understood), sent on every answer. The
- * list `requests` holds every request path the server saw, in order. `close()` stops it.
+ * list `requests` holds every request path the server saw, in order; `seen` holds the same requests with their full address
+ * (path and query), method, `Range` header and the status answered: `{ method, target, range, status }`. A file is offered in
+ * byte ranges (`Accept-Ranges: bytes`, a 206 with `Content-Range`, a 416 past the end), as a browser's media player asks for
+ * the video. `close()` stops it.
  */
 export async function serve(dir, { headers = [] } = {}) {
   const everything = headers.filter((rule) => rule.path === "/*").flatMap((rule) => rule.headers);
   if (headers.some((rule) => rule.path !== "/*")) throw new Error("serve: only the /* rule is understood");
   const requests = [];
+  const seen = [];
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://site.invalid");
     requests.push(url.pathname);
+    const record = { method: req.method ?? "GET", target: `${url.pathname}${url.search}`, range: req.headers.range ?? null, status: 0 };
+    seen.push(record);
     for (const [name, value] of everything) res.setHeader(name, value);
     let file = fileFor(dir, url.pathname);
     let status = 200;
     if (file === null && !url.pathname.endsWith("/") && fileFor(dir, `${url.pathname}/`) !== null) {
+      record.status = 301;
       res.statusCode = 301;
       res.setHeader("location", `${url.pathname}/`);
       res.end();
@@ -78,13 +105,34 @@ export async function serve(dir, { headers = [] } = {}) {
       status = 404;
     }
     if (file === null) {
+      record.status = 404;
       res.statusCode = 404;
       res.end();
       return;
     }
-    res.statusCode = status;
     res.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
-    res.end(readFileSync(file));
+    const bytes = readFileSync(file);
+    const range = status === 200 ? parseRange(req.headers.range, bytes.length) : null;
+    if (status === 200) res.setHeader("accept-ranges", "bytes");
+    if (range === "unsatisfiable") {
+      record.status = 416;
+      res.statusCode = 416;
+      res.setHeader("content-range", `bytes */${String(bytes.length)}`);
+      res.end();
+      return;
+    }
+    if (range !== null) {
+      const part = bytes.subarray(range.start, range.end + 1);
+      record.status = 206;
+      res.statusCode = 206;
+      res.setHeader("content-range", `bytes ${String(range.start)}-${String(range.end)}/${String(bytes.length)}`);
+      res.setHeader("content-length", String(part.length));
+      res.end(part);
+      return;
+    }
+    record.status = status;
+    res.statusCode = status;
+    res.end(bytes);
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -95,6 +143,7 @@ export async function serve(dir, { headers = [] } = {}) {
     port,
     origin: `http://127.0.0.1:${String(port)}`,
     requests,
+    seen,
     close: () => new Promise((resolve) => {
       server.close(resolve);
       server.closeAllConnections();
@@ -263,6 +312,12 @@ export async function openBrowser({ driver, downloadDir }) {
     /** Presses the element `selector` names the way WebDriver does: scrolled into view, then a real click at its centre (refused when something covers it). */
     async click(selector) {
       await clickElement(await findElement(selector));
+    },
+    /** A real mouse press at the point (`x`, `y`) of the window (CSS pixels): for what a selector cannot reach, such as the buttons of a video's native controls. */
+    async clickAt(x, y) {
+      await call("POST", at("/actions"), {
+        actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerMove", duration: 0, x: Math.round(x), y: Math.round(y), origin: "viewport" }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }],
+      });
     },
     /** Presses `selector`'s element and reports the next `ms` of the browser's requests and download starts, timed from the press (see `pressAndWatch`). */
     pressAndWatch(selector, ms) {

@@ -95,3 +95,18 @@ two word lists' notices and the installer plugin's notice above.
 
 The UI's build and test tools (Vite, TypeScript, ESLint, Vitest and their helpers, listed in `ui/package.json`) do not
 ship with the app.
+
+## The video: A day of client work
+
+This section is about the video on Petalock's landing page and in the README, not about the app. It is not part of the installer.
+
+- Files: `site/media/a-day-of-client-work.mp4` (the video, 45.5 seconds) and `site/media/a-day-of-client-work.jpg` (its cover,
+  one still picture of the video, with no sound), and the same video as the README's upload on GitHub.
+- Licence: these files are not under the MIT licence of this repository, and no licence to copy, reuse or pass them on is
+  given. Ariel Maningas reserves only the rights Ariel holds in them: the pictures, the edit and the words.
+- Music: one instrumental track, made with Eleven Music on a paid Starter plan, 3 December 2026. It is used under Eleven
+  Music's terms (https://elevenlabs.io/music-terms, last updated 09 October 2026, read 3 December 2026) and is not passed on
+  to anyone else.
+- Sound effects: four short ones (`click`, `click-soft`, `key-press` and `chime`) from Pixabay, used under the Pixabay
+  Content License (https://pixabay.com/service/terms/, last updated 20 October 2026, read 3 December 2026; its summary is
+  at https://pixabay.com/service/license-summary/). They are not passed on as sound files.

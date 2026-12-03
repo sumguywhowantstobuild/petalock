@@ -1,5 +1,5 @@
 /* Petalock's public site: one style sheet for the landing page, the download page, the start page, the guide and the
-   not-found page (and the four screenshots the landing page shows, under img/). No script and no inline style anywhere
+   not-found page (and the three screenshots and the video the landing page shows, under img/ and media/). No script and no inline style anywhere
    (the Content-Security-Policy allows styles from this file only); the two fonts are this site's own.
    Colours: light by default, dark follows the visitor's setting (prefers-color-scheme); a Windows contrast theme
    (forced-colors) is handled at the end. The look is the approved designs': docs/design/2026-11-26-download-page-design.md
@@ -172,6 +172,17 @@ footer .f{display:flex;align-items:center;gap:10px;color:var(--ink)}
 .landing .win{max-width:1024px;margin:0 auto;border-radius:14px 14px 0 0;overflow:hidden;box-shadow:0 -10px 80px -10px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.12)}
 .landing .shot{display:block;width:100%;height:auto}
 .landing .cap{max-width:1180px;margin:0 auto;padding:14px 48px 0;font-size:13.5px;color:var(--dim);text-align:center}
+/* the video takes the opening picture's place in the window: the browser's own player, 16:9, its cover (a frame of the video) shown until
+   it is pressed. Its focus ring is drawn inside the window (the window clips what is outside it), in the brand blue, which stands out
+   on the cover's light frame in both themes */
+.landing .film{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--deep);border-radius:14px 14px 0 0}
+.landing .film:focus-visible{outline:3px solid #1d3fb8;outline-offset:-3px}
+/* what happens in the video: the text alternative, a disclosure under the caption, set as the caption is (centred summary, its colour
+   and size), with the list left-aligned up to 640 px wide; the summary keeps the site's focus ring */
+.landing .film-text{margin-top:10px}
+.landing .film-text summary{width:fit-content;margin:0 auto;list-style-position:inside;font-size:13.5px;color:var(--dim)}
+.landing .film-text ol{max-width:640px;margin:10px auto 0;padding-left:22px;text-align:left}
+.landing .film-text li+li{margin-top:6px}
 .landing .bd{padding:104px 0;overflow-x:clip}
 .landing .bd.blue{background:var(--hero);color:var(--hink)}
 .landing .bd.blue .vh2,.landing .bd.blue h3{color:var(--hink)}
@@ -315,11 +326,11 @@ footer .f{display:flex;align-items:center;gap:10px;color:var(--ink)}
   .g4>div{border-top-color:CanvasText}
   .stop{text-decoration:underline}
   /* the landing page: the band into blue is not drawn (a dissolve between two colours the theme replaces); each band gets a 1 px
-     top border instead of its colour; the screenshots keep a 1 px border and the close-ups 2 px, so they stand apart from their screen */
+     top border instead of its colour; the screenshots and the video keep a 1 px border and the close-ups 2 px, so they stand apart from their screen */
   .landing .band2{display:none}
   .landing .hero{border-bottom:0;border-top:1px solid CanvasText}
   .landing .bd{border-top:1px solid CanvasText}
-  .landing .shot{border:1px solid CanvasText}
+  .landing .shot,.landing .film{border:1px solid CanvasText}
   .landing .depth .zoom{border:2px solid CanvasText}
   .landing .tiles>div,.landing .b4{border:1px solid CanvasText}
 }
