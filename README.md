@@ -196,7 +196,7 @@ The design asks for five things before a release counts as "reviewed"
 [docs/releases/](docs/releases/), named after its tag (`docs/releases/v<version>.md`) and filled from
 [the template](docs/releases/TEMPLATE.md), with the evidence for each one.
 
-**Current release: 0.1.2**, promoted on 2026-12-03; the five conditions held for it as the table shows. Its record is
+**Current release: 0.1.2**, promoted on 2026-12-03; the table shows which of the five conditions held for it. Its record is
 [docs/releases/v0.1.2.md](docs/releases/v0.1.2.md). Its walk-through as a stranger was skipped by the owner's choice:
 the first half was walked on 0.1.1, not on 0.1.2, and installing over 0.1.1, uninstalling, and the screen-reader and
 high contrast walk were done on no candidate. The record's section 11 says what other evidence there is.
@@ -205,7 +205,7 @@ high contrast walk were done on no candidate. The record's section 11 says what 
 |---|---|---|
 | 1 | All tests pass in CI, the security tests included | Yes: every job passed on the release's commit; 11 script tests skipped for inputs another job builds, and the slow Rust tests left out by design (record, section 2) |
 | 2 | The security scan is clean, or each finding is triaged in writing | Yes: every accepted finding listed, none expired (section 3) |
-| 3 | Every change merged through a pull request, with a Greptile review and the owner's approval | Yes: every change up to the release's commit (section 4) |
+| 3 | Every change merged through a pull request, with a Greptile review and the owner's approval | Not fully: every change since 0.1.1 did (section 4), but 12 early commits and three merges from the repository this one replaced did not (the 0.1.1 record, section 4) |
 | 4 | A written walk-through of `SECURITY.md` against the code, checking R1 to R7, signed off | Yes: signed 2026-12-03 against `c6707c2` (section 6) |
 | 5 | This README states plainly that Petalock has not been independently audited | Yes |
 
