@@ -395,8 +395,8 @@ The task that builds this owns the tests, in the site's existing test files:
   Firefox on Windows, and written in the release record: a prompt the browser shows (where to save, keep or discard)
   noted apart from a failure; and once in Edge with Narrator and the keyboard only: the title is read out, and the stop
   rules and the check link can be reached. The existing browser load that records every request
-  (`site_loads_nothing_from_elsewhere (browser load …)`) visits the four pages in both states and ignores no console
-  message about a favicon.
+  (`site_loads_nothing_from_elsewhere (browser load …)`) visits the landing and download pages in both states and the
+  guide and the not-found page in the release state, and ignores no console message about a favicon.
 - **After it goes live:** the landing page, `/download/` and `/guide/` answer 200 on petalock.arielmaningas.com with the
   four headers exact; `/download/start/` answers 404 (the not-found page); the three icon files answer 200;
   `/download` (no slash) reaches the download page, through Cloudflare Pages' own redirect to `/download/` or directly.
