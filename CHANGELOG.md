@@ -12,6 +12,15 @@ dated and marked as the release. How a release is made is in
 
 ## [Unreleased]
 
+## [0.1.2] - candidate
+
+### Changed
+
+- **Windows' own crash reports stay off too:** Petalock tells Windows, first thing when it starts, not to start its error
+  reporting for Petalock's program, so if Petalock crashes, Windows keeps no report of it and sends none to Microsoft.
+  In 0.1.1 only WebView2's reports stayed on your PC. What this doesn't cover is in SECURITY.md, under "Windows' own
+  crash reports of Petalock".
+
 ## [0.1.1] - candidate
 
 The first public preview of Petalock, version 0.1: a password manager and encrypted file vault for Windows that keeps
@@ -43,8 +52,8 @@ everything on your own PC. It is unsigned and has not been independently audited
   in Petalock's own folder and never sent to Microsoft. A WebView2 too old to honour that (before version 1.0.1518, from
   2022; Windows 11 keeps it updated) stops Petalock from starting.
 - **Start with Windows**, off unless you turn it on; Petalock then starts in the tray with every vault locked.
-- **An installer** for your own Windows account, with no administrator rights: one screen, the folder under Options, and
-  Petalock opens when it finishes. It writes only its program folder, its uninstall entry and its shortcuts.
+- **An installer** for your own Windows account, with no administrator rights: one screen, always into your own user
+  folder, and Petalock opens when it finishes. It writes only its program folder, its uninstall entry and its shortcuts.
 - **Upgrades** by installing the new version over the old one: vaults, settings and "start with Windows" stay as they are.
 - **Uninstalling** from Windows Settings removes the program and the temporary copies of opened files. It never removes a
   vault, the list of vaults or Petalock's settings, and its last page says where the vaults stayed.
