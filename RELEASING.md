@@ -231,7 +231,8 @@ gone, the vault folder still there), a restart, and the account's folders checke
 ### 11. Promote the release
 
 The first candidate with a clean walk-through becomes the release: on GitHub, edit it and untick "Set as a pre-release".
-The file is the same; nothing is rebuilt. Then, in one reviewed pull request: the record's section 10 (which conditions
+The file is the same; nothing is rebuilt. The owner may also promote a candidate whose walk-through isn't finished: its
+record's section 11 then names each skipped part, why, and what other evidence there is, and README.md says so. Then, in one reviewed pull request: the record's section 10 (which conditions
 hold) and section 11 (signed by the owner as the release); `CHANGELOG.md`'s section for this version dated; and
 README.md's "Is the current release reviewed?" naming this release, which conditions held, and a link to its record.
 

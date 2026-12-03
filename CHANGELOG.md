@@ -5,14 +5,20 @@ All notable changes to Petalock are written here. The format is based on
 
 Release candidates are plain versions (0.1.1, 0.1.2 and so on), each published as a GitHub pre-release. Each candidate's
 version commit gives it a section here, named by its version and marked as a candidate; what changed since the
-candidate before it goes in that section, and "Unreleased" keeps only what has merged since. The first candidate that
-passes its walk-through is promoted to the release unchanged (the same file, never rebuilt), and its section is then
-dated and marked as the release. How a release is made is in
+candidate before it goes in that section, and "Unreleased" keeps only what has merged since. A candidate the owner signs
+as the release, normally after a clean walk-through, is promoted unchanged (the same file, never rebuilt), and its
+section is then dated and marked as the release; any part of the walk-through it skipped is named in its record. How a
+release is made is in
 [RELEASING.md](RELEASING.md), and each release's evidence is in its record in [docs/releases/](docs/releases/).
 
 ## [Unreleased]
 
-## [0.1.2] - candidate
+## [0.1.2] - 2026-12-03
+
+The release: the 0.1.2 candidate promoted on 2026-12-03, the same file as the pre-release. Its walk-through as a
+stranger was skipped by the owner's choice (the first half was walked on 0.1.1; installing over 0.1.1, uninstalling,
+and the screen-reader and high contrast walk on no candidate); its [record](docs/releases/v0.1.2.md), section 11, says
+what other evidence there is.
 
 ### Changed
 
