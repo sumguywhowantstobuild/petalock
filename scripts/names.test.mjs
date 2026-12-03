@@ -40,6 +40,9 @@ export const WORDS = [
   // The dated design spec keeps its file name and headings (history), so links to it keep them too.
   [/2026-10-07-lockbox-design/g, "dated design spec's file name"],
   [/what-reviewed-means-for-lockbox/g, "a heading of the dated design spec"],
+  // A release record lists each accepted gitleaks finding by its fingerprint (commit, path, rule, line), which names the
+  // path of its day, as .gitleaksignore does.
+  [/[0-9a-f]{7,40}…?:crates\/lockbox-[a-z]+\/[\w./-]+:[a-z-]+:\d+/g, "a past finding's gitleaks fingerprint"],
 ];
 
 /** Single lines that keep the old name, by file, and why. */
