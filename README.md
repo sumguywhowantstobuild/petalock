@@ -9,7 +9,8 @@ documented and honest about its limits.
 >
 > No independent security expert has audited Petalock's code or its encryption, and none is planned.
 > The installer has no code signature, so your browser and Windows may warn you before it runs.
-> The first preview isn't out yet (see [Download](#download)).
+> The current preview is 0.1.1, a pre-release not yet reviewed as a release (see [Download](#download) and
+> [its record](docs/releases/v0.1.1.md)).
 
 ![A vault with keys from a project's .env, logins and a note](docs/images/vault.png)
 
@@ -21,8 +22,8 @@ documented and honest about its limits.
 ## Download
 
 Get Petalock from its download page, **https://petalock.arielmaningas.com/download/**, or from
-[Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases). Nowhere else is official. Until the first
-preview is published, the releases list is empty and the download page offers no file ("Coming soon").
+[Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases). Nowhere else is official. Both offer
+0.1.1, the current preview: a pre-release, not yet reviewed as a release.
 
 Each release's installer has a fixed address on GitHub, the one the download page links to:
 
@@ -85,7 +86,8 @@ uninstall entry and shortcuts, and whose uninstall removes the program and the o
 the list of vaults; upgrades that keep vaults, settings and
 "start with Windows"; the open-source licence texts inside the installer; a release workflow that builds only from a
 protected tag on `main` after every CI job passed, then signs a build record and makes a draft; and the download page
-and guide. Left: the first release candidate, walked through as a stranger would, on a spare Windows account. Together
+and guide. The first release candidate, 0.1.1, is out as a pre-release. Left: its walk-through as a stranger would do it, on a
+spare Windows account, and its promotion to the release. Together
 the five plans make up Phase 1, the Windows app (see the [phases](docs/PRD.md#phases)).
 
 | Plan | What it delivers | State |
@@ -193,14 +195,15 @@ The design asks for five things before a release counts as "reviewed"
 [docs/releases/](docs/releases/), named after its tag (`docs/releases/v<version>.md`) and filled from
 [the template](docs/releases/TEMPLATE.md), with the evidence for each one.
 
-**Current release: none yet.** The first preview isn't out. Where each condition stands for the code on `main` today:
+**Current release: none yet.** The current preview is 0.1.1, a pre-release candidate, not yet reviewed as a release; its
+record is [docs/releases/v0.1.1.md](docs/releases/v0.1.1.md). Where each condition stands for the code on `main` today:
 
 | # | Condition | Today |
 |---|---|---|
 | 1 | All tests pass in CI, the security tests included | Every push to `main` runs them, and every pull request that changes more than the skip list in `scripts/ci-plan.mjs` (docs, the site and a few top-level documents). For a release, its record names the CI run on its exact commit and every job's result. |
 | 2 | The security scan (gitleaks, semgrep, osv-scanner) is clean, or each finding is triaged in writing | Every pull request and every push to `main` runs it. Each accepted finding is written down with its reason and an expiry date (`osv-scanner.toml`); a release's record lists each one's disposition. |
 | 3 | Every change merged through a pull request, with a Greptile review (an automated code reviewer) and the owner's approval | `main` takes changes only through pull requests with the required checks green. For a release, its record lists each pull request since the last record, with its review and approval, and any exception. |
-| 4 | A written walk-through of `SECURITY.md` against the code, checking R1 to R7, signed off before each release | Not done yet: it is done for each release candidate, against its exact commit, in its record. |
+| 4 | A written walk-through of `SECURITY.md` against the code, checking R1 to R7, signed off before each release | Done for each release candidate, against its exact commit, in its record: for 0.1.1 at `dbb7d00`, signed 2026-12-02 (its record, section 6). |
 | 5 | This README states plainly that Petalock has not been independently audited | Holds: see the status at the top. |
 
 When a release is published, this section names it, says which of the five held for it, and links its record.
