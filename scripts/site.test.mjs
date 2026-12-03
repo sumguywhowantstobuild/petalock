@@ -11,11 +11,11 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, win32 } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { findAxe, findEdgeDriver, openBrowser, parseHeaders, pressAndWatch, runAxe, serve } from "./site-browser.mjs";
@@ -35,11 +35,35 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const lib = () => import("./site-build.mjs");
 const picture = () => import("./site-picture.mjs");
 
+// Temporary folders are removed when the test that made them ends (each site copy carries the 9 MB video, and there are well over a
+// hundred of them: kept to the end of the run they would hold gigabytes). Only what a later test uses again is kept until the run
+// ends: the two shared builds and the served pages, marked with `keepTemp`; the rest go with their test, and anything still left goes at exit.
 const cleanups = [];
+const madeByTheTest = [];
+const kept = new Set();
+let inATest = false;
 const tempDir = (prefix = "site-test-") => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   cleanups.push(dir);
+  if (inATest) madeByTheTest.push(dir);
   return dir;
+};
+/** Marks a folder a later test will use again: it stays until the run ends. */
+const keepTemp = (dir) => {
+  kept.add(dir);
+  return dir;
+};
+const test = (name, ...rest) => {
+  const body = rest.pop();
+  return nodeTest(name, ...rest, async (t) => {
+    inATest = true;
+    try {
+      return await body(t);
+    } finally {
+      inATest = false;
+      for (const dir of madeByTheTest.splice(0)) if (!kept.has(dir)) rmSync(dir, { recursive: true, force: true });
+    }
+  });
 };
 process.on("exit", () => cleanups.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
@@ -180,16 +204,51 @@ async function refused(releaseText, github, message, edit = () => {}) {
 
 // The two built states, made once.
 let builtPromise;
-const built = () => (builtPromise ??= (async () => ({ release: await build(choose(TAG)), soon: await build('{"tag": null}\n') }))());
+const built = () =>
+  (builtPromise ??= (async () => {
+    const both = { release: await build(choose(TAG)), soon: await build('{"tag": null}\n') };
+    keepTemp(both.release.root);
+    keepTemp(both.soon.root);
+    return both;
+  })());
 const read = (dir, file) => readFileSync(join(dir, file), "utf8");
 /** The five pages (Task 13j): the landing page at `/`, the download page at `/download/`, the start page, the guide, the not-found page. */
 const LANDING = "index.html";
 const DOWNLOAD = "download/index.html";
 const START = "download/start/index.html";
 const PAGES = [LANDING, DOWNLOAD, START, "guide/index.html", "404.html"];
-/** The screenshots the landing page shows, read from `docs/images/` and published under `img/`. */
-const IMAGE_FILES = ["vault.png", "item.png", "files.png", "backup.png"];
+/** The screenshots the landing page shows, read from `docs/images/` and published under `img/` (Task 13x: `vault.png` is the README's alone now). */
+const IMAGE_FILES = ["item.png", "files.png", "backup.png"];
 const IMAGES_DIR = join(ROOT, "docs", "images");
+/**
+ * The video and its cover (Task 13x), read from `site/media/` and published under `media/`. The video is pinned: the file the
+ * session checked, the one the README's upload is of, and the one the notice describes. Each address the pages use carries the
+ * first 12 hex digits of its file's SHA-256, worked out here from the source bytes and never taken from the build.
+ */
+const MEDIA_DIR = join(SITE, "media");
+const FILM_NAME = "a-day-of-client-work.mp4";
+const COVER_NAME = "a-day-of-client-work.jpg";
+const FILM_FILE = join(MEDIA_DIR, FILM_NAME);
+const COVER_FILE = join(MEDIA_DIR, COVER_NAME);
+const FILM_SHA = "56f8a1287985f12c2cb9c055561ea93f4cef2085e5c474213f9f09b511ecbecb";
+const FILM_SIZE = 9_245_777;
+const versionOf = (bytes) => sha256(bytes).slice(0, 12);
+/** The two 12-hex versions of the real source files (read once). */
+let mediaVersionsOnce;
+const mediaVersions = () => (mediaVersionsOnce ??= { film: versionOf(readFileSync(FILM_FILE)), cover: versionOf(readFileSync(COVER_FILE)) });
+const filmAddress = (version = mediaVersions().film) => `/media/${FILM_NAME}?v=${version}`;
+const coverAddress = (version = mediaVersions().cover) => `/media/${COVER_NAME}?v=${version}`;
+/** What the landing page says about the video (Task 13x, "The words"), word for word; the README carries the same. */
+const FILM_CAPTION = "A day of client work: a 45-second video, music and no voice. The client names, client addresses and demo keys in the video and these pictures are made up.";
+const FILM_PLAYER_NAME = "Video: A day of client work";
+const FILM_SUMMARY = "What happens in the video";
+const FILM_LIST = [
+  `9:00, sign in to the Acme portal. Quick search finds the Acme client portal login and its password is copied; Petalock shows it clears from the clipboard in 30 seconds. The portal says "Signed in."`,
+  `11:30, a new API key for Acme. A dashboard shows the key once and it is copied. Ctrl+Shift+L opens Petalock's "Save what you copied" box, with the folder Acme Co picked, and Petalock says "ACME_LIVE_API_KEY saved in Acme Co. Clipboard cleared."`,
+  "15:00, Acme's brand files. Globex and Initech are each one click away, and the Acme Co folder keeps its files next to its logins.",
+  `18:00, done for the day. Petalock switches to its dark look, then the vault is locked: "Locked. Kept on your PC."`,
+  "The end: Petalock. Every client. Every key. One place. petalock.arielmaningas.com",
+];
 /** The maker's GitHub profile, and the five SECURITY.md sections "How it's built" and the fine print link to (exact addresses, never a prefix). */
 const PROFILE = "https://github.com/sumguywhowantstobuild";
 const SECURITY_ANCHORS = ["how-petalock-encrypts", "how-the-app-is-locked-down", "how-this-is-checked", "honest-limits", "what-petalock-does-not-protect-against"];
@@ -197,6 +256,8 @@ const securityLink = (anchor) => `${GITHUB}/blob/main/SECURITY.md#${anchor}`;
 /** The address a page is served at, from its file. */
 const pathOf = (file) => `/${file.replace(/index\.html$/, "")}`;
 const appendCss = (dir, css) => writeFileSync(join(dir, "styles.css"), `${read(dir, "styles.css")}\n${css}\n`);
+/** A copy of a built folder for a planted fault that reads only the pages and the style sheet: without the 9 MB video (the 5 pages and the sheet are all a fault test edits). */
+const copyBuilt = (from, to) => cpSync(from, to, { recursive: true, filter: (source) => !source.endsWith(".mp4") });
 
 // ---------------------------------------------------------------------------------------------------------------------
 // A small reader of the built pages: tags, attributes and the visible words
@@ -367,6 +428,55 @@ function scanHtml(html) {
 
 /** Every tag of `html` as `{ name, attrs, closing }`, as `scanHtml` reads them (or refuses). */
 const tags = (html) => scanHtml(html).filter((event) => event.type === "tag").map(({ name, attrs, closing }) => ({ name, attrs, closing }));
+
+/** Elements with no end tag (an HTML parser never nests anything in them). */
+const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+/** Elements a browser closes an open `<p>` for: written without that `</p>`, a browser's tree would not be the tree this reader reads. */
+const CLOSES_P = new Set(["address", "article", "aside", "blockquote", "details", "div", "dl", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "menu", "nav", "ol", "p", "pre", "section", "table", "ul"]);
+
+/**
+ * `html` as a tree of `{ name, attrs, children, text }` (an element: `children` its elements and text nodes in order, a text node
+ * `{ text }`), built from `scanHtml`'s events, so the tags are read as a browser reads them. A page this reader cannot nest the way a
+ * browser does is refused rather than guessed: a closing tag that closes something else than the open element, a tag left open at
+ * the end, and the two cases where a browser closes an element by itself (a block inside an unclosed `<p>`, an `<li>` inside an
+ * unclosed `<li>`). The root is `{ name: "#root" }`.
+ */
+function readTree(html) {
+  const root = { name: "#root", attrs: {}, children: [] };
+  const open = [root];
+  for (const event of scanHtml(html)) {
+    const top = open.at(-1);
+    if (event.type === "text") {
+      top.children.push({ text: decode(html.slice(event.start, event.end)) });
+      continue;
+    }
+    if (event.type !== "tag") continue;
+    if (event.closing) {
+      if (top.name !== event.name) assert.fail(`a </${event.name}> that closes <${top.name}>: a browser's tree would differ from this reader's, so it is refused`);
+      open.pop();
+      continue;
+    }
+    if (top.name === "p" && CLOSES_P.has(event.name)) assert.fail(`a <${event.name}> inside an unclosed <p>: a browser closes the <p> first, so this reader refuses it`);
+    if (top.name === "li" && event.name === "li") assert.fail("an <li> inside an unclosed <li>: a browser closes the first, so this reader refuses it");
+    const node = { name: event.name, attrs: event.attrs, children: [] };
+    top.children.push(node);
+    const selfClosed = html.slice(event.start, event.end).endsWith("/>") && (VOID_ELEMENTS.has(event.name) || SVG_ELEMENTS.includes(event.name));
+    if (!VOID_ELEMENTS.has(event.name) && !selfClosed) open.push(node);
+  }
+  assert.equal(open.length, 1, `a <${open.at(-1).name}> that is never closed`);
+  return root;
+}
+const elementsOf = (node) => node.children.filter((child) => child.name !== undefined);
+/** Every element under `node` (not `node` itself) with the names of the elements it sits in, outermost first. */
+function descendants(node, above = []) {
+  return elementsOf(node).flatMap((child) => [{ node: child, above: [...above, node] }, ...descendants(child, [...above, node])]);
+}
+/** The text of a node as a visitor copies it: its text nodes in order, tags adding nothing, white space collapsed. */
+function textOfNode(node) {
+  if (node.text !== undefined) return node.text;
+  return node.children.map(textOfNode).join("");
+}
+const classesOf = (node) => (node.attrs?.class ?? "").split(/[ \t\n\f\r]+/).filter(Boolean);
 
 const INLINE = /<\/?(?:a|strong|em|span|code|b|i|small|label|abbr|kbd)(?:\s[^>]*)?>/gi;
 const NAMED_REFERENCES = { lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", amp: "&" };
@@ -549,21 +659,25 @@ function walk(dir, base = dir) {
     .sort();
 }
 
-const EXPECTED_FILES = ["404.html", "_headers", "download/index.html", "download/start/index.html", "fonts/LICENSE-geist-mono.txt", "fonts/LICENSE-geist.txt", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "guide/index.html", "img/backup.png", "img/files.png", "img/item.png", "img/vault.png", "index.html", "styles.css"];
+const EXPECTED_FILES = ["404.html", "_headers", "download/index.html", "download/start/index.html", "fonts/LICENSE-geist-mono.txt", "fonts/LICENSE-geist.txt", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "guide/index.html", "img/backup.png", "img/files.png", "img/item.png", "index.html", "media/a-day-of-client-work.jpg", "media/a-day-of-client-work.mp4", "styles.css"];
 
 test("only_the_expected_files_are_copied_and_each_must_be_a_regular_file", async () => {
   // finding 13: exactly two fonts and two licences; an extra file is not published; a missing file or a link is refused
+  // (Task 13x: the output lists the video and its cover and no longer vault.png; a file beside them in site/media is not published)
   const { buildSite } = await lib();
   const extra = siteWith('{"tag": null}\n');
   writeFileSync(join(extra.siteDir, "fonts", "extra.html"), "<p>MU</p>");
   writeFileSync(join(extra.siteDir, "extra.html"), "<p>MU</p>");
+  writeFileSync(join(extra.siteDir, "media", "other.mp4"), "MU");
+  writeFileSync(join(extra.siteDir, "media", "notes.txt"), "MU");
+  writeFileSync(join(extra.siteDir, "media", "a-day-of-client-work.webm"), "MU");
   mkdirSync(join(extra.siteDir, "more"));
   writeFileSync(join(extra.siteDir, "more", "x.txt"), "MU");
   await buildSite({ siteDir: extra.siteDir, outDir: extra.outDir, fetch: fakeGithub().fetch });
   assert.deepEqual(walk(extra.outDir), EXPECTED_FILES);
 
   const none = fakeGithub();
-  for (const file of ["fonts/LICENSE-geist.txt", "fonts/LICENSE-geist-mono.txt", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "styles.css", "_headers", ...PAGES]) {
+  for (const file of ["fonts/LICENSE-geist.txt", "fonts/LICENSE-geist-mono.txt", "fonts/geist-latin-wght-normal.woff2", "fonts/geist-mono-latin-wght-normal.woff2", "styles.css", "_headers", `media/${FILM_NAME}`, `media/${COVER_NAME}`, ...PAGES]) {
     await refused('{"tag": null}\n', none, /site\/.*(missing|regular)/i, (siteDir) => rmSync(join(siteDir, ...file.split("/")))).catch((error) => {
       error.message = `${file} missing: ${error.message}`;
       throw error;
@@ -857,24 +971,69 @@ function addressTokens(html) {
   return texts.flatMap((text) => [...text.matchAll(/(?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/[A-Za-z0-9.-]+\.[A-Za-z][^\s<>"'`]*/g)].map((m) => m[0].replace(/[.,;:!)\]]+$/, "")));
 }
 /**
+ * The faults of the player on one built page (Task 13x), and how many `<video>` and `<source>` elements it holds, read from the
+ * page's tree as a browser builds it. A `<video>` is allowed only on the landing page, inside the stage (`figure.stage`), with
+ * exactly the attributes `class="film"`, `controls`, `preload="none"`, `width="1920"`, `height="1080"`, the `poster` at the cover's
+ * versioned address and the `aria-label`: any other attribute is a fault (so `src`, `autoplay`, `loop`, `muted` in any spelling, and
+ * `="false"`, each fail by name), and nothing but its one `<source>` inside. A `<source>` is allowed only as a direct child of a
+ * `<video>`, with exactly `src` at the video's versioned address and `type="video/mp4"`. An allow-list: whatever it does not name
+ * is refused.
+ */
+function playerFaults(file, html, media) {
+  const faults = [];
+  const all = descendants(readTree(html));
+  const videos = all.filter(({ node }) => node.name === "video");
+  const sources = all.filter(({ node }) => node.name === "source");
+  const want = { class: "film", controls: "", preload: "none", width: "1920", height: "1080", poster: coverAddress(media.cover), "aria-label": FILM_PLAYER_NAME };
+  for (const { node, above } of videos) {
+    const inStage = above.some((a) => a.name === "figure" && classesOf(a).includes("stage"));
+    if (file !== LANDING || !inStage) faults.push(`${file}: a <video> outside the landing page's stage`);
+    for (const [name, value] of Object.entries(node.attrs)) {
+      if (!Object.hasOwn(want, name)) faults.push(`${file}: the <video> has a ${name} attribute (the player has exactly ${Object.keys(want).join(", ")})`);
+      else if (name === "controls" ? value !== "" && value !== "controls" : value !== want[name]) faults.push(`${file}: the <video>'s ${name} is ${JSON.stringify(value).slice(0, 80)}, not ${JSON.stringify(want[name])}`);
+    }
+    for (const name of Object.keys(want)) if (!Object.hasOwn(node.attrs, name)) faults.push(`${file}: the <video> has no ${name} attribute`);
+    const inside = node.children.filter((child) => child.name !== undefined || child.text.trim() !== "");
+    if (inside.length !== 1 || inside[0].name !== "source") faults.push(`${file}: the <video> holds something besides its one <source>`);
+  }
+  for (const { node, above } of sources) {
+    if (above.at(-1).name !== "video") faults.push(`${file}: a <source> that is not a direct child of a <video>`);
+    const wantSource = { src: filmAddress(media.film), type: "video/mp4" };
+    for (const [name, value] of Object.entries(node.attrs)) {
+      if (!Object.hasOwn(wantSource, name)) faults.push(`${file}: the <source> has a ${name} attribute (it has exactly src and type)`);
+      else if (value !== wantSource[name]) faults.push(`${file}: the <source>'s ${name} is ${JSON.stringify(value).slice(0, 80)}, not ${JSON.stringify(wantSource[name])}`);
+    }
+    for (const name of Object.keys(wantSource)) if (!Object.hasOwn(node.attrs, name)) faults.push(`${file}: the <source> has no ${name} attribute`);
+  }
+  return { faults, videos: videos.length, sources: sources.length };
+}
+/**
  * Reads every page and the style sheet of a built site and returns what it counted and every fault: no script, no handler,
  * no style attribute or element, no `src`-like attribute, no `@import`, no `url()` but the two fonts of this site, no
  * protocol-relative address, no `link` but this site's style sheet; every address in the pages, in links and in prose alike, is
  * one of the complete ones of `allowedAddresses(release)` (the resolved release, or none: the before-release build). Task 13j
- * widens it in exactly two places: an `<img>` on the landing page whose `src` is exactly one of the four screenshots (its
+ * widens it in exactly two places: an `<img>` on the landing page whose `src` is exactly one of the three screenshots (its
  * `srcset` and every other `src` still fault), and one `<meta http-equiv="refresh">`: given a `release` the build must hold
  * exactly one, in the start page's `<head>`, with a delay of 0 and exactly that release's verified installer address; given
- * none it must hold none.
+ * none it must hold none. Task 13x widens it in one more place, the one player: exactly one `<video>` in the build, in the landing
+ * page's stage, and exactly one `<source>`, its direct child, both as `playerFaults` reads them (an allow-list of the attributes,
+ * each with its one value; the cover and the video at their versioned addresses, `media` the two 12-hex versions of the source files).
  */
-function checkNothingFromElsewhere(dir, { release = null } = {}) {
+function checkNothingFromElsewhere(dir, { release = null, media = mediaVersions() } = {}) {
   const refresh = release === null ? null : `${GITHUB}/releases/download/${release.tag}/${release.file}`;
   const allowed = allowedAddresses(release);
   const faults = [];
-  const counted = { tags: 0, attributes: 0, urls: 0, pages: 0, images: 0, refreshes: 0, paths: [], tokens: [] };
+  const counted = { tags: 0, attributes: 0, urls: 0, pages: 0, images: 0, videos: 0, sources: 0, refreshes: 0, paths: [], tokens: [] };
+  const posterOk = coverAddress(media.cover);
+  const sourceOk = filmAddress(media.film);
   for (const file of PAGES) {
     counted.pages += 1;
     counted.paths.push(pathOf(file));
     const html = read(dir, file);
+    const player = playerFaults(file, html, media);
+    counted.videos += player.videos;
+    counted.sources += player.sources;
+    faults.push(...player.faults);
     for (const token of addressTokens(html)) {
       counted.tokens.push(token);
       if (!allowed.words.has(token)) faults.push(`${file}: an address to another site in the text: ${token.slice(0, 140)}`);
@@ -884,11 +1043,11 @@ function checkNothingFromElsewhere(dir, { release = null } = {}) {
       if (t.name === "head") inHead = !t.closing;
       if (t.closing) continue;
       counted.tags += 1;
-      if (["script", "iframe", "object", "embed", "base", "form", "style", "audio", "video", "source", "track", "frame", "frameset", "applet", "portal", "svg:use"].includes(t.name)) faults.push(`${file}: a <${t.name}>`);
+      if (["script", "iframe", "object", "embed", "base", "form", "style", "audio", "track", "frame", "frameset", "applet", "portal", "svg:use"].includes(t.name)) faults.push(`${file}: a <${t.name}>`);
       if (t.name === "img") {
         counted.images += 1;
         if (file !== LANDING) faults.push(`${file}: an <img> outside the landing page`);
-        if (!SCREENSHOT_SRCS.includes(t.attrs.src ?? "")) faults.push(`${file}: an <img> whose src is ${JSON.stringify(t.attrs.src ?? null)}, not one of the four screenshots`);
+        if (!SCREENSHOT_SRCS.includes(t.attrs.src ?? "")) faults.push(`${file}: an <img> whose src is ${JSON.stringify(t.attrs.src ?? null)}, not one of the three screenshots`);
       }
       if (t.name === "meta" && /content-security|set-cookie/i.test(`${t.attrs["http-equiv"] ?? ""}`)) faults.push(`${file}: a meta ${t.attrs["http-equiv"]}`);
       if (t.name === "meta" && /^\s*refresh\s*$/i.test(`${t.attrs["http-equiv"] ?? ""}`)) {
@@ -901,7 +1060,8 @@ function checkNothingFromElsewhere(dir, { release = null } = {}) {
       for (const [name, value] of Object.entries(t.attrs)) {
         counted.attributes += 1;
         if (/^on/.test(name)) faults.push(`${file}: an ${name} handler`);
-        if (["style", "src", "srcset", "poster", "data", "ping", "background", "manifest", "formaction", "action", "xlink:href", "imagesrcset", "integrity"].includes(name) && !(name === "src" && t.name === "img" && SCREENSHOT_SRCS.includes(value))) faults.push(`${file}: a ${name} attribute on <${t.name}>`);
+        const widened = (name === "src" && t.name === "img" && SCREENSHOT_SRCS.includes(value)) || (name === "poster" && t.name === "video" && value === posterOk) || (name === "src" && t.name === "source" && value === sourceOk);
+        if (["style", "src", "srcset", "poster", "data", "ping", "background", "manifest", "formaction", "action", "xlink:href", "imagesrcset", "integrity"].includes(name) && !widened) faults.push(`${file}: a ${name} attribute on <${t.name}>`);
         if (/url\s*\(/i.test(value) || /^\s*(?:javascript|data|blob|file|ftp|http):/i.test(value) || /^\s*\/\//.test(value)) faults.push(`${file}: ${name}="${value.slice(0, 50)}" on <${t.name}>`);
         if (name === "href") {
           counted.urls += 1;
@@ -912,6 +1072,8 @@ function checkNothingFromElsewhere(dir, { release = null } = {}) {
     }
   }
   if (refresh !== null && counted.refreshes !== 1) faults.push(`the release build holds ${String(counted.refreshes)} meta refreshes, not exactly one`);
+  if (counted.videos !== 1) faults.push(`the build holds ${String(counted.videos)} <video> elements, not exactly one`);
+  if (counted.sources !== 1) faults.push(`the build holds ${String(counted.sources)} <source> elements, not exactly one`);
   const css = read(dir, "styles.css");
   if (/@import/i.test(css)) faults.push("styles.css: an @import");
   if (/image-set|expression\s*\(|-moz-binding|behavior\s*:/i.test(css)) faults.push("styles.css: an image-set or script-like value");
@@ -947,7 +1109,8 @@ test("site_loads_nothing_from_elsewhere", async () => {
     assert.deepEqual(counted.paths, expectedPaths, `${which.result.state}: the five pages the guard visited`);
     assert.ok(PAGES.every((file) => which.result.files.includes(file)), `${which.result.state}: the build wrote all five pages`);
     assert.equal(counted.pages, 5, "all five pages");
-    assert.equal(counted.images, 7, "the landing page's seven images: the opening, three screens and three close-ups");
+    assert.equal(counted.images, 6, "the landing page's six images: three screens and three close-ups (the opening is the video now)");
+    assert.deepEqual([counted.videos, counted.sources], [1, 1], `${which.result.state}: one player, one source`);
     assert.equal(counted.refreshes, refreshOf(which) === null ? 0 : 1);
     assert.ok(counted.tags > 300 && counted.attributes > 300 && counted.urls > 20, `the check looked at too little: ${JSON.stringify(counted)}`);
   }
@@ -969,7 +1132,7 @@ test("site_loads_nothing_from_elsewhere", async () => {
   // same copy unchanged is clean). Each fault is named by what it should be reported as.
   const plantedFaults = (file, edit, options = { release: FIRST_RELEASE }) => {
     const copy = tempDir();
-    cpSync(release.outDir, copy, { recursive: true });
+    copyBuilt(release.outDir, copy);
     const before = read(copy, file);
     const after = edit(before);
     assert.notEqual(after, before, `the planted change to ${file} changed nothing`);
@@ -979,14 +1142,15 @@ test("site_loads_nothing_from_elsewhere", async () => {
   const startPage = read(release.outDir, START);
   const refreshTag = `<meta http-equiv="refresh" content="0;url=${INSTALLER_URL}">`;
   assert.ok(startPage.includes(refreshTag), "the release start page holds the one refresh, as the design writes it");
-  const firstImage = /<img [^>]*src="\/img\/vault\.png"/.exec(read(release.outDir, LANDING))?.[0];
-  assert.ok(firstImage, "the landing page's opening shows vault.png");
+  const firstImage = /<img [^>]*src="\/img\/item\.png"/.exec(read(release.outDir, LANDING))?.[0];
+  assert.ok(firstImage, "the landing page's tour shows item.png");
   const faultCases = [
-    ["an img from another site", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/vault.png", "https://example.com/x.png")), /an <img> whose src|another site/],
-    ["an img of another file of this site", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/vault.png", "/img/other.png")), /an <img> whose src is "\/img\/other\.png"/],
-    ["an img that is a data: address", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/vault.png", "data:image/png;base64,AAAA")), /an <img> whose src|data:/],
+    ["an img from another site", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/item.png", "https://example.com/x.png")), /an <img> whose src|another site/],
+    ["an img of another file of this site", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/item.png", "/img/other.png")), /an <img> whose src is "\/img\/other\.png"/],
+    ["an img that is a data: address", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/item.png", "data:image/png;base64,AAAA")), /an <img> whose src|data:/],
+    ["the old opening picture, which no page shows now", LANDING, (h) => h.replace(firstImage, firstImage.replace("/img/item.png", "/img/vault.png")), /an <img> whose src is "\/img\/vault\.png", not one of the three screenshots/],
     ["an img with a srcset", LANDING, (h) => h.replace(firstImage, `${firstImage} srcset="/img/item.png 2x"`), /srcset attribute/],
-    ["an img outside the landing page", DOWNLOAD, (h) => h.replace("</main>", '<img src="/img/vault.png" alt="" width="1280" height="800"></main>'), /an <img> outside the landing page/],
+    ["an img outside the landing page", DOWNLOAD, (h) => h.replace("</main>", '<img src="/img/item.png" alt="" width="1280" height="800"></main>'), /an <img> outside the landing page/],
     ["an img on the start page", START, (h) => h.replace("</main>", '<img src="/img/item.png" alt="" width="1280" height="800"></main>'), /an <img> outside the landing page/],
     ["a link to another profile", LANDING, (h) => h.replace(`href="${PROFILE}"`, 'href="https://github.com/someoneelse"'), /a link to https:\/\/github\.com\/someoneelse|another site/],
     ["a link to a lookalike of the profile", LANDING, (h) => h.replace(`href="${PROFILE}"`, `href="${PROFILE}x"`), /a link to|another site/],
@@ -1008,6 +1172,76 @@ test("site_loads_nothing_from_elsewhere", async () => {
   for (const [what, file, edit, want] of faultCases) {
     const faults = plantedFaults(file, edit);
     assert.ok(faults.some((f) => want.test(f)), `${what}: not caught as expected: ${JSON.stringify(faults)}`);
+  }
+  // Task 13x: the one player. Each case plants one fault, alone, in an otherwise valid build, in both states, and the same build
+  // unchanged is clean (so a fault found is the planted one). The cover's and the video's versions are worked out from the
+  // source files, so a stale `?v=` is any other twelve digits.
+  {
+    const states = [["release", release], ["soon", soon]];
+    const plantedOn = (where, file, edit) => {
+      const copy = tempDir();
+      copyBuilt(where.outDir, copy);
+      const before = read(copy, file);
+      const after = edit(before);
+      assert.notEqual(after, before, `the planted change to ${file} changed nothing`);
+      writeFileSync(join(copy, file), after);
+      return checkNothingFromElsewhere(copy, { release: where.result.release });
+    };
+    for (const [state, where] of states) {
+      const clean = plantedOn(where, LANDING, (h) => `${h}\n`);
+      assert.deepEqual(clean.faults, [], `${state}: the unchanged build is clean`);
+      assert.deepEqual([clean.counted.videos, clean.counted.sources, clean.counted.images], [1, 1, 6], `${state}: the check counted the one player and six images`);
+    }
+    const STALE = "000000000000";
+    const sourceOf = (h) => /<source [^>]*>/.exec(h)[0];
+    const playerOf = (h) => /<video [^>]*>[\s\S]*?<\/video>/.exec(h)[0];
+    const playerCases = [
+      ["a src on the video (the same address: same-origin)", LANDING, (h) => h.replace("<video ", `<video src="${filmAddress()}" `), /the <video> has a src attribute/],
+      ["a wrong poster", LANDING, (h) => h.replace(coverAddress(), `/media/other.jpg?v=${mediaVersions().cover}`), /the <video>'s poster is/],
+      ["an external poster", LANDING, (h) => h.replace(coverAddress(), "https://example.invalid/cover.jpg"), /the <video>'s poster is/],
+      ["a stale ?v= on the poster", LANDING, (h) => h.replace(coverAddress(), coverAddress(STALE)), /the <video>'s poster is/],
+      ["a wrong source", LANDING, (h) => h.replace(filmAddress(), `/media/other.mp4?v=${mediaVersions().film}`), /the <source>'s src is/],
+      ["an external source", LANDING, (h) => h.replace(filmAddress(), "https://example.invalid/film.mp4"), /the <source>'s src is/],
+      ["a stale ?v= on the source", LANDING, (h) => h.replace(filmAddress(), filmAddress(STALE)), /the <source>'s src is/],
+      ["no controls", LANDING, (h) => h.replace(" controls", ""), /the <video> has no controls attribute/],
+      ["controls=\"false\" (a browser still shows them)", LANDING, (h) => h.replace(" controls", ' controls="false"'), /the <video>'s controls is/],
+      ...["autoplay", "loop", "muted"].flatMap((name) => [
+        [`${name}`, LANDING, (h) => h.replace("<video ", `<video ${name} `), new RegExp(`the <video> has a ${name} attribute`)],
+        [`${name}="false" (a browser still sets it)`, LANDING, (h) => h.replace("<video ", `<video ${name}="false" `), new RegExp(`the <video> has a ${name} attribute`)],
+        [`${name.toUpperCase()} in capitals`, LANDING, (h) => h.replace("<video ", `<video ${name.toUpperCase()} `), new RegExp(`the <video> has a ${name} attribute`)],
+      ]),
+      ["no preload", LANDING, (h) => h.replace(' preload="none"', ""), /the <video> has no preload attribute/],
+      ["preload=auto", LANDING, (h) => h.replace('preload="none"', 'preload="auto"'), /the <video>'s preload is "auto"/],
+      ["preload=metadata", LANDING, (h) => h.replace('preload="none"', 'preload="metadata"'), /the <video>'s preload is "metadata"/],
+      ["an empty preload (a browser reads it as auto)", LANDING, (h) => h.replace('preload="none"', 'preload=""'), /the <video>'s preload is ""/],
+      ["a wrong type", LANDING, (h) => h.replace('type="video/mp4"', 'type="video/webm"'), /the <source>'s type is/],
+      ["a second source", LANDING, (h) => h.replace(sourceOf(h), `${sourceOf(h)}${sourceOf(h)}`), /2 <source> elements, not exactly one/],
+      ["a source outside a video", LANDING, (h) => h.replace(sourceOf(h), "").replace("</video>", `</video>${sourceOf(h)}`), /a <source> that is not a direct child of a <video>/],
+      ["fallback text inside the video", LANDING, (h) => h.replace("</video>", "Your browser cannot play this.</video>"), /holds something besides its one <source>/],
+      ["a second video", LANDING, (h) => h.replace(playerOf(h), `${playerOf(h)}${playerOf(h)}`), /2 <video> elements, not exactly one/],
+      ["the player outside the stage", LANDING, (h) => h.replace(playerOf(h), "").replace('<div class="wrap tour">', `<div class="wrap tour">${playerOf(h)}`), /outside the landing page's stage/],
+      ...[["audio", '<audio controls></audio>'], ["track", '<track kind="captions">'], ["embed", "<embed>"], ["object", "<object></object>"], ["iframe", "<iframe></iframe>"]].map(([name, markup]) => [`a <${name}>`, LANDING, (h) => h.replace("</main>", `${markup}</main>`), new RegExp(`${LANDING}: a <${name}>`)]),
+      ["a <track> inside the video", LANDING, (h) => h.replace(sourceOf(h), `${sourceOf(h)}<track kind="captions">`), /a <track>/],
+    ];
+    let planted = 0;
+    for (const [state, where] of states) {
+      for (const [what, file, edit, want] of playerCases) {
+        const { faults } = plantedOn(where, file, edit);
+        assert.ok(faults.some((f) => want.test(f)), `${state}: ${what}: not caught as expected: ${JSON.stringify(faults)}`);
+        planted += 1;
+      }
+      // the one valid player moved to the guide
+      const copy = tempDir();
+      copyBuilt(where.outDir, copy);
+      const player = playerOf(read(copy, LANDING));
+      writeFileSync(join(copy, LANDING), read(copy, LANDING).replace(player, ""));
+      writeFileSync(join(copy, "guide/index.html"), read(copy, "guide/index.html").replace("</main>", `${player}</main>`));
+      const moved = checkNothingFromElsewhere(copy, { release: where.result.release }).faults;
+      assert.ok(moved.some((f) => /^guide\/index\.html: a <video> outside the landing page's stage/.test(f)), `${state}: the player moved to the guide: ${JSON.stringify(moved)}`);
+      planted += 1;
+    }
+    assert.equal(planted, 2 * (playerCases.length + 1), "every planted fault ran in both states");
+    assert.ok(planted >= 70, `only ${String(planted)} planted faults were run`);
   }
   // the guard as it was accepted every address under the repository: those four planted addresses all passed it
   const prefixOnly = (url) => url === PROFILE || url === GITHUB || url.startsWith(`${GITHUB}/`);
@@ -1105,7 +1339,7 @@ test("site_headers_are_exact", async () => {
     {
       path: "/*",
       headers: [
-        ["Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"],
+        ["Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"],
         ["Strict-Transport-Security", "max-age=31536000"],
         ["X-Content-Type-Options", "nosniff"],
         ["Referrer-Policy", "no-referrer"],
@@ -1113,10 +1347,27 @@ test("site_headers_are_exact", async () => {
     },
   ]);
   assert.equal(read(release.outDir, "_headers"), read(SITE, "_headers"), "the build ships the file as it is");
-  // a changed value, an added header and a second rule each break the equality the test above relies on
-  for (const text of [read(SITE, "_headers").replace("max-age=31536000", "max-age=31536001"), `${read(SITE, "_headers")}  X-Frame-Options: DENY\n`, `${read(SITE, "_headers")}/guide/*\n  Cache-Control: no-store\n`]) {
+  // a changed value, an added header and a second rule each break the equality the test above relies on; so does each way the
+  // policy could be changed beside the one allowed (Task 13x: `media-src 'self'`, nothing else): the old policy without it, the
+  // media source widened or put somewhere else, and another source added
+  const policy = rules[0].headers[0][1];
+  assert.ok(policy.includes("img-src 'self'; media-src 'self'; font-src 'self'"), "the media source sits between the image source and the font source");
+  const withPolicy = (changed) => read(SITE, "_headers").replace(policy, changed);
+  for (const text of [
+    read(SITE, "_headers").replace("max-age=31536000", "max-age=31536001"),
+    `${read(SITE, "_headers")}  X-Frame-Options: DENY\n`,
+    `${read(SITE, "_headers")}/guide/*\n  Cache-Control: no-store\n`,
+    withPolicy(policy.replace("media-src 'self'; ", "")),
+    withPolicy(policy.replace("media-src 'self'", "media-src 'self' https:")),
+    withPolicy(policy.replace("media-src 'self'", "media-src *")),
+    withPolicy(policy.replace("media-src 'self'", "media-src 'self' blob:")),
+    withPolicy(policy.replace("default-src 'none'", "default-src 'self'")),
+    withPolicy(`${policy}; connect-src 'self'`),
+    withPolicy(policy.replace("img-src 'self'", "img-src 'self' data:")),
+  ]) {
     assert.notDeepEqual(parseHeaders(text), rules);
   }
+  assert.deepEqual(parseHeaders(withPolicy(policy)), rules, "no change at all is the same rules");
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1754,8 +2005,8 @@ test("the_file_check_is_optional_in_every_place_and_the_stops_stay", async () =>
 
 const LANDING_TITLE = "Petalock: password manager and file vault for Windows";
 const LANDING_DESCRIPTION = "A password manager and file vault for Windows that keeps logins, keys, notes and files encrypted on your own PC. Early preview, free and open source.";
+/** The alt texts of the six tour images, in order (Task 13x: the opening is the video, whose name is its aria-label, so there is no alt for it). */
 const LANDING_ALTS = [
-  "A vault with keys from a project's .env, logins and a note",
   "A login open, its password hidden",
   "Close-up: the password field, hidden, with Copy and Reveal",
   "A login with its attached files",
@@ -1795,7 +2046,10 @@ const LANDING_WORDS = {
     "A password manager and file vault for Windows. No server, no account, no cloud.",
     "Download for Windows",
     "Read the guide",
-    "Every name, address and key in these pictures is made up.",
+    // Task 13x: the stage is the video; its caption and the text alternative ("What happens in the video") replace the old caption
+    FILM_CAPTION,
+    FILM_SUMMARY,
+    ...FILM_LIST,
     "Passwords, hidden until you ask Passwords stay hidden until you ask. Copy one and it clears from the clipboard after 30 seconds (you can change it), and it stays out of Windows clipboard history.",
     "Real files, next to the logins Real files next to the logins: contracts, designs, archives, encrypted in pieces. Open one or save a copy.",
     "Backups you can test Back up a vault to one encrypted file, test it without restoring, and restore it when you need it. The vault it replaces is kept.",
@@ -1860,6 +2114,40 @@ function landingProblems(html, state, facts) {
   const alts = tags(html).filter((t) => t.name === "img").map((t) => norm(t.attrs.alt ?? ""));
   if (JSON.stringify(alts) !== JSON.stringify(LANDING_ALTS)) problems.push(`alt texts: ${JSON.stringify(alts)}`);
   problems.push(...disclosureProblems(html));
+  problems.push(...filmTextProblems(html));
+  return problems;
+}
+
+/**
+ * What is wrong with the stage's words at their place (Task 13x): the player's accessible name, then, in the `<figcaption>`, which
+ * is the figure's last child, the caption as a `<p>`, and a `<details>` holding the `<summary>` directly and an `<ol>` of exactly
+ * five direct `<li>` items, each in order and word for word. Read from the page's tree, so a duplicate somewhere else, an item
+ * outside the list or a hidden copy is not the list. `[]` when all of it is as designed.
+ */
+function filmTextProblems(html) {
+  const stages = descendants(readTree(html)).filter(({ node }) => node.name === "figure" && classesOf(node).includes("stage"));
+  if (stages.length !== 1) return [`the page has ${String(stages.length)} stages, not one`];
+  const [{ node: stage }] = stages;
+  const problems = [];
+  const loose = (node) => node.children.filter((child) => child.text !== undefined && child.text.trim() !== "");
+  const named = (node) => elementsOf(node).map((child) => child.name).join(",");
+  const player = descendants(stage).find(({ node }) => node.name === "video")?.node;
+  if (norm(player?.attrs["aria-label"] ?? "") !== FILM_PLAYER_NAME) problems.push(`the player's name is ${JSON.stringify(player?.attrs["aria-label"] ?? null)}, not ${JSON.stringify(FILM_PLAYER_NAME)}`);
+  const caption = elementsOf(stage).at(-1);
+  if (caption?.name !== "figcaption" || stage.children.at(-1) !== caption) problems.push("the figcaption is not the figure's last child");
+  if (caption?.name !== "figcaption") return problems;
+  if (named(caption) !== "p,details" || loose(caption).length > 0) problems.push(`the figcaption holds <${named(caption)}> (and ${String(loose(caption).length)} loose texts), not a <p> then a <details>`);
+  const [paragraph, details] = elementsOf(caption);
+  if (paragraph?.name !== "p" || norm(textOfNode(paragraph)) !== norm(FILM_CAPTION)) problems.push(`the caption paragraph is ${JSON.stringify(norm(paragraph ? textOfNode(paragraph) : "").slice(0, 120))}`);
+  if (details?.name !== "details") return problems;
+  if (named(details) !== "summary,ol" || loose(details).length > 0) problems.push(`the details hold <${named(details)}> (and ${String(loose(details).length)} loose texts), not a <summary> then an <ol>`);
+  const [summary, list] = elementsOf(details);
+  if (summary?.name !== "summary" || norm(textOfNode(summary)) !== FILM_SUMMARY) problems.push(`the summary is ${JSON.stringify(norm(summary ? textOfNode(summary) : ""))}`);
+  if (list?.name !== "ol") return problems;
+  const items = elementsOf(list);
+  if (items.length !== 5 || items.some((item) => item.name !== "li") || loose(list).length > 0) problems.push(`the list has ${String(items.length)} direct items (${named(list)}), not five <li>`);
+  const got = items.map((item) => norm(textOfNode(item)));
+  if (JSON.stringify(got) !== JSON.stringify(FILM_LIST.map(norm))) problems.push(`the list's items: ${JSON.stringify(got).slice(0, 300)}`);
   return problems;
 }
 
@@ -1905,6 +2193,52 @@ test("landing_words_are_exact", async () => {
   assert.ok(landingProblems(html.replace("Copy one and it clears from the clipboard after 30 seconds", "Copy one and it clears from the clipboard after 60 seconds"), "release", facts).length >= 1, "a changed number is found");
   assert.ok(landingProblems("", "release", facts).length > 40, "an empty page says none of it");
   assert.deepEqual(landingProblems(`${html}\n`, "release", facts), [], "no change is quiet");
+  // Task 13x: the stage's words at their place, in both states. The old caption and the old opening picture's alt are gone from the
+  // build, and the public words say video. Each planted fault is
+  // alone in an otherwise valid page; the first two of them keep every phrase on the page, which a presence test cannot see.
+  for (const [state, where] of [["release", release], ["soon", soon]]) {
+    const page = read(where.outDir, LANDING);
+    assert.equal(page.includes("Every name, address and key in these pictures is made up."), false, `${state}: the old caption is gone`);
+    assert.equal(page.includes("A vault with keys from a project's .env"), false, `${state}: the old opening picture's alt text is gone`);
+    assert.equal(/\bfilm\b/i.test(visibleText(page)), false, `${state}: no visible word says "film"`);
+    for (const t of tags(page)) for (const value of [t.attrs["aria-label"], t.attrs.alt, t.attrs.title, t.attrs.content]) assert.equal(/\bfilm\b/i.test(value ?? ""), false, `${state}: <${t.name}> says "film": ${String(value)}`);
+    assert.deepEqual(filmTextProblems(page), [], `${state}: the stage's words are at their place`);
+    const details = /<details class="film-text">[\s\S]*?<\/details>/.exec(page)?.[0];
+    assert.ok(details, `${state}: the details are there`);
+    const items = [...details.matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) => m[0]);
+    assert.equal(items.length, 5, `${state}: five items`);
+    const figcaption = /<figcaption class="cap">[\s\S]*?<\/figcaption>/.exec(page)?.[0];
+    assert.ok(figcaption, `${state}: the figcaption is there`);
+    const stagePlants = [
+      ["an item moved out of the list", (h) => h.replace(items[0], "").replace("</ol>", `</ol>${items[0]}`), /the list has 4 direct items/],
+      ["an item moved out of the details", (h) => h.replace(items[4], "").replace("</details>", `</details>${items[4]}`), /the list has 4 direct items/],
+      ["a reordered list", (h) => h.replace(items[0], "\u0000").replace(items[1], items[0]).replace("\u0000", items[1]), /the list's items/],
+      ["a sixth item", (h) => h.replace(items[4], `${items[4]}<li>One more.</li>`), /the list has 6 direct items/],
+      ["a changed item", (h) => h.replace("Ctrl+Shift+L", "Ctrl+Shift+K"), /the list's items/],
+      ["a changed caption", (h) => h.replace("music and no voice", "music and a voice"), /the caption paragraph is/],
+      ["the old caption", (h) => h.replace(FILM_CAPTION, "Every name, address and key in these pictures is made up."), /the caption paragraph is/],
+      ["a changed summary", (h) => h.replace(`<summary>${FILM_SUMMARY}</summary>`, "<summary>What happens in the film</summary>"), /the summary is/],
+      ["a changed player name", (h) => h.replace(`aria-label="${FILM_PLAYER_NAME}"`, 'aria-label="Film: A day of client work"'), /the player's name is/],
+      ["no player name", (h) => h.replace(` aria-label="${FILM_PLAYER_NAME}"`, ""), /the player's name is null/],
+      ["the figcaption not last in the figure", (h) => h.replace(figcaption, "").replace('<div class="stage-blue">', `${figcaption}<div class="stage-blue">`), /not the figure's last child/],
+      ["the details moved out of the figcaption", (h) => h.replace(details, "").replace("</figure>", `${details}</figure>`), /the figure's last child|figcaption holds/],
+      ["the list as a bullet list", (h) => h.replace(/<ol>/, "<ul>").replace(/<\/ol>/, "</ul>"), /the details hold <summary,ul>/],
+    ];
+    for (const [what, edit, want] of stagePlants) {
+      const planted = edit(page);
+      assert.notEqual(planted, page, `${state}: ${what}: the planted change changed nothing`);
+      const problems = filmTextProblems(planted);
+      assert.ok(problems.some((p) => want.test(p)), `${state}: ${what}: not found as expected: ${JSON.stringify(problems)}`);
+    }
+    // a hidden duplicate elsewhere keeps every phrase on the page while the real item is wrong: the presence test passes it, this one does not
+    const hiddenDuplicate = page.replace("Ctrl+Shift+L", "Ctrl+Shift+K").replace("</main>", `<p hidden>${FILM_LIST[1]}</p></main>`);
+    assert.deepEqual(missingWords(hiddenDuplicate, [FILM_LIST[1]]).missing, [], `${state}: the presence test is satisfied by the hidden copy`);
+    assert.ok(filmTextProblems(hiddenDuplicate).some((p) => /the list's items/.test(p)), `${state}: a hidden duplicate with the real item changed`);
+    assert.ok(landingProblems(hiddenDuplicate, state, facts).length >= 1, `${state}: the whole landing check finds it`);
+    const reordered = page.replace(items[0], "\u0000").replace(items[1], items[0]).replace("\u0000", items[1]);
+    assert.deepEqual(missingWords(reordered, FILM_LIST).missing, [], `${state}: the presence test is satisfied by a reordered list`);
+    assert.ok(landingProblems(reordered, state, facts).length >= 1, `${state}: a reordered list is found`);
+  }
   // review finding 9: a limitation moved to the protections, an unapproved claim added, and the full-limits link back inside the
   // middle column. Every phrase is still on the page in each, so the presence test is blind to them; the ordered full text is not.
   const malware = "<li>Malware on your PC while a vault is open: it can read what Petalock can.</li>";
@@ -1991,14 +2325,22 @@ test("landing_is_built_as_designed", async () => {
   assert.ok(/\blanding\b/.test(body.attrs.class ?? ""), "the landing class is on the body");
   for (const file of PAGES.filter((f) => f !== LANDING)) assert.equal(/<body[^>]*\blanding\b/.test(read(release.outDir, file)), false, `${file} must not carry the landing class`);
   const imgs = all.filter((t) => t.name === "img");
-  assert.equal(imgs.length, 7);
-  assert.deepEqual(imgs.map((i) => i.attrs.src), ["/img/vault.png", "/img/item.png", "/img/item.png", "/img/files.png", "/img/files.png", "/img/backup.png", "/img/backup.png"]);
+  assert.equal(imgs.length, 6, "six image elements: three screens and three close-ups (Task 13x: the opening is the video)");
+  assert.deepEqual(imgs.map((i) => i.attrs.src), ["/img/item.png", "/img/item.png", "/img/files.png", "/img/files.png", "/img/backup.png", "/img/backup.png"]);
+  assert.equal(new Set(imgs.map((i) => i.attrs.src)).size, 3, "three distinct tour pictures");
   for (const img of imgs) assert.deepEqual([img.attrs.width, img.attrs.height], ["1280", "800"], `${img.attrs.src}: its own size, so nothing jumps`);
-  assert.equal(imgs[0].attrs.loading, undefined, "the opening's image loads at once");
-  assert.deepEqual(imgs.slice(1).map((i) => i.attrs.loading), Array(6).fill("lazy"), "the six tour images load lazily");
+  assert.deepEqual(imgs.map((i) => i.attrs.loading), Array(6).fill("lazy"), "the six tour images load lazily (the stage's video is not an image)");
   assert.equal(all.filter((t) => t.attrs.loading !== undefined && t.name !== "img").length, 0);
-  // the stage is a figure with the caption as its figcaption, the opening's image inside it
-  assert.ok(/<figure[^>]*>[\s\S]*src="\/img\/vault\.png"[\s\S]*<figcaption[^>]*>Every name, address and key in these pictures is made up\.<\/figcaption>[\s\S]*<\/figure>/.test(html), "the stage is a figure with its figcaption");
+  // the stage is a figure holding the player in the window, the caption and its list in the figcaption (the figure's last child);
+  // the two media files are named once each, and nothing names the old opening picture
+  const stage = descendants(readTree(html)).map(({ node }) => node).find((node) => node.name === "figure" && classesOf(node).includes("stage"));
+  assert.ok(stage, "the stage is a figure");
+  assert.deepEqual(elementsOf(stage).map((n) => `${n.name}.${classesOf(n).join(".")}`), ["div.stage-blue", "figcaption.cap"], "the stage is the blue area, then the figcaption");
+  const [blue] = elementsOf(stage);
+  assert.deepEqual(elementsOf(blue).map((n) => `${n.name}.${classesOf(n).join(".")}`), ["div.win"]);
+  assert.deepEqual(elementsOf(elementsOf(blue)[0]).map((n) => `${n.name}.${classesOf(n).join(".")}`), ["video.film"], "the player takes the window's place of the opening picture");
+  assert.deepEqual([...html.matchAll(/\/media\/[a-z0-9.-]+/g)].map((m) => m[0]), [`/media/${COVER_NAME}`, `/media/${FILM_NAME}`], "the cover and the video are each named once");
+  assert.equal(html.includes("/img/vault.png"), false, "nothing names the old opening picture");
   // the three scenes: an <h2> each (the tour has no heading of its own), the text before the images in every scene, the close-up second
   const scenes = html.split('<article class="scene').slice(1).map((chunk) => chunk.split("</article>")[0]);
   assert.equal(scenes.length, 3);
@@ -2196,15 +2538,335 @@ test("top_bar_has_three_links_on_every_page", async () => {
   assert.deepEqual(problems(guide, "guide/index.html"), []);
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 13x: the video and its cover
+
+/**
+ * The size of a JPEG from its first frame header, after checking that it starts and ends as a whole JPEG does. Throws (an assertion)
+ * for anything else: a PNG, a cut-off file, a file with no frame header.
+ */
+function jpegSize(bytes) {
+  assert.ok(bytes.length > 8 && bytes[0] === 0xff && bytes[1] === 0xd8, "a JPEG starts with FFD8");
+  assert.ok(bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9, "a whole JPEG ends with FFD9");
+  const frames = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+  let at = 2;
+  while (at + 4 < bytes.length) {
+    assert.equal(bytes[at], 0xff, `a marker at byte ${String(at)}`);
+    const marker = bytes[at + 1];
+    if (marker === 0xff) at += 1;
+    else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) at += 2;
+    else if (frames.has(marker)) return { width: bytes.readUInt16BE(at + 7), height: bytes.readUInt16BE(at + 5) };
+    else if (marker === 0xda) break;
+    else at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  return assert.fail("a JPEG with no frame header");
+}
+
+/** What the landing page names for the video and its cover: the cover from the player's `poster`, the video from its `<source>`. */
+function mediaAddressesOf(html) {
+  const found = descendants(readTree(html));
+  const one = (name) => {
+    const list = found.filter(({ node }) => node.name === name);
+    assert.equal(list.length, 1, `exactly one <${name}> on the landing page`);
+    return list[0].node;
+  };
+  return { poster: one("video").attrs.poster, source: one("source").attrs.src };
+}
+
+/** A build of `releaseText`'s state with the given files of `site/media` replaced (name -> bytes), through the build's own function. */
+async function buildWithMedia(releaseText, replaced) {
+  const { buildSite } = await lib();
+  const where = siteWith(releaseText);
+  for (const [name, bytes] of Object.entries(replaced)) writeFileSync(join(where.siteDir, "media", name), bytes);
+  const result = await buildSite({ siteDir: where.siteDir, outDir: where.outDir, fetch: fakeGithub().fetch });
+  return { ...where, result };
+}
+
+test("the_film_is_the_chosen_file", async () => {
+  const { release, soon } = await built();
+  const film = readFileSync(FILM_FILE);
+  const cover = readFileSync(COVER_FILE);
+  // the source files: the video is the pinned file, the cover a whole 1920x1080 JPEG (the identity checks run on the prepared files)
+  assert.equal(film.length, FILM_SIZE, "the video's size");
+  assert.equal(sha256(film), FILM_SHA, "the video is the pinned file");
+  assert.deepEqual(jpegSize(cover), { width: 1920, height: 1080 }, "the cover is 1920x1080");
+  // the checks fire: one changed byte, one more byte, a PNG, a cut-off cover, a cover of another size, a cover with no end
+  const flipped = Buffer.from(film);
+  flipped[flipped.length >> 1] ^= 0xff;
+  assert.notEqual(sha256(flipped), FILM_SHA, "a changed byte is another hash");
+  assert.notEqual(sha256(Buffer.concat([film, Buffer.from([0])])), FILM_SHA, "one more byte is another hash");
+  assert.throws(() => jpegSize(readFileSync(join(IMAGES_DIR, "item.png"))), /FFD8/, "a PNG is not a JPEG");
+  assert.throws(() => jpegSize(cover.subarray(0, cover.length - 2)), /FFD9/, "a cover cut off at its end");
+  assert.throws(() => jpegSize(cover.subarray(0, 100)), /FFD9/, "a cover cut off near its start");
+  const frameAt = cover.indexOf(Buffer.from([0xff, 0xc0]));
+  assert.ok(frameAt > 0, "the cover has a baseline frame header to plant a size in");
+  const small = Buffer.from(cover);
+  small.writeUInt16BE(1280, frameAt + 7);
+  assert.deepEqual(jpegSize(small), { width: 1280, height: 1080 }, "a cover of another width reads as it is");
+  // every built file is its source, byte for byte, in both states; each page names the version of the bytes the build wrote
+  for (const [state, where] of [["release", release], ["soon", soon]]) {
+    const wroteFilm = readFileSync(join(where.outDir, "media", FILM_NAME));
+    const wroteCover = readFileSync(join(where.outDir, "media", COVER_NAME));
+    assert.ok(wroteFilm.equals(film), `${state}: media/${FILM_NAME} is the source file`);
+    assert.ok(wroteCover.equals(cover), `${state}: media/${COVER_NAME} is the source file`);
+    assert.deepEqual(mediaAddressesOf(read(where.outDir, LANDING)), { poster: `/media/${COVER_NAME}?v=${versionOf(cover)}`, source: `/media/${FILM_NAME}?v=${versionOf(film)}` }, `${state}: the landing page's addresses, worked out from the source bytes`);
+    assert.deepEqual(mediaAddressesOf(read(where.outDir, LANDING)), { poster: coverAddress(versionOf(wroteCover)), source: filmAddress(versionOf(wroteFilm)) }, `${state}: and the version is that of the bytes written`);
+    assert.match(versionOf(film), /^[0-9a-f]{12}$/);
+    assert.equal(versionOf(film), FILM_SHA.slice(0, 12), "the video's version is the first 12 hex digits of the pinned hash");
+  }
+  // changing one temporary input at a time changes only its own address, to the value worked out from the new bytes, in both states
+  const changedFilm = Buffer.concat([film, Buffer.from("MU-another video")]);
+  const changedCover = Buffer.concat([cover, Buffer.from("MU-another cover")]);
+  for (const [what, replaced, expected] of [
+    ["the video", { [FILM_NAME]: changedFilm }, { poster: coverAddress(versionOf(cover)), source: filmAddress(versionOf(changedFilm)) }],
+    ["the cover", { [COVER_NAME]: changedCover }, { poster: coverAddress(versionOf(changedCover)), source: filmAddress(versionOf(film)) }],
+  ]) {
+    for (const [state, text] of [["release", choose(TAG)], ["soon", '{"tag": null}\n']]) {
+      const where = await buildWithMedia(text, replaced);
+      const named = mediaAddressesOf(read(where.outDir, LANDING));
+      assert.deepEqual(named, expected, `${state}: only ${what}'s address changed`);
+      for (const [name, bytes] of Object.entries(replaced)) assert.ok(readFileSync(join(where.outDir, "media", name)).equals(bytes), `${state}: the changed ${name} is what was written`);
+      assert.notEqual(named.source === filmAddress() && named.poster === coverAddress(), true, `${state}: a changed input changed an address`);
+      // the guard follows the same rule: the versions of the changed bytes are clean, the old versions are a stale address
+      const versions = { film: versionOf(replaced[FILM_NAME] ?? film), cover: versionOf(replaced[COVER_NAME] ?? cover) };
+      const release2 = where.result.release;
+      assert.deepEqual(checkNothingFromElsewhere(where.outDir, { release: release2, media: versions }).faults, [], `${state}: ${what} changed: the guard accepts the new versions`);
+      assert.ok(checkNothingFromElsewhere(where.outDir, { release: release2 }).faults.some((f) => /poster is|src is/.test(f)), `${state}: ${what} changed: the guard refuses the old versions`);
+    }
+  }
+});
+
+test("the_media_are_read_as_regular_files_before_anything_is_rendered", async () => {
+  const { buildSite } = await lib();
+  const none = fakeGithub();
+  const dot = (name) => name.replace(/\./g, "\\.");
+  // the unchanged fixture builds first, so each refusal below is about its planted fault
+  const control = siteWith('{"tag": null}\n');
+  await buildSite({ siteDir: control.siteDir, outDir: control.outDir, fetch: none.fetch });
+  assert.ok(existsSync(join(control.outDir, "media", FILM_NAME)) && existsSync(join(control.outDir, "media", COVER_NAME)), "the control build has both files");
+  const outsideMedia = tempDir("media-outside-");
+  cpSync(MEDIA_DIR, outsideMedia, { recursive: true });
+  let fileLink = "not tried";
+  for (const name of [FILM_NAME, COVER_NAME]) {
+    const file = `site/media/${name}`;
+    const gone = new RegExp(`${dot(file)} is missing or not a regular file`);
+    await refused('{"tag": null}\n', none, gone, (siteDir) => rmSync(join(siteDir, "media", name)));
+    await refused('{"tag": null}\n', none, new RegExp(`${dot(file)} is missing or not a regular file \\(it is a link or a folder\\)`), (siteDir) => {
+      rmSync(join(siteDir, "media", name));
+      mkdirSync(join(siteDir, "media", name));
+    });
+    // a junction where the file belongs, to a folder (needs no privilege), and a file link where this account may make one
+    await refused('{"tag": null}\n', none, new RegExp(`${dot(file)} is missing or not a regular file \\(it is a link or a folder\\)`), (siteDir) => {
+      rmSync(join(siteDir, "media", name));
+      symlinkSync(outsideMedia, join(siteDir, "media", name), "junction");
+    });
+    try {
+      await refused('{"tag": null}\n', none, new RegExp(`${dot(file)} is missing or not a regular file \\(it is a link or a folder\\)`), (siteDir) => {
+        rmSync(join(siteDir, "media", name));
+        symlinkSync(join(outsideMedia, name), join(siteDir, "media", name), "file");
+      });
+      fileLink = "refused";
+    } catch (error) {
+      if (error?.code === "EPERM" || error?.code === "EACCES") fileLink = "this account may not make file links";
+      else throw error;
+    }
+    // the release state refuses the same way (the release is resolved first, and nothing is written when the media are not right)
+    await refused(choose(TAG), fakeGithub(), gone, (siteDir) => rmSync(join(siteDir, "media", name)));
+  }
+  console.log(`# media file symlink case: ${fileLink}`);
+  // the folder itself: missing, a file, a junction to an otherwise valid tree
+  await refused('{"tag": null}\n', none, /site\/media is missing or not a regular folder/, (siteDir) => rmSync(join(siteDir, "media"), { recursive: true }));
+  await refused('{"tag": null}\n', none, /site\/media is not a regular folder/, (siteDir) => {
+    rmSync(join(siteDir, "media"), { recursive: true });
+    writeFileSync(join(siteDir, "media"), "MU");
+  });
+  await refused('{"tag": null}\n', none, /site\/media is not a regular folder/, (siteDir) => {
+    rmSync(join(siteDir, "media"), { recursive: true });
+    symlinkSync(outsideMedia, join(siteDir, "media"), "junction");
+  });
+  // they are read before anything is rendered: with a template gone as well, the refusal is about the media, not the page
+  await refused('{"tag": null}\n', none, new RegExp(dot(`site/media/${FILM_NAME}`)), (siteDir) => {
+    rmSync(join(siteDir, "index.html"));
+    rmSync(join(siteDir, "media", FILM_NAME));
+  });
+  // a file beside them is never copied (the output lists exactly the two), and the unchanged control is still clean
+  const beside = siteWith('{"tag": null}\n');
+  for (const extra of ["other.mp4", "notes.txt", "a-day-of-client-work.mp4.bak", `${FILM_NAME}.webm`]) writeFileSync(join(beside.siteDir, "media", extra), "MU");
+  await buildSite({ siteDir: beside.siteDir, outDir: beside.outDir, fetch: none.fetch });
+  assert.deepEqual(walk(join(beside.outDir, "media")), [COVER_NAME, FILM_NAME], "only the two named files are published");
+});
+
+/** The server's answers to a plain GET and to three kinds of `Range` for `url` (a file of exactly `bytes`); `[]` when all are right. */
+async function rangeProblems(url, bytes, type) {
+  const problems = [];
+  const size = bytes.length;
+  const get = async (range) => {
+    const res = await fetch(url, { headers: range === undefined ? {} : { range } });
+    return { res, body: Buffer.from(await res.arrayBuffer()) };
+  };
+  const plain = await get();
+  if (plain.res.status !== 200) problems.push(`a plain GET answered ${String(plain.res.status)}`);
+  if (plain.res.headers.get("content-type") !== type) problems.push(`a plain GET's content type is ${String(plain.res.headers.get("content-type"))}, not ${type}`);
+  if (plain.res.headers.get("accept-ranges") !== "bytes") problems.push("a plain GET does not say accept-ranges: bytes");
+  if (!plain.body.equals(bytes)) problems.push(`a plain GET gave ${String(plain.body.length)} bytes that are not the file's ${String(size)}`);
+  const first = await get("bytes=0-1023");
+  if (first.res.status !== 206) problems.push(`bytes=0-1023 answered ${String(first.res.status)}, not 206`);
+  if (first.res.headers.get("content-range") !== `bytes 0-1023/${String(size)}`) problems.push(`bytes=0-1023: content-range is ${String(first.res.headers.get("content-range"))}`);
+  if (!first.body.equals(bytes.subarray(0, 1024))) problems.push(`bytes=0-1023 gave ${String(first.body.length)} bytes that are not the file's first 1,024`);
+  const open = await get("bytes=1000-");
+  if (open.res.status !== 206 || open.res.headers.get("content-range") !== `bytes 1000-${String(size - 1)}/${String(size)}` || !open.body.equals(bytes.subarray(1000))) problems.push(`bytes=1000- answered ${String(open.res.status)} ${String(open.res.headers.get("content-range"))} with ${String(open.body.length)} bytes`);
+  const tail = await get("bytes=-100");
+  if (tail.res.status !== 206 || tail.res.headers.get("content-range") !== `bytes ${String(size - 100)}-${String(size - 1)}/${String(size)}` || !tail.body.equals(bytes.subarray(size - 100))) problems.push(`bytes=-100 answered ${String(tail.res.status)} ${String(tail.res.headers.get("content-range"))} with ${String(tail.body.length)} bytes`);
+  const past = await get(`bytes=${String(size)}-`);
+  if (past.res.status !== 416 || past.res.headers.get("content-range") !== `bytes */${String(size)}`) problems.push(`a range past the end answered ${String(past.res.status)} ${String(past.res.headers.get("content-range"))}`);
+  return problems;
+}
+
+test("the_test_server_answers_ranges_and_records_full_addresses", async () => {
+  const { release } = await built();
+  const server = await serve(release.outDir, { headers: parseHeaders(read(SITE, "_headers")) });
+  try {
+    const film = readFileSync(FILM_FILE);
+    const cover = readFileSync(COVER_FILE);
+    assert.equal(film.length, 9_245_777);
+    // an ordinary GET gives 200 and all the bytes; bytes=0-1023 gives 206, "bytes 0-1023/9245777" and exactly those 1,024 bytes
+    assert.deepEqual(await rangeProblems(`${server.origin}${filmAddress()}`, film, "video/mp4"), [], "the video");
+    assert.deepEqual(await rangeProblems(`${server.origin}${coverAddress()}`, cover, "image/jpeg"), [], "the cover");
+    const res = await fetch(`${server.origin}${filmAddress()}`, { headers: { range: "bytes=0-1023" } });
+    assert.equal(res.status, 206);
+    assert.equal(res.headers.get("content-range"), "bytes 0-1023/9245777");
+    assert.equal((await res.arrayBuffer()).byteLength, 1024);
+    // the policy rides on the media answers too, and the page's own request is still answered as before
+    assert.match(res.headers.get("content-security-policy") ?? "", /media-src 'self'/);
+    const page = await fetch(`${server.origin}/`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-type") ?? "", /^text\/html/);
+    await page.arrayBuffer();
+    // the server records every request with its full address (path and query), method, range and answer; `requests` keeps the paths
+    const seen = server.seen.filter((r) => r.target === filmAddress());
+    assert.ok(seen.length >= 6, `the video's requests were recorded with their query: ${JSON.stringify(server.seen.slice(0, 3))}`);
+    assert.deepEqual(seen.map((r) => r.status).slice(0, 3), [200, 206, 206]);
+    assert.equal(seen[1].range, "bytes=0-1023");
+    assert.equal(seen[0].method, "GET");
+    assert.ok(server.requests.includes(`/media/${FILM_NAME}`), "`requests` still lists the path alone");
+    // the checks fire: other bytes behind the address, a file cut short, and another type
+    const other = Buffer.from(film);
+    other[10] ^= 0xff;
+    assert.notDeepEqual(await rangeProblems(`${server.origin}${filmAddress()}`, other, "video/mp4"), [], "other bytes are found");
+    assert.notDeepEqual(await rangeProblems(`${server.origin}${filmAddress()}`, film.subarray(0, film.length - 1), "video/mp4"), [], "a file one byte short is found");
+    assert.notDeepEqual(await rangeProblems(`${server.origin}${filmAddress()}`, film, "application/octet-stream"), [], "another type is found");
+  } finally {
+    await server.close();
+  }
+});
+
+// The README (Task 13x): the video's upload on its own line straight under the status box, then the same caption and list as the
+// site's own template, then vault.png and the table whose last cell is the new caption's second sentence.
+const UPLOAD_PLACEHOLDER = "https://github.com/user-attachments/assets/00000000-0000-0000-0000-000000000000";
+const UPLOAD_ADDRESS = /^https:\/\/github\.com\/user-attachments\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+/** Markup compared without the white space between tags (a template writes it on one line, a README over several). */
+const squashMarkup = (s) => s.replace(/>\s+</g, "><").replace(/\s+/g, " ").trim();
+/** The stage's caption and list as the site's template writes them: what sits inside the `<figcaption>`, which has no placeholder. */
+function templateCaptionBlock() {
+  const inner = /<figcaption class="cap">([\s\S]*?)<\/figcaption>/.exec(readFileSync(join(SITE, "index.html"), "utf8"))?.[1];
+  assert.ok(inner, "the template has its figcaption");
+  assert.equal(/\{\{/.test(inner), false, "the figcaption has no placeholder, so the README can hold the same text");
+  return inner;
+}
+/** What is wrong with the README's part of the video (`[]` when all is right); `block` is the template's caption and list. */
+function readmeProblems(markdown, block) {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const problems = [];
+  const mentions = markdown.split("user-attachments/assets/").length - 1;
+  const standalone = lines.flatMap((line, at) => (/^\s*https:\/\/github\.com\/user-attachments\/assets\//.test(line) ? [at] : []));
+  if (standalone.length !== 1 || mentions !== 1) return [`${String(standalone.length)} standalone attachment lines and ${String(mentions)} mentions, not exactly one of each`];
+  const [at] = standalone;
+  const match = UPLOAD_ADDRESS.exec(lines[at]);
+  if (match === null) problems.push(`the attachment line is not a lowercase-UUID address on its own: ${JSON.stringify(lines[at].slice(0, 120))}`);
+  else if (/^[0-]+$/.test(match[1])) problems.push("the attachment address is the all-zero placeholder, not an upload address");
+  const status = lines.findIndex((line) => line.startsWith("> **Status"));
+  let end = status;
+  while (status !== -1 && lines[end + 1]?.startsWith(">")) end += 1;
+  if (status === -1) problems.push("no status box");
+  else if (at !== end + 2 || lines[end + 1] !== "") problems.push(`the attachment is at line ${String(at + 1)}, not straight under the status box (its last line is ${String(end + 1)})`);
+  let last = at + 2;
+  while (last < lines.length && lines[last] !== "") last += 1;
+  if (lines[at + 1] !== "" || squashMarkup(lines.slice(at + 2, last).join("\n")) !== squashMarkup(block)) problems.push(`the caption and list under the upload are not the site's template's: ${JSON.stringify(squashMarkup(lines.slice(at + 2, last).join("\n")).slice(0, 160))}`);
+  const picture = lines.slice(last + 1, last + 4);
+  if (picture[0] !== "![A vault with keys from a project's .env, logins and a note](docs/images/vault.png)" || picture[1] !== "") problems.push(`vault.png does not follow the list: ${JSON.stringify(picture[0])}`);
+  const table = lines.slice(last + 3, last + 8);
+  const cell = FILM_CAPTION.slice(FILM_CAPTION.indexOf("The client names"));
+  if (table.join("\n") !== ["| | |", "|---|---|", "| ![A login open, its password hidden](docs/images/item.png) | ![A login with its attached files](docs/images/files.png) |", `| ![Settings: back up, test a backup, restore, export](docs/images/backup.png) | ${cell} |`].join("\n") + "\n") problems.push(`the table is not as designed: ${JSON.stringify(table.join("|").slice(0, 200))}`);
+  return problems;
+}
+
+test("the_readme_embeds_the_video", async () => {
+  const { release, soon } = await built();
+  const block = templateCaptionBlock();
+  // the README's block is the site's template's, and the template is what the built pages hold in both states
+  for (const where of [release, soon]) {
+    const built1 = /<figcaption class="cap">([\s\S]*?)<\/figcaption>/.exec(read(where.outDir, LANDING))?.[1];
+    assert.equal(squashMarkup(built1 ?? ""), squashMarkup(block), "the built figcaption is the template's");
+  }
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  // the structure is checked on the README with the placeholder replaced by an address built here (a lowercase UUID)
+  const madeUp = `https://github.com/user-attachments/assets/${randomUUID()}`;
+  assert.match(madeUp, UPLOAD_ADDRESS);
+  const valid = readme.includes(UPLOAD_PLACEHOLDER) ? readme.replace(UPLOAD_PLACEHOLDER, madeUp) : readme;
+  assert.deepEqual(readmeProblems(valid, block), [], "the README's structure with a real-looking address");
+  assert.ok(valid.includes("What happens in the video") && valid.includes(FILM_CAPTION), "the README carries the caption and the summary");
+  assert.equal(/\bfilm\b/i.test(valid.split("\n").slice(0, 40).join("\n").replace(/<[^>]*>/g, " ")), false, "the README's opening words say video, not film (a class name is not a word)");
+  // planted, each alone on the valid README: the address moved above the status box, a changed list item, and the rest of the shape
+  const addressLine = valid.split("\n").find((line) => UPLOAD_ADDRESS.test(line));
+  assert.ok(addressLine, "the README has an attachment line");
+  const without = valid.replace(`${addressLine}\n\n`, "");
+  const planted = [
+    ["the address moved above the status box", without.replace("> **Status", `${addressLine}\n\n> **Status`), /not straight under the status box/],
+    ["the address two paragraphs down", without.replace("\n![A vault with keys", `\n${addressLine}\n\n![A vault with keys`), /not straight under the status box/],
+    ["a changed list item", valid.replace("Ctrl+Shift+L", "Ctrl+Shift+K"), /not the site's template's/],
+    ["a reordered list", valid.replace(`<li>${FILM_LIST[0]}</li>`, "<li>MU-first</li>").replace(`<li>${FILM_LIST[1]}</li>`, `<li>${FILM_LIST[0]}</li>`).replace("<li>MU-first</li>", `<li>${FILM_LIST[1]}</li>`), /not the site's template's/],
+    ["a changed caption", valid.replace("music and no voice", "music and a voice"), /not the site's template's/],
+    ["a list item missing", valid.replace(`<li>${FILM_LIST[2]}</li>`, ""), /not the site's template's/],
+    ["a second address", valid.replace("\n## Download", `\n${addressLine}\n\n## Download`), /2 standalone attachment lines/],
+    ["the address inside a sentence", valid.replace(addressLine, `Watch ${addressLine}`), /0 standalone attachment lines/],
+    ["the address in capitals", valid.replace(addressLine, addressLine.toUpperCase().replace("HTTPS://GITHUB.COM/USER-ATTACHMENTS/ASSETS/", "https://github.com/user-attachments/assets/")), /not a lowercase-UUID address/],
+    ["a bare id", valid.replace(addressLine, "https://github.com/user-attachments/assets/not-a-uuid"), /not a lowercase-UUID address/],
+    ["the all-zero placeholder", valid.replace(addressLine, UPLOAD_PLACEHOLDER), /all-zero placeholder/],
+    ["vault.png missing", valid.replace("![A vault with keys from a project's .env, logins and a note](docs/images/vault.png)", ""), /vault\.png does not follow/],
+    ["the old table cell", valid.replace(`| ${FILM_CAPTION.slice(FILM_CAPTION.indexOf("The client names"))} |`, "| Every name, address and key in these pictures is made up. |"), /the table is not as designed/],
+  ];
+  for (const [what, text, want] of planted) {
+    assert.notEqual(text, valid, `${what}: the planted change changed nothing`);
+    const problems = readmeProblems(text, block);
+    assert.ok(problems.some((p) => want.test(p)), `${what}: not found as expected: ${JSON.stringify(problems)}`);
+  }
+  assert.deepEqual(readmeProblems(`${valid}\n`, block), [], "no change at all is clean");
+  assert.equal(readmeProblems("# Petalock\n", block).length, 1, "a README with no upload says so");
+});
+
+test("the_readme_attachment_has_an_upload_address", () => {
+  // Checks the address's form (one standalone lowercase-UUID GitHub attachment line, straight under the status box) and that it is not
+  // the all-zero placeholder. That it plays the right bytes is the signed-out download and hash check of the release record, not this test.
+  const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+  assert.deepEqual(readmeProblems(readme, templateCaptionBlock()), []);
+});
+
 test("screenshots_come_from_docs_images", async () => {
   const { release } = await built();
-  // the four files reach img/ byte for byte, and nothing else of docs/images does
+  // the three files reach img/ byte for byte, and nothing else of docs/images does
   for (const name of IMAGE_FILES) assert.ok(readFileSync(join(release.outDir, "img", name)).equals(readFileSync(join(IMAGES_DIR, name))), `img/${name} is docs/images/${name}`);
   const extra = siteWith('{"tag": null}\n');
   writeFileSync(join(extra.root, "docs", "images", "extra.png"), "MU");
   const { buildSite } = await lib();
   await buildSite({ siteDir: extra.siteDir, outDir: extra.outDir, fetch: fakeGithub().fetch });
   assert.deepEqual(walk(join(extra.outDir, "img")), [...IMAGE_FILES].sort(), "an extra file in docs/images is not published");
+  // Task 13x: docs/images/vault.png stays for the README, and no page shows it: the build neither publishes it nor needs it
+  assert.ok(existsSync(join(IMAGES_DIR, "vault.png")), "vault.png is still in docs/images, for the README");
+  assert.equal(existsSync(join(release.outDir, "img", "vault.png")), false, "vault.png is not published");
+  const noVault = siteWith('{"tag": null}\n');
+  rmSync(join(noVault.root, "docs", "images", "vault.png"));
+  await buildSite({ siteDir: noVault.siteDir, outDir: noVault.outDir, fetch: fakeGithub().fetch });
+  assert.deepEqual(walk(join(noVault.outDir, "img")), [...IMAGE_FILES].sort(), "a build without docs/images/vault.png still builds: nothing reads it");
   const none = fakeGithub();
   const wrong = async (what, edit, message) => {
     await refused('{"tag": null}\n', none, message, (siteDir) => edit(dirname(siteDir), siteDir)).catch((error) => {
@@ -2248,13 +2910,13 @@ test("screenshots_come_from_docs_images", async () => {
   assert.deepEqual(fromLinked.calls, [], "and nothing was asked of GitHub");
   // the same tree reached by its real path builds (so the refusal above is about the link, not the tree)
   await buildSite({ siteDir: join(real.root, "site"), outDir: join(holder, "out-real"), fetch: fromLinked.fetch });
-  assert.ok(existsSync(join(holder, "out-real", "img", "vault.png")));
+  assert.ok(existsSync(join(holder, "out-real", "img", "item.png")));
   let fileLink = "not tried";
   try {
     await wrong("a file symlink", (root) => {
-      rmSync(join(root, "docs", "images", "vault.png"));
-      symlinkSync(join(outside, "vault.png"), join(root, "docs", "images", "vault.png"), "file");
-    }, /docs\/images\/vault\.png.*(regular|link|missing)/);
+      rmSync(join(root, "docs", "images", "item.png"));
+      symlinkSync(join(outside, "item.png"), join(root, "docs", "images", "item.png"), "file");
+    }, /docs\/images\/item\.png.*(regular|link|missing)/);
     fileLink = "refused";
   } catch (error) {
     if (error?.code === "EPERM" || error?.code === "EACCES") fileLink = "this account may not make file links";
@@ -2264,7 +2926,7 @@ test("screenshots_come_from_docs_images", async () => {
   // and the same harness lets the unchanged copy through (so a refusal above is about the fault)
   const control = siteWith('{"tag": null}\n');
   await buildSite({ siteDir: control.siteDir, outDir: control.outDir, fetch: none.fetch });
-  assert.ok(existsSync(join(control.outDir, "img", "vault.png")));
+  assert.ok(existsSync(join(control.outDir, "img", "item.png")));
 });
 
 test("live_checks_allow_exactly_the_installer_request", () => {
@@ -2363,7 +3025,7 @@ test("landing_rules_are_scoped_to_the_landing_class", async () => {
   const css = read(SITE, "styles.css");
   const rules = [...css.matchAll(/([^{}@]+)\{[^{}]*\}/g)].map((m) => m[1].trim());
   assert.ok(rules.length > 100, `only ${String(rules.length)} rules were read`);
-  const landingOnly = ["scene", "depth", "zoom", "stage", "win", "bd", "tiles", "b4", "f3", "cin", "cap", "maker", "cost", "vh2", "vi", "band2", "hc3", "cta2", "meta2", "all"];
+  const landingOnly = ["scene", "depth", "zoom", "stage", "win", "bd", "tiles", "b4", "f3", "cin", "cap", "maker", "cost", "vh2", "vi", "band2", "hc3", "cta2", "meta2", "all", "film", "film-text"];
   const bare = [];
   for (const selectorList of rules) {
     for (const selector of selectorList.split(",").map((s) => s.trim())) {
@@ -2515,16 +3177,16 @@ test("13l_9_attribute_values_are_decoded_once_by_the_landing_check", async () =>
   const html = read(release.outDir, LANDING);
   assert.deepEqual(landingProblems(html, "release", facts), []);
   // the reader already decodes an attribute once; a value written &amp;#39; is the text "&#39;" for assistive technology, not an apostrophe
-  const alt = "A vault with keys from a project's .env";
+  const alt = "Close-up: a login's attached files";
   assert.ok(html.includes(`alt="${alt}`));
-  const doubledAlt = html.replace(`alt="${alt}`, `alt="A vault with keys from a project&amp;#39;s .env`);
+  const doubledAlt = html.replace(`alt="${alt}`, `alt="Close-up: a login&amp;#39;s attached files`);
   assert.notEqual(doubledAlt, html);
   assert.ok(landingProblems(doubledAlt, "release", facts).some((p) => p.startsWith("alt texts")), "a double-escaped alt text was passed");
   const description = 'content="A password manager and file vault for Windows that keeps logins, keys';
   assert.ok(html.includes(description));
   assert.ok(landingProblems(html.replace(description, description.replace("logins, keys", "logins&amp;#44; keys")), "release", facts).some((p) => p.startsWith("description")), "a double-escaped description was passed");
   // controls: the same text escaped once is what the page means, and no change at all is clean
-  assert.deepEqual(landingProblems(html.replace(`alt="${alt}`, `alt="A vault with keys from a project&#39;s .env`), "release", facts), []);
+  assert.deepEqual(landingProblems(html.replace(`alt="${alt}`, `alt="Close-up: a login&#39;s attached files`), "release", facts), []);
   assert.deepEqual(landingProblems(`${html}\n`, "release", facts), []);
 });
 
@@ -2704,7 +3366,7 @@ test("13l_7_a_junction_above_the_shared_folder_is_refused", async () => {
   assert.deepEqual(github.calls, [], "nothing was asked of GitHub");
   // the same tree by its real path builds, so the refusals above are about the link and not the tree
   await buildSite({ siteDir: join(outer, "mid", "inner", "site"), outDir: join(holder, "out-real"), fetch: github.fetch });
-  assert.ok(existsSync(join(holder, "out-real", "img", "vault.png")));
+  assert.ok(existsSync(join(holder, "out-real", "img", "item.png")));
 });
 
 test("13l_11_release_json_is_read_as_a_regular_file", async () => {
@@ -2912,7 +3574,7 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
   const allPageUrls = () => (pagesOnce ??= servePages());
   const servePages = async () => {
     const { release, soon } = await built();
-    const held = tempDir();
+    const held = keepTemp(tempDir());
     cpSync(release.outDir, held, { recursive: true });
     assert.ok(read(held, START).includes(REFRESH_TAG), "the release start page holds its refresh, so it can be held back");
     writeFileSync(join(held, START), read(held, START).replace(REFRESH_TAG, ""));
@@ -2949,6 +3611,33 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     await browser.goto(url);
   };
 
+  /**
+   * The player's controls draw their icons from `data:image/svg+xml;base64,...` addresses the browser itself holds (the log records them
+   * as requests: the bytes are in the address, nothing leaves the PC). Each is read, and only plain drawing elements pass: no script,
+   * handler, link, style or picture inside it. (Seen on Edge 158: the play, volume, full-screen and overflow icons, light on dark.)
+   */
+  const ownIcon = (url) => {
+    const m = /^data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)$/.exec(url);
+    if (m === null) return false;
+    const svg = Buffer.from(m[1], "base64").toString("utf8").replace(/<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->/g, "");
+    const names = [...svg.matchAll(/<\/?([A-Za-z][A-Za-z0-9:-]*)/g)].map((found) => found[1].toLowerCase());
+    return names.length > 0 && names.every((name) => ["svg", "g", "path", "circle", "rect", "line", "polygon", "polyline"].includes(name)) && !/\bon[a-z]+\s*=|href\s*=|url\s*\(|@import/i.test(svg);
+  };
+  /** The requests that go anywhere but `origin` (the player's own icons do not, on a page that has a player and when each is a plain drawing). */
+  const strangers = (requests, origin, { player = false } = {}) => requests.filter((r) => !r.url.startsWith(`${origin}/`) && !(player && ownIcon(r.url)));
+
+  test("the player's own icons are told from a request to anywhere else", () => {
+    const svg = (body) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${body}</svg>`).toString("base64")}`;
+    const origin = "http://127.0.0.1:1";
+    const plain = [{ url: `${origin}/media/x.mp4` }, { url: svg('<path d="M0 0h1v1z"/>') }];
+    assert.deepEqual(strangers(plain, origin, { player: true }), [], "a plain drawing on a page with a player");
+    assert.equal(strangers(plain, origin).length, 1, "the same icon on a page with no player is a request to elsewhere");
+    for (const body of ['<script>1</script>', '<path onload="x()" d="M0 0"/>', '<image href="https://example.invalid/x.png"/>', '<path style="fill:url(https://example.invalid/x)" d="M0 0"/>', '<foreignObject/>', '<style>@import "x";</style>']) {
+      assert.equal(strangers([{ url: svg(body) }], origin, { player: true }).length, 1, `an icon holding ${body.slice(0, 20)} is not the browser's own`);
+    }
+    assert.equal(strangers([{ url: "data:text/html;base64,PGI+" }, { url: "https://example.invalid/a.png" }, { url: "blob:http://127.0.0.1:1/x" }], origin, { player: true }).length, 3, "other data:, https: and blob: addresses are requests to elsewhere");
+  });
+
   test("site_loads_nothing_from_elsewhere (browser load: every request recorded)", async () => {
     let total = 0;
     // the pages that show no line of code need only the text font (the not-found page, the landing page and the start page before the release)
@@ -2961,13 +3650,18 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
       const origin = new URL(url).origin;
       assert.ok(requests.length >= 3, `${name}: only ${String(requests.length)} requests were recorded (the page, its style sheet and a font at least)`);
       assert.ok(requests.filter((r) => r.url.endsWith(".woff2")).length >= (textFontOnly.includes(name) ? 1 : 2), `${name}: the fonts were not requested (text font, and the mono font where a line of code is shown)`);
-      for (const r of requests) assert.ok(r.url.startsWith(`${origin}/`), `${name}: a request to ${r.url}`);
+      assert.deepEqual(strangers(requests, origin, { player: name.startsWith("landing") }).map((r) => r.url.slice(0, 100)), [], `${name}: a request to elsewhere`);
       assert.deepEqual(failed, [], `${name}: a request failed or was blocked`);
       const severe = (await browser.console()).filter((m) => m.level === "SEVERE" && !/favicon/.test(m.message) && !(name === "notfound" && /404/.test(m.message)));
       assert.deepEqual(severe, [], `${name}: the console holds errors (a blocked request reads like this)`);
       assert.ok(await browser.run("return document.fonts.check('16px Geist')"), `${name}: the text font is not used`);
       if (!textFontOnly.includes(name)) assert.ok(await browser.run("return document.fonts.check('16px \"Geist Mono\"')"), `${name}: the mono font is not used`);
-      if (name.startsWith("landing")) assert.ok(requests.some((r) => r.url === `${origin}/img/vault.png`), `${name}: the opening's screenshot was not requested`);
+      if (name.startsWith("landing")) {
+        // Task 13x: the opening is the player; before any gesture its cover is requested at its exact versioned address and the video is not
+        assert.ok(requests.some((r) => r.url === `${origin}${coverAddress()}`), `${name}: the cover was not requested at ${coverAddress()}: ${JSON.stringify(requests.map((r) => r.url))}`);
+        assert.deepEqual(requests.filter((r) => /\.mp4/.test(r.url)), [], `${name}: the video was requested before anyone pressed play`);
+        assert.equal(requests.some((r) => r.url.includes("vault.png")), false, `${name}: the old opening picture was requested`);
+      }
       assert.equal(server.requests.every((p) => !p.includes("..")), true);
       total += requests.length;
     }
@@ -3365,6 +4059,11 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     assert.equal(runs, 32, "eight pages (the landing page, the download page and the start page in both states, the guide, the not-found page), two sizes, two themes");
     // the skipped count the plan asks to record: rules axe could not decide ("incomplete") and rules that did not apply
     console.log(`# axe: ${String(runs)} runs, ${String(tally.passes)} rule passes, ${String(tally.inapplicable)} not applicable, ${String(tally.incomplete.length)} could not be decided${tally.incomplete.length ? `: ${tally.incomplete.join("; ")}` : ""}`);
+    // Task 13x: the landing page's video has no caption track (the picture shows each sound's cue; the plan records that judgment), so axe may
+    // list `video-caption` as "needs review" (incomplete), never as a violation; the result is named, not left in the list above
+    const captionReview = tally.incomplete.filter((line) => /video-caption/.test(line));
+    assert.ok(captionReview.every((line) => /^landing/.test(line)), "video-caption is reported on the landing pages only");
+    console.log(`# axe: video-caption ${captionReview.length === 0 ? "was not reported as needing review" : `needs review (incomplete) in ${String(captionReview.length)} of the 8 landing runs`}`);
   });
 
   test("no page scrolls sideways, and the guide's picture shows only from 1024 px", async () => {
@@ -3571,14 +4270,13 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
 
   const landing = async () => (await allPageUrls())[0];
 
-  /** What is wrong with the seven images of the landing page now loaded: the loading attributes, then each scrolled into view and waited for. */
+  /** What is wrong with the six images of the landing page now loaded: the loading attributes, then each scrolled into view and waited for. (Task 13x: the opening is the video, so all six are the tour's and say lazy.) */
   const imageProblems = async () => {
     const out = [];
-    // the opening's image has no loading attribute (the browser loads it at once: its property reads "auto"); the six others say lazy
     const attrs = await browser.run("return [...document.querySelectorAll('img')].map((i) => [i.getAttribute('src'), i.getAttribute('loading'), i.loading])");
-    if (attrs.length !== 7) out.push(`${String(attrs.length)} images, not seven`);
-    attrs.forEach(([src, attribute, property], i) => {
-      if (i === 0 ? attribute !== null || property === "lazy" : attribute !== "lazy" || property !== "lazy") out.push(`${src} loads ${String(attribute ?? property)}`);
+    if (attrs.length !== 6) out.push(`${String(attrs.length)} images, not six`);
+    attrs.forEach(([src, attribute, property]) => {
+      if (attribute !== "lazy" || property !== "lazy") out.push(`${src} loads ${String(attribute ?? property)}`);
     });
     const loaded = await browser.runAsync(
       `const done = arguments[arguments.length - 1]; const imgs = [...document.querySelectorAll('img')]; const out = []; let i = 0;
@@ -3594,12 +4292,12 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
        };
        next();`,
     );
-    if (loaded.length !== 7) out.push(`${String(loaded.length)} images were waited for`);
+    if (loaded.length !== 6) out.push(`${String(loaded.length)} images were waited for`);
     for (const [src, width] of loaded) if (width !== 1280) out.push(`${src} came with naturalWidth ${String(width)}`);
     return out;
   };
 
-  test("landing: lazy loading on the six tour images only, and all seven images arrive at 1280 wide once scrolled into view (light and dark)", async () => {
+  test("landing: all six images load lazily and arrive at 1280 wide once scrolled into view (light and dark)", async () => {
     const [, url] = await landing();
     for (const scheme of SCHEMES) {
       await open(url, { scheme });
@@ -3609,9 +4307,9 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     const lost = await plantedBuild("", (dir) => rmSync(join(dir, "img", "files.png")));
     await open(`${lost.origin}/`);
     assert.ok((await imageProblems()).some((p) => /files\.png came with naturalWidth 0/.test(p)), "a missing screenshot was not caught");
-    const lazyOpening = await plantedBuild("", (dir) => writeFileSync(join(dir, LANDING), read(dir, LANDING).replace('<img class="shot" src="/img/vault.png"', '<img class="shot" loading="lazy" src="/img/vault.png"')));
-    await open(`${lazyOpening.origin}/`);
-    assert.ok((await imageProblems()).some((p) => /vault\.png loads lazy/.test(p)), "a lazy opening image was not caught");
+    const eager = await plantedBuild("", (dir) => writeFileSync(join(dir, LANDING), read(dir, LANDING).replace('<img class="shot" src="/img/item.png" width="1280" height="800" loading="lazy"', '<img class="shot" src="/img/item.png" width="1280" height="800"')));
+    await open(`${eager.origin}/`);
+    assert.ok((await imageProblems()).some((p) => /item\.png loads auto/.test(p)), "a tour image that is not lazy was not caught");
   });
 
   /** What is wrong with the close-up boxes of the page now loaded: each shows the design's region of its screenshot (offset and scale). */
@@ -3741,16 +4439,18 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
   const tabStops = async () => {
     await browser.run("window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur();");
     const stops = [];
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 60; i += 1) {
       await browser.press("");
       const stop = await browser.run(
         `const a = document.activeElement; if (!a || a === document.body) return null;
-         const seen = (window.__tabbed ??= new WeakSet()); if (seen.has(a)) return 'again'; seen.add(a);
+         const seen = (window.__tabbed ??= new WeakSet()); if (seen.has(a)) return a.tagName === 'VIDEO' ? 'inside' : 'again'; seen.add(a);
          const probe = (name) => { const s = document.createElement('span'); s.style.color = 'var(' + name + ')'; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
          const css = getComputedStyle(a);
          return { text: a.textContent.trim().slice(0, 30), href: a.getAttribute('href'), band: a.closest('.bd.blue') ? 'blue' : a.closest('.bd.navy') ? 'navy' : a.closest('footer') ? 'footer' : a.closest('.hero') ? 'hero' : 'paper', focusVisible: a.matches(':focus-visible'), ring: css.outlineColor, style: css.outlineStyle, width: css.outlineWidth, blue: probe('--focus-blue'), paper: probe('--focus') };`,
       );
       if (stop === null || stop === "again") break;
+      // the player's own controls take Tab stops of their own while the video stays the page's active element (Task 13x): not a new stop
+      if (stop === "inside") continue;
       stops.push(stop);
     }
     return stops;
@@ -3791,8 +4491,10 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
        const band2 = document.querySelector('.band2'); if (band2 && getComputedStyle(band2).display !== 'none') out.push('the band into blue is drawn');
        const bands = [...document.querySelectorAll('.hc3, .bd')]; if (bands.length < 4) out.push(bands.length + ' bands');
        for (const b of bands) { const c = getComputedStyle(b); if (c.borderTopWidth !== '1px' || c.borderTopStyle !== 'solid' || c.borderTopColor !== text) out.push('a band has no 1px top border (' + c.borderTopWidth + ' ' + c.borderTopStyle + ' ' + c.borderTopColor + ')'); }
-       const shots = [...document.querySelectorAll('img.shot')]; if (shots.length !== 4) out.push(shots.length + ' screenshots');
+       const shots = [...document.querySelectorAll('img.shot')]; if (shots.length !== 3) out.push(shots.length + ' screenshots');
        for (const s of shots) { const c = getComputedStyle(s); if (c.borderTopWidth !== '1px' || c.borderTopStyle !== 'solid') out.push('a screenshot has no 1px border'); }
+       const videos = [...document.querySelectorAll('video.film')]; if (videos.length !== 1) out.push(videos.length + ' videos');
+       for (const v of videos) { const c = getComputedStyle(v); if (c.borderTopWidth !== '1px' || c.borderTopStyle !== 'solid' || c.borderTopColor !== text) out.push('the video has no 1px CanvasText border (' + c.borderTopWidth + ' ' + c.borderTopStyle + ' ' + c.borderTopColor + ')'); }
        const zooms = [...document.querySelectorAll('.zoom')]; if (zooms.length !== 3) out.push(zooms.length + ' close-ups');
        for (const z of zooms) { const c = getComputedStyle(z); if (c.borderTopWidth !== '2px' || c.borderTopStyle !== 'solid') out.push('a close-up has no 2px border'); }
        return out;`,
@@ -3805,6 +4507,228 @@ describe("in a real browser", { skip: driver ? false : "no Edge WebDriver given 
     const noBorders = await plantedBuild("@media (forced-colors:active){.landing .zoom{border-width:0}.landing .bd{border-top-width:0}}");
     await open(`${noBorders.origin}/`, { width: 1280, height: 900, forced: true });
     assert.ok((await contrastProblems()).length >= 2, "missing borders were not caught");
+  });
+
+  // ---- Task 13x: the video, in a cold profile per case ----
+
+  const KEY = { tab: "", enter: "", space: "" };
+  const pollFor = (b, expression, ms) =>
+    b.runAsync(
+      `const done = arguments[arguments.length - 1]; const started = Date.now();
+       const wait = () => { let value; try { value = (function () { ${expression} })(); } catch (e) { value = null; }
+         if (value) return done(value); if (Date.now() - started > arguments[0]) return done(false); setTimeout(wait, 100); };
+       wait();`,
+      ms,
+    );
+
+  /** What is wrong with the landing page `url` before anyone has pressed or pressed a key: the cover, the paused player, the requests, the layout. */
+  const filmBeforePressProblems = async (b, url, server) => {
+    const out = [];
+    const origin = new URL(url).origin;
+    const first = server.seen.length;
+    await b.goto(url);
+    const [scrollWidth, clientWidth] = await b.run("return [document.documentElement.scrollWidth, document.documentElement.clientWidth]");
+    if (scrollWidth > clientWidth) out.push(`the page scrolls sideways (${String(scrollWidth)} in ${String(clientWidth)})`);
+    const { requests, failed } = await b.requests();
+    for (const r of strangers(requests, origin, { player: true })) out.push(`a request to ${r.url.slice(0, 100)}`);
+    if (requests.some((r) => r.redirect)) out.push(`a redirect: ${JSON.stringify(requests.filter((r) => r.redirect).map((r) => r.url))}`);
+    const covers = requests.filter((r) => r.url === `${origin}${coverAddress()}`);
+    if (covers.length !== 1) out.push(`the cover was requested ${String(covers.length)} times at ${coverAddress()} (the requests: ${JSON.stringify(requests.map((r) => r.url.replace(origin, "")))})`);
+    if (requests.some((r) => /\.mp4/.test(r.url))) out.push("the video was requested before anyone pressed play");
+    if (failed.some((f) => f.blocked !== null)) out.push(`a request was blocked: ${JSON.stringify(failed)}`);
+    const answered = server.seen.slice(first);
+    const coverAnswers = answered.filter((r) => r.target === coverAddress());
+    if (coverAnswers.length !== 1 || coverAnswers[0].status !== 200) out.push(`the cover's answers: ${JSON.stringify(coverAnswers)}`);
+    if (answered.some((r) => /\.mp4/.test(r.target))) out.push("the server saw a request for the video before any press");
+    const state = await b.runAsync(
+      `const done = arguments[arguments.length - 1]; const v = document.querySelector('video.film'); const img = new Image(); img.src = v.poster;
+       img.decode().then(() => { const r = v.getBoundingClientRect(); done({ cover: [img.naturalWidth, img.naturalHeight], paused: v.paused, time: v.currentTime, ended: v.ended, autoplay: v.autoplay, loop: v.loop, muted: v.muted, controls: v.controls, preload: v.preload, poster: v.getAttribute('poster'), width: r.width, height: r.height, left: r.left, right: r.right }); }, (e) => done({ error: String(e) }));`,
+    );
+    if (state.error) out.push(`the cover did not decode: ${state.error}`);
+    else {
+      if (state.cover[0] !== 1920 || state.cover[1] !== 1080) out.push(`the cover decoded at ${state.cover.join("x")}`);
+      if (!state.paused || state.time !== 0 || state.ended) out.push(`the player is not at rest: ${JSON.stringify(state)}`);
+      if (state.autoplay || state.loop || state.muted || !state.controls || state.preload !== "none") out.push(`the player's state is ${JSON.stringify(state)}`);
+      if (Math.abs(state.width / state.height - 16 / 9) > 0.02) out.push(`the player is ${String(state.width)} by ${String(state.height)}, not 16:9`);
+      if (state.left < 0 || state.right > clientWidth) out.push("the player leaves the window");
+    }
+    return out;
+  };
+
+  /** What is wrong with pressing the native control's play on the landing page `url` loaded just now: the exact request, the source, the clock moving. */
+  const filmPressProblems = async (b, url, server) => {
+    const out = [];
+    const origin = new URL(url).origin;
+    const first = server.seen.length;
+    // the native control's play button: the left end of the bar's upper row, 25 px in and 47 px up from the player's bottom-left corner
+    // (read from Edge 158's screenshot at both sizes; a press in the middle of the picture does not start it, and one lower down hits the timeline)
+    await b.run("document.querySelector('video.film').scrollIntoView({ block: 'center' });");
+    const box = await b.run("const r = document.querySelector('video.film').getBoundingClientRect(); return [r.left, r.top, r.width, r.height];");
+    await b.clickAt(box[0] + 25, box[1] + box[3] - 47);
+    const moving = await pollFor(b, "const v = document.querySelector('video.film'); return !v.paused && v.currentTime > 1;", 10_000);
+    if (!moving) out.push("the video's clock did not pass 1 s within 10 s of pressing play");
+    const { requests, failed } = await b.requests();
+    for (const r of strangers(requests, origin, { player: true })) out.push(`a request to ${r.url.slice(0, 100)}`);
+    if (!requests.some((r) => r.url === `${origin}${filmAddress()}`)) out.push(`the video was not requested at ${filmAddress()}: ${JSON.stringify(requests.map((r) => r.url.replace(origin, "")))}`);
+    if (requests.some((r) => /\.mp4/.test(r.url) && r.url !== `${origin}${filmAddress()}`)) out.push("the video was requested at another address");
+    if (failed.some((f) => f.blocked !== null)) out.push(`a request was blocked: ${JSON.stringify(failed)}`);
+    const reached = server.seen.slice(first).filter((r) => /\.mp4/.test(r.target));
+    if (reached.length === 0 || reached.some((r) => r.target !== filmAddress() || ![200, 206].includes(r.status))) out.push(`the server's answers for the video: ${JSON.stringify(reached)}`);
+    const src = await b.run("const v = document.querySelector('video.film'); return [v.currentSrc, v.error ? v.error.code : null, v.currentTime];");
+    if (src[0] !== `${origin}${filmAddress()}`) out.push(`currentSrc is ${src[0]}`);
+    if (src[1] !== null) out.push(`the player reports error ${String(src[1])}`);
+    return out;
+  };
+
+  /** The keyboard on the landing page `url` loaded just now: Tab reaches the player and then the summary, each with a ring inside every clipping parent; play, pause, open and read. */
+  const filmKeyboardProblems = async (b) => {
+    const out = [];
+    await b.run("window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur();");
+    const probe = `const a = document.activeElement; if (!a || a === document.body) return null; const css = getComputedStyle(a); const r = a.getBoundingClientRect();
+      const grow = Math.max(0, parseFloat(css.outlineOffset) + parseFloat(css.outlineWidth)); const ring = { left: r.left - grow, top: r.top - grow, right: r.right + grow, bottom: r.bottom + grow };
+      const clippedBy = []; for (let p = a.parentElement; p; p = p.parentElement) { const c = getComputedStyle(p); if (c.overflowX !== 'visible' || c.overflowY !== 'visible') { const q = p.getBoundingClientRect(); if (ring.left < q.left - 0.5 || ring.top < q.top - 0.5 || ring.right > q.right + 0.5 || ring.bottom > q.bottom + 0.5) clippedBy.push(p.className || p.tagName); } }
+      const corner = (el) => ['borderTopLeftRadius', 'borderTopRightRadius'].map((side) => parseFloat(getComputedStyle(el)[side]));
+      return { tag: a.tagName, visible: a.matches(':focus-visible'), style: css.outlineStyle, width: css.outlineWidth, offset: css.outlineOffset, colour: css.outlineColor, clippedBy, corners: corner(a), parentCorners: a.parentElement ? corner(a.parentElement) : [0, 0] };`;
+    const stops = [];
+    let pressed = false;
+    for (let i = 0; i < 40 && !stops.some((s) => s.tag === "SUMMARY"); i += 1) {
+      await b.press(KEY.tab);
+      const stop = await b.run(probe);
+      if (stop === null) continue;
+      if (stops.at(-1)?.tag !== stop.tag || stop.tag === "SUMMARY") stops.push(stop);
+      // (the player's own controls take Tab stops too while the video stays the active element: Space is pressed once, on the first)
+      if (stop.tag === "VIDEO" && !pressed) {
+        pressed = true;
+        // the player has the keyboard: Space plays, Space pauses
+        await b.press(KEY.space);
+        if (!(await pollFor(b, "const v = document.querySelector('video.film'); return !v.paused && v.currentTime > 0.3;", 10_000))) out.push("Space did not play the focused video");
+        await b.press(KEY.space);
+        if (!(await pollFor(b, "return document.querySelector('video.film').paused;", 5_000))) out.push("Space did not pause the playing video");
+      }
+    }
+    // the ring sits on the cover's own edge (it is drawn inside the window): its colour against the pixels of the cover's outer band, as
+    // wide as the ring is drawn at a phone's width (16 px of the 1,920) and at the wide layout's (6 px), must be at least 3:1 for nearly all of them
+    const edge = await b.runAsync(
+      `const done = arguments[arguments.length - 1]; const v = document.querySelector('video.film');
+       const ring = String(arguments[0]).match(/\\d+/g).slice(0, 3).map(Number);
+       const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+       const ratio = (a, c) => { const hi = Math.max(lum(a), lum(c)); const lo = Math.min(lum(a), lum(c)); return (hi + 0.05) / (lo + 0.05); };
+       const img = new Image(); img.src = v.poster;
+       img.decode().then(() => {
+         const w = img.naturalWidth; const h = img.naturalHeight; const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+         const g = canvas.getContext('2d'); g.drawImage(img, 0, 0); const data = g.getImageData(0, 0, w, h).data;
+         const share = (band) => { let n = 0; let ok = 0; for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { if (x >= band && x < w - band && y >= band && y < h - band) { x = w - band - 1; continue; } const i = (y * w + x) * 4; n += 1; if (ratio(ring, [data[i], data[i + 1], data[i + 2]]) >= 3) ok += 1; } return ok / n; };
+         done({ ring, wide: share(6), phone: share(16) });
+       }, (e) => done({ error: String(e) }));`,
+      stops.find((s) => s.tag === "VIDEO")?.colour ?? "rgb(0, 0, 0)",
+    );
+    if (edge.error) out.push(`the cover could not be read for the ring's contrast: ${edge.error}`);
+    else {
+      console.log(`# the video's focus ring ${JSON.stringify(edge.ring)} against the cover's edge: at least 3:1 for ${(edge.wide * 100).toFixed(1)}% of the outer 6 px and ${(edge.phone * 100).toFixed(1)}% of the outer 16 px`);
+      if (edge.wide < 0.95 || edge.phone < 0.95) out.push(`the focus ring is under 3:1 against much of the cover's edge (${edge.wide.toFixed(3)} of 6 px, ${edge.phone.toFixed(3)} of 16 px)`);
+    }
+    for (const tag of ["VIDEO", "SUMMARY"]) {
+      const stop = stops.find((s) => s.tag === tag);
+      if (!stop) {
+        out.push(`Tab never reached the ${tag.toLowerCase()}`);
+        continue;
+      }
+      if (!stop.visible || stop.style !== "solid" || parseFloat(stop.width) < 2) out.push(`the ${tag.toLowerCase()} has no visible focus ring (${stop.style} ${stop.width})`);
+      // a rectangle check cannot see a rounded clip: the element's own top corners must be at least as round as its clipping parent's,
+      // or the ring (which follows the element's corners) is cut off where the parent curves in
+      if (stop.corners.some((radius, i) => radius < stop.parentCorners[i])) out.push(`the ${tag.toLowerCase()}'s top corners (${stop.corners.join(", ")} px) are squarer than its window's (${stop.parentCorners.join(", ")} px): the ring is cut off at the corners`);
+      if (stop.clippedBy.length > 0) out.push(`the ${tag.toLowerCase()}'s focus ring is clipped by ${stop.clippedBy.join(", ")} (offset ${stop.offset}, width ${stop.width})`);
+    }
+    if (!stops.some((s) => s.tag === "SUMMARY")) return out;
+    const closed = await b.run("const d = document.querySelector('details.film-text'); return [d.open, [...d.querySelectorAll('ol > li')].some((li) => li.checkVisibility())];");
+    if (closed[0] || closed[1]) out.push(`the details start open or show their items closed: ${JSON.stringify(closed)}`);
+    await b.press(KEY.enter);
+    const opened = await pollFor(b, "return document.querySelector('details.film-text').open;", 3_000);
+    if (!opened) {
+      out.push("Enter on the summary did not open the details");
+      return out;
+    }
+    const read = await b.run(
+      `const items = [...document.querySelectorAll('details.film-text > ol > li')];
+       return items.map((li) => { const r = li.getBoundingClientRect(); return { text: li.textContent.replace(/\\s+/g, ' ').trim(), shown: li.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }), box: r.width > 20 && r.height > 8, top: r.top + scrollY, left: r.left, right: r.right }; });`,
+    );
+    if (read.length !== 5) out.push(`${String(read.length)} items read, not five`);
+    const want = FILM_LIST.map(norm);
+    read.forEach((item, i) => {
+      if (norm(item.text) !== want[i]) out.push(`item ${String(i + 1)} reads ${JSON.stringify(item.text.slice(0, 80))}`);
+      if (!item.shown || !item.box) out.push(`item ${String(i + 1)} is not shown`);
+      if (i > 0 && !(item.top > read[i - 1].top)) out.push(`item ${String(i + 1)} is not below item ${String(i)}`);
+    });
+    return out;
+  };
+
+  test("landing video: a cold profile per case at 1280x800 and 390x844, light and dark: the cover, no video before a press, then the native control plays it, and the keyboard reaches, plays and reads", async () => {
+    const [, url, server] = await landing();
+    const axeSource = axePath ? readFileSync(axePath, "utf8") : null;
+    let cases = 0;
+    for (const view of VIEWS) {
+      for (const scheme of SCHEMES) {
+        const cold = await openBrowser({ driver, downloadDir: downloads });
+        try {
+          await cold.viewport(view.width, view.height);
+          await cold.media({ scheme });
+          await cold.requests();
+          await cold.console();
+          assert.deepEqual(await filmBeforePressProblems(cold, url, server), [], `${view.name} ${scheme}: before any gesture`);
+          assert.equal(await cold.run("return matchMedia('(prefers-color-scheme: dark)').matches"), scheme === "dark", "the colour scheme was not applied");
+          assert.deepEqual(await filmPressProblems(cold, url, server), [], `${view.name} ${scheme}: after pressing play`);
+          const severe = (await cold.console()).filter((m) => m.level === "SEVERE" && !/favicon/.test(m.message));
+          assert.deepEqual(severe, [], `${view.name} ${scheme}: the console holds errors`);
+          // a fresh load of the page for the keyboard (the same profile: the video may now come from its cache, which is fine here)
+          await cold.goto(url);
+          await cold.requests();
+          assert.deepEqual(await filmKeyboardProblems(cold), [], `${view.name} ${scheme}: by keyboard`);
+          if (axeSource !== null) {
+            const result = await runAxe(cold, axeSource);
+            assert.deepEqual(result.violations, [], `${view.name} ${scheme}: axe with the details open`);
+            console.log(`# axe, landing page with the details open, ${view.name} ${scheme}: ${String(result.passes)} passed, ${String(result.inapplicable)} not applicable, ${String(result.incomplete.length)} could not be decided${result.incomplete.length ? `: ${result.incomplete.map((i) => i.id).join(", ")}` : ""}`);
+          }
+        } finally {
+          await cold.quit();
+        }
+        cases += 1;
+      }
+    }
+    assert.equal(cases, 4, "two sizes, two themes, a cold profile each");
+  });
+
+  test("landing video: the checks fire on a video that preloads, a stale cover address, a focus ring clipped by the window, and a player that is not there", async () => {
+    // each plant is alone in an otherwise valid build, served on its own origin (so the browser's cache is cold for it); the same build unchanged is clean
+    const fresh = async () => {
+      await browser.viewport(1280, 800);
+      await browser.media({ scheme: "light" });
+      await browser.requests();
+      await browser.console();
+    };
+    const clean = await plantedBuild("");
+    await fresh();
+    assert.deepEqual(await filmBeforePressProblems(browser, `${clean.origin}/`, clean), [], "the unchanged build is clean before a press");
+    const preloading = await plantedBuild("", (dir) => writeFileSync(join(dir, LANDING), read(dir, LANDING).replace('preload="none"', 'preload="auto"')));
+    await fresh();
+    const eager = await filmBeforePressProblems(browser, `${preloading.origin}/`, preloading);
+    assert.ok(eager.some((p) => /requested before anyone pressed play|server saw a request for the video/.test(p)), `a video that preloads was not caught: ${JSON.stringify(eager)}`);
+    const staleCover = await plantedBuild("", (dir) => writeFileSync(join(dir, LANDING), read(dir, LANDING).replace(coverAddress(), coverAddress("000000000000"))));
+    await fresh();
+    assert.ok((await filmBeforePressProblems(browser, `${staleCover.origin}/`, staleCover)).some((p) => /the cover was requested 0 times/.test(p)), "a stale cover address was not caught");
+    const noPlayer = await plantedBuild("", (dir) => writeFileSync(join(dir, LANDING), read(dir, LANDING).replace(/<video [^>]*>[\s\S]*?<\/video>/, '<img class="shot" src="/img/item.png" width="1920" height="1080" alt="x">')));
+    await fresh();
+    await assert.rejects(() => filmBeforePressProblems(browser, `${noPlayer.origin}/`, noPlayer), "a page with no player cannot pass the check by saying nothing");
+    const clipped = await plantedBuild(".landing .film:focus-visible{outline-offset:6px !important}");
+    await open(`${clipped.origin}/`);
+    assert.ok((await filmKeyboardProblems(browser)).some((p) => /focus ring is clipped by win/.test(p)), "a focus ring clipped by the window was not caught");
+    const square = await plantedBuild(".landing .film{border-radius:0 !important}");
+    await open(`${square.origin}/`);
+    assert.ok((await filmKeyboardProblems(browser)).some((p) => /squarer than its window's/.test(p)), "a ring cut off at the window's rounded corners was not caught");
+    const pale = await plantedBuild(".landing .film:focus-visible{outline-color:#f4ecd8 !important}");
+    await open(`${pale.origin}/`);
+    assert.ok((await filmKeyboardProblems(browser)).some((p) => /under 3:1 against much of the cover's edge/.test(p)), "a cream focus ring on the cover's light frame was not caught");
+    await open(`${clean.origin}/`);
+    assert.deepEqual(await filmKeyboardProblems(browser), [], "the unchanged build is clean by keyboard");
   });
 
   test("the download page does not change when the landing page's rules arrive (.g4 keeps its look)", async () => {
@@ -5417,7 +6341,7 @@ function folderCheckScript(text) {
 }
 
 const MADE_UP_HEADERS = "/*\n  X-Made-Up: MU-one\n  Referrer-Policy: no-referrer\n";
-const BUILT_PAGES = { "index.html": "<p>MU page</p>\n", "guide/index.html": "<p>MU guide</p>\n", "404.html": "<p>MU</p>\n", "styles.css": "p { color: red }\n", "fonts/MU.woff2": Buffer.from([0, 1, 2, 3]), "guide/functions-and-redirects.html": "<p>a page whose name only contains the words</p>\n", "guide/functions": "a plain static file that is called functions\n" };
+const BUILT_PAGES = { "index.html": "<p>MU page</p>\n", "guide/index.html": "<p>MU guide</p>\n", "404.html": "<p>MU</p>\n", "styles.css": "p { color: red }\n", "fonts/MU.woff2": Buffer.from([0, 1, 2, 3]), "img/item.png": Buffer.from([4, 5]), "media/a-day-of-client-work.mp4": Buffer.from([6, 7, 8]), "media/a-day-of-client-work.jpg": Buffer.from([9]), "guide/functions-and-redirects.html": "<p>a page whose name only contains the words</p>\n", "guide/functions": "a plain static file that is called functions\n" };
 
 /** Runs the check script as the runner would, on a made-up RUNNER_TEMP: `reference` is the kept headers file (null: not downloaded), `files` the built folder (null: not downloaded). */
 function runFolderCheck(script, { reference, files }) {

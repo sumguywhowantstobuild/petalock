@@ -12,12 +12,26 @@ documented and honest about its limits.
 > The current release is 0.1.2 (see [Download](#download) and [its record](docs/releases/v0.1.2.md), which says
 > which hands-on checks it skipped).
 
+https://github.com/user-attachments/assets/de72756e-53e5-47a8-861b-3637d9d69ca2
+
+<p>A day of client work: a 45-second video, music and no voice. The client names, client addresses and demo keys in the video and these pictures are made up.</p>
+<details class="film-text">
+<summary>What happens in the video</summary>
+<ol>
+<li>9:00, sign in to the Acme portal. Quick search finds the Acme client portal login and its password is copied; Petalock shows it clears from the clipboard in 30 seconds. The portal says "Signed in."</li>
+<li>11:30, a new API key for Acme. A dashboard shows the key once and it is copied. Ctrl+Shift+L opens Petalock's "Save what you copied" box, with the folder Acme Co picked, and Petalock says "ACME_LIVE_API_KEY saved in Acme Co. Clipboard cleared."</li>
+<li>15:00, Acme's brand files. Globex and Initech are each one click away, and the Acme Co folder keeps its files next to its logins.</li>
+<li>18:00, done for the day. Petalock switches to its dark look, then the vault is locked: "Locked. Kept on your PC."</li>
+<li>The end: Petalock. Every client. Every key. One place. petalock.arielmaningas.com</li>
+</ol>
+</details>
+
 ![A vault with keys from a project's .env, logins and a note](docs/images/vault.png)
 
 | | |
 |---|---|
 | ![A login open, its password hidden](docs/images/item.png) | ![A login with its attached files](docs/images/files.png) |
-| ![Settings: back up, test a backup, restore, export](docs/images/backup.png) | Every name, address and key in these pictures is made up. |
+| ![Settings: back up, test a backup, restore, export](docs/images/backup.png) | The client names, client addresses and demo keys in the video and these pictures are made up. |
 
 ## Download
 
@@ -243,3 +257,6 @@ Petalock is released under the MIT licence; see [LICENSE](LICENSE). The password
 Electronic Frontier Foundation under a Creative Commons licence, and the desktop app uses open-source libraries; credit
 and details are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The installer carries the full licence text of
 every library and font it ships, in `THIRD-PARTY-NOTICES.txt` in Petalock's program folder.
+
+The video at the top of this README and on the landing page, and its cover, are not under the MIT licence; see
+[The video: A day of client work](THIRD-PARTY-NOTICES.md#the-video-a-day-of-client-work).

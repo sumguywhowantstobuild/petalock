@@ -60,9 +60,11 @@ Geist Mono from the site's own files, the engraved three-petal picture, the same
 1180 px, 48 px side margins; 16 px on a phone). What is new:
 
 - **The opening** is all blue (`--hero`), centred: the preview pill, the headline in two lines, the lead line, two buttons
-  side by side, and a meta line. Below them **the stage**: the real app screenshot (`vault.png`), up to 1024 px wide inside
+  side by side, and a meta line. Below them **the stage**: the video "A day of client work" in the browser's own player
+  (`<video controls preload="none">`, 16:9, its cover a frame of the video, see "The video"), up to 1024 px wide inside
   1120 px with 48 px sides, rounded only at the top (14 px), its foot meeting the end of the blue, so the window seems to
-  rise out of the opening. No band under the opening: the window's foot is the edge. **No engraving in the opening**
+  rise out of the opening. (Before Task 13x the stage showed the app screenshot `vault.png`; that picture is now the
+  README's alone.) No band under the opening: the window's foot is the edge. **No engraving in the opening**
   (**my call**, from the re-check): the drawing set a large faint engraving behind the window, but redrawn at 1280, 1536
   and 390 wide it cannot be seen. The window covers its middle, and the mark's two lower petals fall below the end of
   the blue. Making it show would mean putting it behind the headline or turning the logo upside down. So the opening is
@@ -116,7 +118,8 @@ underlined).
 1. **Skip link** ("Skip to content"), then the top bar.
 2. **The opening:** pill, headline, lead, buttons, meta line, then the stage. On a phone the headline's line break is
    dropped, and the buttons go full width and stack.
-3. **The caption** under the window, centred, small, `--dim`.
+3. **The caption** under the window, centred, small, `--dim`, and under it "What happens in the video": a disclosure
+   holding the video's text alternative (see "The video").
 4. **The tour,** on the paper: passwords (`item.png`), files (`files.png`, image left), backups (`backup.png`), each with
    its close-up. At 800 px and below each scene stacks, text first, flat, the close-up under its screenshot.
 5. **The band into blue.**
@@ -155,8 +158,19 @@ Word for word; the site's tests check them. `·` is the middle dot the site alre
 - **Buttons:** Download for Windows · Read the guide
 - **Meta, before the first release:** Free and open source · Windows 11, 64-bit · The first preview isn't out yet.
 - **Meta, with a release:** Free and open source · Version {{version}} · Windows 11, 64-bit
-- **Caption** (the stage is a `<figure>`, this its `<figcaption>`; the image's alt says what it shows): Every name,
-  address and key in these pictures is made up.
+- **Caption** (the stage is a `<figure>`, this the first paragraph of its `<figcaption>`; the player's name says what it
+  is): A day of client work: a 45-second video, music and no voice. The client names, client addresses and demo keys in
+  the video and these pictures are made up.
+- **The video's player name** (`aria-label`): Video: A day of client work
+- **The video's text alternative** (a `<details>` under the caption, inside the `<figcaption>`; summary): What happens
+  in the video. An ordered list of five items: (1) 9:00, sign in to the Acme portal. Quick search finds the Acme client
+  portal login and its password is copied; Petalock shows it clears from the clipboard in 30 seconds. The portal says
+  "Signed in." (2) 11:30, a new API key for Acme. A dashboard shows the key once and it is copied. Ctrl+Shift+L opens
+  Petalock's "Save what you copied" box, with the folder Acme Co picked, and Petalock says "ACME_LIVE_API_KEY saved in
+  Acme Co. Clipboard cleared." (3) 15:00, Acme's brand files. Globex and Initech are each one click away, and the Acme
+  Co folder keeps its files next to its logins. (4) 18:00, done for the day. Petalock switches to its dark look, then the
+  vault is locked: "Locked. Kept on your PC." (5) The end: Petalock. Every client. Every key. One place.
+  petalock.arielmaningas.com
 - **Tour, passwords: "Passwords, hidden until you ask":** Passwords stay hidden until you ask. Copy one and it clears from the
   clipboard after 30 seconds (you can change it), and it stays out of Windows clipboard history.
 - **Tour, files: "Real files, next to the logins":** Real files next to the logins: contracts, designs, archives, encrypted in
@@ -208,9 +222,10 @@ Every claim above is from README.md or SECURITY.md as they stand on 2026-12-01 (
 against", "Honest limits", "How this is checked"); a change to those documents that contradicts a line here changes the
 line in the same pull request.
 
-**Alt text:** each screenshot's alt is its README description: "A vault with keys from a project's .env, logins and a
-note", "A login open, its password hidden", "A login with its attached files", "Settings: back up, test a backup,
-restore, export". Each close-up's alt says what it shows: "Close-up: the password field, hidden, with Copy and
+**Alt text:** each tour screenshot's alt is its README description: "A login open, its password hidden", "A login with
+its attached files", "Settings: back up, test a backup, restore, export" (the README's opening picture, "A vault with
+keys from a project's .env, logins and a note", is the README's alone now; the video is named by its `aria-label`, not an
+alt). Each close-up's alt says what it shows: "Close-up: the password field, hidden, with Copy and
 Reveal", "Close-up: a login's attached files, each with Open and Save a copy", "Close-up: Back up, Test a backup and
 Restore in Settings". The tour headings' wording carries the meaning, so the close-ups add detail, not new claims. The
 icons, the band and the petal marks are decorative (`aria-hidden`).
@@ -314,32 +329,57 @@ state with example values).
 
 - **Templates:** `site/index.html` becomes the landing page; `site/download/index.html` is the download page; `site/download/start/index.html` is the start page;
   `site/guide/index.html` and `site/404.html` stay. The build's page list grows from three to five.
-- **Screenshots:** the build copies the four named files `{vault,item,files,backup}.png` from the images folder to `img/`
-  in the output. One source for the README and the site, so the two can't drift (**my call**). The images folder is
+- **Screenshots:** the build copies the three named files `{item,files,backup}.png` from the images folder to `img/`
+  in the output (Task 13x: `vault.png` is no longer one of them; no page shows it, and it stays in `docs/images/` for the
+  README). One source for the README and the site, so the two can't drift (**my call**). The images folder is
   `<site>/../docs/images` (with the default `--site site/`, the repository's `docs/images/`); the build applies to it
-  and to each of the four files the same checks it applies to `--site` and its files (a real folder, no link or
+  and to each of the three files the same checks it applies to `--site` and its files (a real folder, no link or
   junction on the way, each a regular file). The tests' temporary copy of the repository copies `docs/images/` beside
-  `site/`, the test's list of expected output files gains the four images, and `site.yml`'s push `paths` gain
+  `site/`, the test's list of expected output files gains the three images, and `site.yml`'s push `paths` gain
   `docs/images/**`, so a changed screenshot redeploys the site. Each `<img>` has its `width="1280" height="800"`, so nothing jumps while
-  it loads; the tour's images and close-ups load lazily (`loading="lazy"`), the opening's does not. A close-up is the
-  same file, so it costs no extra download. The four together are about 455 KB.
+  it loads; the tour's images and close-ups all load lazily (`loading="lazy"`: the opening is the video now). A close-up
+  is the same file, so it costs no extra download.
+- **The video and its cover:** the build reads `site/media/a-day-of-client-work.mp4` and `.jpg` (as regular files in real
+  folders, before any page is made) and publishes them, byte for byte, under `media/`; nothing else in `site/media/`
+  is copied. See "The video".
 - **Styles:** the landing page's rules go into the one `styles.css`, as for every page (no inline style: the Content
   Security Policy allows the site's own style sheet only). The board's option CSS is the starting point, scoped to the
   landing page (a `landing` class on its `<body>`), media queries and its footer rule included: the download page already
   uses `.g4` and must not change. The drawing's `style` attributes (crop numbers, spacing) become classes. The site's
   tests check the built pages have no `<style>` element and no `style` attribute.
-- **Headers:** `_headers` is unchanged. `img-src 'self'` already allows the screenshots.
+- **Headers:** the policy gains one source, `media-src 'self'` (Task 13x), after `img-src 'self'`; nothing else in
+  `_headers` changes. `img-src 'self'` already allows the screenshots and the video's cover.
 - **Contrast themes** (`forced-colors`): the band into blue is not drawn; each band gets a 1 px `CanvasText` top border;
-  the screenshots and close-ups keep a 1 px border (the close-ups 2 px, so they still stand apart from their screen);
+  the screenshots and the video keep a 1 px border and the close-ups 2 px, so they still stand apart from their screen;
   text takes the system colours.
 
-## The video, later
+## The video
 
-The launch video (30 to 45 s, music and words on screen, under 10 MB; plan in the private notes) is made after the
-stranger walk. When it exists, it takes the stage's place: the browser's own player (`<video controls preload="none">`)
-with `vault.png` as its cover (`poster`), playing only when pressed, never by itself, hosted on this site, with a one-line
-text description beside it. That change needs one header change, `media-src 'self'`, and is its own small task then.
-Not built now: until then the stage shows the screenshot.
+(Task 13x. This section was "The video, later": the launch video exists now and takes the stage's place.) The video
+"A day of client work", 45.5 s, 1920×1080, H.264 and AAC, music and a few effects, no voice, 9,245,777 bytes (SHA-256
+`56f8a1287985f12c2cb9c055561ea93f4cef2085e5c474213f9f09b511ecbecb`, which a test pins). Public words say "video".
+
+- **The player:** the browser's own, `<video class="film" controls preload="none" width="1920" height="1080" poster=…
+  aria-label="Video: A day of client work">` with one `<source type="video/mp4">`, inside the stage's window. No `src` on
+  the `<video>`, no `autoplay`, `loop` or `muted`, no fallback content: it plays only when pressed, and before that only
+  its cover is fetched. The video is hosted on this site (`/media/a-day-of-client-work.mp4`), which is why the policy
+  gains `media-src 'self'`; the README plays the same video through GitHub's own upload instead.
+- **The cover** is a frame of the video, the Acme Co folder in the light theme at 4.3 s (`site/media/a-day-of-client-work.jpg`,
+  1920×1080), not `vault.png`: that picture is 16:10 and the video 16:9, so it would show bars until pressed and then
+  jump to another picture.
+- **Versioned addresses:** the pages name each file by its content, as the style sheet is (Cloudflare Pages lets browsers
+  keep files for 4 hours): `/media/a-day-of-client-work.mp4?v=<12 hex>` and `.jpg?v=<12 hex>`, the first 12 hex digits of
+  each file's SHA-256, worked out by the build from the very bytes it writes.
+- **The text alternative** is the caption plus "What happens in the video", a `<details>` (the summary centred in the
+  caption's colour and size, the list left-aligned up to 640 px wide, the summary with the site's focus ring), both inside
+  the `<figcaption>`, which stays the figure's last child. No script is needed. The video has music, a few effects and
+  on-screen words, and no voice; the list meets WCAG 2.2 1.2.3 (level A). Level AA's 1.2.5 asks for an audio-described
+  version as well: parked for Ariel's decision (another render with a voice; the same information is in the list).
+  Captions (1.2.2) are not needed: for each sound the picture alone shows what the sound signals at that moment.
+- **The focus ring** of the player is drawn inside the window (the window clips what is outside it), 3 px in the brand
+  blue, which stands out on the cover's light frame in both themes (a test measures it against the cover's own edge).
+- **Not under the MIT licence:** `THIRD-PARTY-NOTICES.md` says so and names the music's and the effects' terms; the
+  README's licence section points there.
 
 ## Testing
 
@@ -368,15 +408,33 @@ The task that builds this owns the tests, in the site's existing test files:
 - **In a real browser** (the site browser test), on all five pages at 1280×800 and 390×844, light and dark: no
   sideways scroll, all three top-bar links visible (the phone fix), and the axe check passing with its skipped count
   recorded.
-- **In a real browser, the landing page only** (`/`), light and dark: the opening's image without `loading="lazy"` and
-  the six tour images with it; each of those seven images scrolled into view and waited for, then `naturalWidth` 1280;
+- **The video** (Task 13x), on the built pages in both states: the policy exactly as written (with `media-src 'self'`,
+  nothing else new); exactly one `<video>` in the build, in the landing page's stage, with an allow-list of its
+  attributes (so `src`, `autoplay`, `loop`, `muted` in any spelling each fail), its `poster` and the one `<source>`
+  (a direct child of the `<video>`) at their versioned addresses, worked out independently from the source files; no
+  `<audio>`, `<track>`, `<embed>`, `<object>` or `<iframe>` anywhere; the caption, the player's name, the summary and the
+  five list items at their places, word for word; the pinned video, the cover a 1920×1080 JPEG, each built file equal to
+  its source, each version changing with its own file alone; the two files read as regular files, before any page is
+  made; the README's upload line directly under its status box, followed by the template's own caption and list.
+  Each planted fault is alone in an otherwise valid build, and the same build unchanged is clean.
+- **In a real browser, the video**, a cold profile per case at 1280×800 and 390×844, light and dark: no sideways
+  scroll; before any press the cover is requested at its exact versioned address, answers 200 and decodes, the player is
+  paused at 0 and the video is not requested; then a press on the native control's play button requests the video at its
+  exact address (`currentSrc` agrees) and its clock passes 1 s within 10 s; by keyboard Tab reaches the player and the
+  summary, each with a visible ring not clipped by the window, Space plays and pauses, and the details open and read the
+  five items in order; the ring is at least 3:1 against the cover's edge; axe passes with the details open (its
+  `video-caption` "needs review" is recorded); in a contrast theme the video keeps a 1 px `CanvasText` border. The
+  browser's own icons for the player's controls arrive as `data:` requests and are told from a request elsewhere by
+  reading each.
+- **In a real browser, the landing page only** (`/`), light and dark: the six tour images, all with `loading="lazy"`;
+  each of those six images scrolled into view and waited for, then `naturalWidth` 1280;
   each close-up's box showing its stated region (its image's offset and scale match the design's numbers); at 801 wide
   the scenes side by side and tilted, at 800 and 390 stacked and flat (no transform); at 1001 wide the tiles and "How
   it's built" in four columns and the fine print in three, at 1000 two, two and one; at 390 each close-up under its
   screenshot and at least 300 px wide; the tiles' heading and paragraph colours `#1f2a44` and `#545e75` in dark as in
   light; every link on the blue and navy bands showing the `--focus-blue` ring when tabbed to. One more case at 1280
-  wide with `forced-colors: active`: the band into blue hidden, each band's 1 px top border, the screenshots' 1 px and
-  the close-up boxes' 2 px borders. Whether each close-up shows its named buttons readably is looked at by eye on the
+  wide with `forced-colors: active`: the band into blue hidden, each band's 1 px top border, the screenshots' and the
+  video's 1 px and the close-up boxes' 2 px borders. Whether each close-up shows its named buttons readably is looked at by eye on the
   built landing page at 390 wide, when it is built and whenever a screenshot is replaced, since matching numbers can't
   tell.
 - **In a real browser, the start page** (release state, Chromium, the engine of Chrome and Edge): the installer
@@ -439,5 +497,6 @@ certificates in the test cost more than they catch). Ariel approved the start pa
 
 ## Out of scope
 
-The video itself (above), a portfolio site at arielmaningas.com, app changes, translations, visitor counts or analytics
-of any kind, forms, a newsletter, testimonials, and any script.
+A second video ("The reel"), caption or subtitle files, an audio-described version of the video (parked for Ariel's
+decision), a portfolio site at arielmaningas.com, app changes, translations, visitor counts or analytics of any kind,
+forms, a newsletter, testimonials, and any script.

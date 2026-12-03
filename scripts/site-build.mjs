@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Builds the public site (Plan 5, Tasks 6 and 13j): the landing page (/), the download page (/download/), the start page
+// Builds the public site (Plan 5, Tasks 6, 13j and 13x): the landing page (/), the download page (/download/), the start page
 // (/download/start/), the guide and the not-found page, from the templates in site/ and the one published release that
-// site/release.json names, and the four screenshots the landing page shows, from docs/images/ beside site/.
+// site/release.json names, the landing page's video and its cover (site/media/), and the three screenshots its tour shows,
+// from docs/images/ beside site/.
 //
 //   node scripts/site-build.mjs [--site <folder>] [--out <folder>] [--verified-from <folder>]     defaults: site/ and target/site/
 //
@@ -18,9 +19,11 @@
 // followed by hand to GitHub's release-storage hosts only. Any other release.json, any answer that is not as described, a
 // sidecar for other bytes: the build stops with the reason and writes nothing, so a deploy of it leaves the last good page
 // live. The output folder must not hold anything yet; the pages are written beside it and moved into place only when all
-// of them are made. Only the five templates, the style sheet, `_headers`, two fonts and their two licences are read from
-// site/ (release.json included), and the four named screenshots from `<site>/../docs/images/`, each as a regular file (never
-// a link) in real folders (no link or junction on the way, from the checkout's root or the disk's down). The start page holds the one `<meta http-equiv="refresh">` of the site, in the
+// of them are made. Only the five templates, the style sheet, `_headers`, two fonts and their two licences, and the two files of
+// `site/media/` (the video and its cover, read before any page is made, each page naming the file's version: the first 12 hex
+// digits of its SHA-256) are read from site/ (release.json included), and the three named screenshots from
+// `<site>/../docs/images/`, each as a regular file (never a link) in real folders (no link or junction on the way, from the
+// checkout's root or the disk's down). The start page holds the one `<meta http-equiv="refresh">` of the site, in the
 // release state only, to the same verified installer address the download page's button uses.
 //
 // Exit status: 0 built, 1 refused (the reason on stderr), 2 not understood. The GitHub token (GITHUB_TOKEN, optional: the
@@ -278,8 +281,13 @@ export const attestationAlternative = () => `gh attestation verify $f ${ATTEST_P
 // The pages
 
 const PAGES = ["index.html", "download/index.html", "download/start/index.html", "guide/index.html", "404.html"];
-/** The screenshots the landing page shows: read from `docs/images/` (the README's own pictures) and published under `img/`. */
-const IMAGES = ["vault.png", "item.png", "files.png", "backup.png"];
+/**
+ * The screenshots the landing page's tour shows: read from `docs/images/` (the README's own pictures) and published under `img/`.
+ * (`vault.png`, the README's opening picture, is not one of them: the landing page's opening is the video, Task 13x.)
+ */
+const IMAGES = ["item.png", "files.png", "backup.png"];
+/** The landing page's video and its cover (a frame of the video), read from `site/media/` and published, as they are, under `media/`. */
+const MEDIA = Object.freeze({ film: "a-day-of-client-work.mp4", cover: "a-day-of-client-work.jpg" });
 const PLACEHOLDER_FILE = "Petalock_<version>_x64-setup.exe";
 
 const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -439,8 +447,9 @@ export function readReleaseChoiceFromSite(siteDir) {
 
 /**
  * Every file of the site as `Map(path -> Buffer)`: the five pages filled for `release` (or null: Coming soon), the six copied
- * files, and the four screenshots, read from `<site>/../docs/images/` with the same checks as the site's own files (real
- * folders all the way, each a regular file) and published as `img/<name>`.
+ * files, the video and its cover from `site/media/` (published as `media/<name>`), and the three screenshots, read from
+ * `<site>/../docs/images/` with the same checks as the site's own files (real folders all the way, each a regular file) and
+ * published as `img/<name>`. The video and its cover are read, as regular files, before any page is made.
  */
 export function renderSite({ siteDir, release }) {
   requireRealSiteFolder(siteDir);
@@ -451,6 +460,14 @@ export function renderSite({ siteDir, release }) {
   // The pages name the style sheet by its content (`/styles.css?v=<12 hex>`): Cloudflare Pages lets browsers keep it for
   // 4 hours, so a changed sheet at an unchanged address would reach recent visitors with the new pages and the old styles.
   vars.text.style_version = sha256(files.get("styles.css")).slice(0, 12);
+  // The same for the video and its cover (`/media/<name>?v=<12 hex>`). Each is read once, and the bytes that are hashed for the
+  // address are the bytes that are written, so a page can never name a version of a file other than the one it ships with.
+  const film = readRegular(siteDir, `media/${MEDIA.film}`);
+  const cover = readRegular(siteDir, `media/${MEDIA.cover}`);
+  files.set(`media/${MEDIA.film}`, film);
+  files.set(`media/${MEDIA.cover}`, cover);
+  vars.text.film_version = sha256(film).slice(0, 12);
+  vars.text.poster_version = sha256(cover).slice(0, 12);
   for (const page of PAGES) files.set(page, Buffer.from(renderTemplate(readRegular(siteDir, page).toString("utf8"), vars, state)));
   for (const name of IMAGES) files.set(`img/${name}`, readRegular(join(siteDir, ".."), `docs/images/${name}`, ""));
   return files;

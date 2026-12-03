@@ -1,6 +1,9 @@
 * text=auto eol=lf
 *.png binary
 *.bmp binary
+# The site's video and its cover (site/media/) are published and pinned byte for byte, so git must never touch their line endings.
+*.mp4 binary
+*.jpg binary
 
 # The EFF wordlist must stay byte-for-byte as published (see THIRD-PARTY-NOTICES.md).
 crates/petalock-core/wordlists/eff_large_wordlist.txt -text
