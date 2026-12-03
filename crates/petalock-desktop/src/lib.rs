@@ -42,6 +42,9 @@ pub mod views;
 pub mod window;
 
 pub use commands::handler;
+/// Turns off Windows' own crash reporting for Petalock's process: `main` calls it first (see its doc for what it does
+/// not cover).
+pub use os::win::stop_windows_error_reporting;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Instant;
