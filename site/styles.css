@@ -150,6 +150,13 @@ footer .f{display:flex;align-items:center;gap:10px;color:var(--ink)}
 .landing .btn.ghost{background:transparent;color:inherit;border:1.5px solid currentColor;padding:12.5px 22.5px}
 .landing .hero .btn.ghost{color:var(--hink)}
 .landing .meta2{font-size:14.5px;margin-top:14px;opacity:.85}
+/* "Watch the video": a quiet link under the meta line that jumps to the video (no script: the site runs none) */
+.landing .film-link{display:inline-flex;align-items:center;gap:9px;margin-top:10px;padding:10px 4px;font-size:15.5px;font-weight:500;color:var(--hink);text-decoration:none}
+.landing .film-link svg{width:13px;height:13px;fill:currentColor}
+.landing .film-link .len{font-family:"Geist Mono",ui-monospace,monospace;font-size:13.5px;font-weight:400;opacity:.75}
+.landing .film-link:hover{text-decoration:underline;text-underline-offset:4px}
+.landing .film-link:focus-visible{outline:2px solid var(--hink);outline-offset:3px;border-radius:6px}
+.landing .stage{scroll-margin-top:24px}
 .landing .stage{margin:0}
 /* the window rises out of the opening: its foot is where the blue ends; its soft shadow may spread up and to the sides, not down */
 .landing .stage-blue{background:var(--hero);padding:56px 48px 0;clip-path:inset(-200px -200px 0 -200px)}
