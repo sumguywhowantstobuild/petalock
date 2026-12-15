@@ -86,7 +86,7 @@ two word lists' notices and the installer plugin's notice above.
 | `webview2-com` | 0.39.1 | MIT | WebView2's own settings: turning off external file drop, its menus and browser keys; printing and saving as PDF |
 | `windows-core`, `windows-sys` | 0.62.2, 0.61.2 | MIT or Apache-2.0 | Windows calls |
 | `getrandom` | 0.4.3 | MIT or Apache-2.0 | A clipboard copy's random tag |
-| `serde`, `serde_json` | 1.0.229, 1.0.151 | MIT or Apache-2.0 | Requests, answers and state files |
+| `serde`, `serde_json` | 1.0.229, 1.0.157 | MIT or Apache-2.0 | Requests, answers and state files |
 | `zeroize` | 1.9.1 | Apache-2.0 or MIT | Wiping typed passwords |
 | `react`, `react-dom` | 19.3.1 | MIT | The page |
 | `@tauri-apps/api` | 2.12.4 | Apache-2.0 or MIT | The page's bridge to Rust |

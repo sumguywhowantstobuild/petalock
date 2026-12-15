@@ -99,8 +99,9 @@ the account's email setting, so turn on "Keep my email addresses private" in Git
 ## Security scan
 - Run `node scripts/scan.mjs` (add `--json` for machine-readable output). It runs three tools over the whole repo and
   writes their raw reports to `.scan/` (git-ignored): gitleaks (passwords/keys, run twice: over committed history, and
-  over staged, unstaged and brand-new files, so it works before you commit), semgrep (risky code patterns) and osv-scanner (dependencies with known vulnerabilities, from `Cargo.lock` and
-  `ui/package-lock.json`; a missing lockfile makes the scan INCOMPLETE, the UI's once `ui/package.json` exists).
+  over staged, unstaged and brand-new files, so it works before you commit), semgrep (risky code patterns) and osv-scanner (dependencies with known vulnerabilities, from `Cargo.lock`,
+  `ui/package-lock.json`, `e2e/package-lock.json` and `site-deploy/package-lock.json`; a missing lockfile makes the
+  scan INCOMPLETE, an npm one once its `package.json` exists).
 - Result: exit `0` CLEAN, `1` FINDINGS (fix them), `2` INCOMPLETE (a tool is missing or failed, so it never says
   "clean" by accident). What counts as a finding: any gitleaks hit; semgrep `ERROR` or `WARNING`; osv score 4.0 or
   higher, or no score at all. Lower scores and semgrep `INFO` are listed but don't fail.
@@ -117,7 +118,9 @@ the account's email setting, so turn on "Keep my email addresses private" in Git
   `Cargo.lock` next to it), as an `[[IgnoredVulns]]` entry with a one-line `reason` and an `ignoreUntil` date. Every
   entry must expire: when the date passes the scan fails again, and the entry is fixed or renewed after a fresh
   look. Today's entries are Linux-only crates and one compile-time-only crate in Tauri's tree. An npm finding goes
-  in `ui/osv-scanner.toml` instead (osv-scanner reads the file next to each lockfile); it has no entries today.
+  in the `osv-scanner.toml` next to its lockfile instead (osv-scanner reads the file next to each lockfile):
+  `ui/osv-scanner.toml` has no entries today; `e2e/osv-scanner.toml` holds css-what, which only the end-to-end tests
+  use, through webdriverio.
   `node scripts/shipped-page-check.mjs` (run by `scripts/check.mjs` and CI's UI job) builds the page in
   memory and fails if any chunk holds picomatch, minimatch or tinyglobby, so "never shipped" stays true.
 - CI job "Security scan" (Windows) installs pinned versions: gitleaks 8.30.1 and osv-scanner 2.7.0 downloaded from their
