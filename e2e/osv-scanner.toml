@@ -1,0 +1,20 @@
+# Known vulnerabilities in the end-to-end tests' npm dependencies we accept for now, each with a reason and an expiry
+# date. osv-scanner reads this file for e2e/package-lock.json (the root osv-scanner.toml covers Cargo.lock,
+# ui/osv-scanner.toml the UI's). These packages drive the tests only and never ship in the app or on the site. When a
+# date passes, the scan fails again: re-check the advisory (and whether webdriverio's cheerio has moved to css-what 8),
+# then fix it or renew the entry with a new date. See docs/SETUP.md "Security scan".
+
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-01-25
+reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio loads cheerio only for getHTML, which no e2e test calls, and nothing that ships uses it"
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-01-25
+reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio loads cheerio only for getHTML, which no e2e test calls, and nothing that ships uses it"
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-01-25
+reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio loads cheerio only for getHTML, which no e2e test calls, and nothing that ships uses it"

@@ -22,6 +22,12 @@ release is made is in
   links home and to the download page. The guide's line for a GitHub error now says to try the download page's button
   again, or to use Petalock's releases on GitHub.
 
+### Security
+
+- **serde_json 1.0.157:** the library that reads Petalock's requests, answers and state files moves from 1.0.151 to
+  1.0.157, which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. It reaches you with the next
+  release.
+
 ## [0.1.2] - 2026-12-03
 
 The release: the 0.1.2 candidate promoted on 2026-12-03, the same file as the pre-release. Its walk-through as a
