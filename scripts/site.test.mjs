@@ -2151,8 +2151,6 @@ const LANDING_WORDS = {
     "A password manager and file vault for Windows. No server, no account, no cloud.",
     "Download for Windows",
     "Read the guide",
-    // 2026-12-15 (Ariel: "Go ahead with A"): a link under the buttons that jumps to the video
-    "Watch the video 45 sec",
     // Task 13x: the stage is the video; its caption and the text alternative ("What happens in the video") replace the old caption
     FILM_CAPTION,
     FILM_SUMMARY,

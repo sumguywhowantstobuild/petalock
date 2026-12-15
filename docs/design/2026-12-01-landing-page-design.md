@@ -153,9 +153,6 @@ Word for word; the site's tests check them. `·` is the middle dot the site alre
 - **Headline:** Passwords, keys and files. / On your PC, encrypted.
 - **Lead:** A password manager and file vault for Windows. No server, no account, no cloud.
 - **Buttons:** Download for Windows · Read the guide
-- **Video link** (under the meta line, added 2026-12-15; Ariel: "As long as they can see that there is a video, it's not
-  visible on petalock when you open the website"): ▶ Watch the video 45 sec, a plain link to the stage (`#film`), so a
-  visitor sees there is a video without scrolling. A plain link, because the site runs no scripts.
 - **Meta, before the first release:** Free and open source · Windows 11, 64-bit · The first preview isn't out yet.
 - **Meta, with a release:** Free and open source · Version {{version}} · Windows 11, 64-bit
 - **Caption** (the stage is a `<figure>`, this the first paragraph of its `<figcaption>`; the player's name says what it
