@@ -221,9 +221,9 @@ page says where the vaults stayed. To remove Petalock's records too, or to delet
 
 ## Where each requirement stands today
 
-The Rust core (Plans 1 and 2), the desktop shell (Plan 3), the daily-use screens (4A) and the backup, restore, files and
-long-job screens (4B) and the vault and password screens (4C: change password, forgot password, a new recovery key,
-several vaults open, a new vault, rename, remove and add back) exist, and so do the last screens (4D: export, emptying
+The Rust core, the desktop shell, the daily-use screens, the backup, restore, files and
+long-job screens and the vault and password screens (change password, forgot password, a new recovery key,
+several vaults open, a new vault, rename, remove and add back) exist, and so do the last screens (export, emptying
 the trash, Help, and the notice when Petalock can't start). If you
 lose both the password and the recovery key, nothing opens the vault, or a backup made since you last changed them.
 
@@ -234,7 +234,7 @@ lose both the password and the recovery key, nothing opens the vault, or a backu
 | R3 Guessing cost | Built: settings enforced and bounded, calibrated at creation |
 | R4 No plaintext written except on request | Built: plaintext is written only for "Save a copy" and "Save all files" (all of a folder's files, none replacing an existing file), to a place you choose, and for "Open", into a folder only you can reach. A crash can leave a hidden partial copy until the next launch (see "Honest limits"). Backup, restore and copying an item between vaults never write plaintext. The recovery key's PDF and a folder's keys saved as a `.env` file are written like "Save a copy", through the same journaled writer (see "Printing the recovery key"); an export (a CSV in Bitwarden's layout, after the current password is checked in the same call) is written the same way. Printing the recovery key straight to a printer goes through Windows' print spooler, which may keep the job on disk (see "Copies the operating system makes") |
 | R5 No secrets in logs and errors | Built in the core and the shell: errors reaching the page carry fixed text and numbers only. There is no logging. Debug builds print each Windows signal's name, a removed drive's letter mask, and two fixed lines (that Windows signals stopped, and that the window could not be asked for capture protection); every build prints one fixed line, "Petalock: the first-close note could not be saved", to standard error when that save fails (a release build has no console to show it). Nothing else is printed, and none of these lines holds a secret, a name or a path. When Petalock can't start, its notice has the same fixed words for every cause, and Petalock never shows the cause (with any path or name in it); WebView2's own error box, outside Petalock, may name its data folder before that notice |
-| R6 Locking stops access | Built in the shell (see "Locking" below). The page's half (clearing what it shows) is built with the daily-use screens (4A): the bridge drops stale answers, and the page's store drops a vault's list, open item, shown values, typed text, the rows read from a pasted `.env` (its text goes to Rust at once and never stays in the page) and the save box when the vault it would save to locks, or every vault does (a lock of another vault leaves it) |
+| R6 Locking stops access | Built in the shell (see "Locking" below). The page's half (clearing what it shows) is built with the daily-use screens: the bridge drops stale answers, and the page's store drops a vault's list, open item, shown values, typed text, the rows read from a pasted `.env` (its text goes to Rust at once and never stays in the page) and the save box when the vault it would save to locks, or every vault does (a lock of another vault leaves it) |
 | R7 Documented limits | This file |
 
 ## How the app is locked down
@@ -609,8 +609,8 @@ in the code with a `shortcut:` comment.
   Startup setting for it (`...\Explorer\StartupApproved\Run`) and never writes it: if you turned it off there, Petalock
   says so. *Accepted:* a program running as you can already write that key, and could start itself the same way; the
   value holds no secret.
-- **No isolation frame.** Tauri's isolation pattern (a sandboxed frame that checks every IPC message) is not used (Ariel's
-  pick, 2026-11-05, against Tauri's own advice). Tauri 2.12.5's frame runs scripts only, with no same-origin access, and
+- **No isolation frame.** Tauri's isolation pattern (a sandboxed frame that checks every IPC message) is not used (decided
+  2026-11-05, against Tauri's own advice). Tauri 2.12.5's frame runs scripts only, with no same-origin access, and
   a reported bug hangs every call on Windows; its check also can't tell the app's own calls from a bad package's on the
   same page. Instead: exact versions, install scripts off, the lockfile in the dependency scan, and no packages beyond
   the reviewed ones. A test pins the setting. *Accepted:* a compromised package in the page could send commands the page
@@ -951,7 +951,7 @@ Petalock defends.
 
 These are described in the spec but do not exist, so nothing here should be relied on yet: automatic updates and an
 update notice, and code signing (both Phase 2). The installer, upgrading by installing over the old version, and
-uninstalling are built (Plan 5; "Downloading, installing and uninstalling" above). Plans 4A to 4D are built (export, emptying the trash and the list of items in the trash
+uninstalling are built ("Downloading, installing and uninstalling" above). The screens are built (export, emptying the trash and the list of items in the trash
 for 30 days or more, the list of leftover files with no item that uses them and Delete them all, which asks first and
 sends no file name or path, Help and the guide, the notice when Petalock can't start, and end-to-end tests on the running app,
 besides first-time setup and the recovery key, unlock, the list, search and signing in, adding and editing logins, keys and notes,
@@ -963,7 +963,7 @@ cleanup); to look at a vault or a backup without writing, open it read-only.
 
 ### Limits that come with the screens
 
-These come with the screens of Plans 4A to 4D, which are built ([Plan 4 design](docs/design/2026-11-05-user-interface-design.md)).
+These come with the screens, which are built ([user interface design](docs/design/2026-11-05-user-interface-design.md)).
 
 - **The save shortcut reads the clipboard once, each time it's pressed.** The only other read is when you ask Petalock to clear
   that value (the save box's tick box, and the same tick box in the paste panel for a `.env` you pasted): after the key is
