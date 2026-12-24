@@ -119,8 +119,9 @@ the account's email setting, so turn on "Keep my email addresses private" in Git
   entry must expire: when the date passes the scan fails again, and the entry is fixed or renewed after a fresh
   look. Today's entries are Linux-only crates and one compile-time-only crate in Tauri's tree. An npm finding goes
   in the `osv-scanner.toml` next to its lockfile instead (osv-scanner reads the file next to each lockfile):
-  `ui/osv-scanner.toml` has no entries today; `e2e/osv-scanner.toml` holds css-what, which only the end-to-end tests
-  use, through webdriverio.
+  `ui/osv-scanner.toml` has no entries today; `e2e/osv-scanner.toml` holds css-what and domutils, which only the
+  end-to-end tests use, through webdriverio. parse5 is held at its fixed version there by an override in
+  `e2e/package.json`.
   `node scripts/shipped-page-check.mjs` (run by `scripts/check.mjs` and CI's UI job) builds the page in
   memory and fails if any chunk holds picomatch, minimatch or tinyglobby, so "never shipped" stays true.
 - CI job "Security scan" (Windows) installs pinned versions: gitleaks 8.30.1 and osv-scanner 2.7.0 downloaded from their
