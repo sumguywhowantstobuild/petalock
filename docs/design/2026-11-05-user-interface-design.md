@@ -2,7 +2,7 @@
 
 > 2026-11-25: the product is now Petalock; decisions below keep their original wording.
 
-**Date:** 2026-11-05 · **Author:** Ariel Maningas · **Status:** Accepted, 2026-11-05. Amended 2026-11-06 with the results of the first build checks ([Results of the risky checks](#results-of-the-risky-checks)) and two changes found while building (the vault mark, what the page does when a lock event is lost)
+**Date:** 2026-11-05 · **Author:** Ariel Maningas · **Status:** Accepted, 2026-11-05. Amended 2026-11-06 with the results of the first build checks ([Results of the risky checks](#results-of-the-risky-checks)) and two changes found while building (the vault mark, what the page does when a lock event is lost). "Today" and "not yet" below mean November 2026: the screens, their end-to-end tests, the installer and the website have since been built and released; automatic updates have not.
 
 The product side is in the [PRD](../PRD.md); the engine, vault format and security rules are in the
 [design spec](2026-10-07-lockbox-design.md), cited here as "spec 7.3" and so on. This document is what the screens do and
@@ -569,8 +569,7 @@ This is too much to build in one go. Proposed split, to be sized properly before
 
 The last part was split in two on 2026-11-19: the riskiest work is built first, in a
 part of two to three weeks, and the password and vault tasks are the riskiest left. The installer stays a later stage, the
-fifth ([README](../../README.md#what-exists-today)). Stage numbers may shift, and the documents follow when that stage is
-planned.
+fifth, after the core engine, backup and restore, the desktop shell and these screens.
 
 ## Out of scope
 

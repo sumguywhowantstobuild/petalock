@@ -43,7 +43,7 @@ terminals opened before the install need restarting to see `cargo`.
 ### Desktop app (Tauri)
 | Tool | Version | How | Why |
 |---|---|---|---|
-| Tauri CLI | 2.12.4 | `cargo install tauri-cli --version 2.12.4 --locked` | Runs the app against the Vite dev server (`cargo tauri dev`) |
+| Tauri CLI | 2.12.5 | `cargo install tauri-cli --version 2.12.5 --locked` | Runs the app against the Vite dev server (`cargo tauri dev`) |
 | WebView2 Runtime | ships with Windows 11 | — | The web view the app's window draws its screens in |
 
 - **UI dependencies:** `npm ci --ignore-scripts` in `ui/` (no package needs an install script) installs the exact versions in `ui/package-lock.json` (every version in
@@ -69,24 +69,25 @@ terminals opened before the install need restarting to see `cargo`.
 ## Workspace and CI
 - `rust-toolchain.toml` pins Rust 1.99.1 (minimal profile, plus rustfmt and clippy); `cargo` in the repo picks it up
   automatically.
-- Checks to run before every commit: `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings`,
-  `cargo clippy -p petalock-core --locked --all-targets --features test-internals -- -D warnings`,
-  `cargo test --locked`, `cargo test -p petalock-core --locked --features test-internals` (the engine's internal
-  modules and the integration tests that build on them), and for the UI `npm --prefix ui run lint`,
-  `npm --prefix ui test`, `npm --prefix ui run build`, then the release-configuration bridge tests above.
+- Before every commit run `node scripts/check.mjs`: the checks CI runs, the security scan included, except the end-to-end
+  tests, the installer and the site in a real browser.
+  [CONTRIBUTING.md](../CONTRIBUTING.md) lists the checks one by one, in the order they have to run, and the shorter run.
   `Cargo.lock` and `ui/package-lock.json` are committed so builds are repeatable.
 - `.github/workflows/ci.yml` runs the same checks. It installs the pinned toolchain with
   `rustup toolchain install` (newer rustup no longer installs one on `rustup show`), and every GitHub Action is pinned
   to a commit SHA so a moved tag can't change what runs. Node comes from `ui/.node-version` (`actions/setup-node`).
-- CI job `UI: lint, test, build` (`ubuntu-24.04`) runs the three UI checks. The Windows Rust job also builds the UI,
-  runs the release-configuration bridge tests and makes a release build of the app (step `Tauri build`).
+- CI job `UI: lint, test, build` (`ubuntu-24.04`) runs the three UI checks and the shipped-page check. The Windows Rust job
+  also builds the UI, runs the release-configuration bridge tests and makes a release build of the app (step `Tauri
+  build`). The other jobs are the CI plan (which says whether the slow jobs are needed), the security scan, the site in
+  a real browser, the end-to-end tests, the installer and the CI gate, which passes only when every job that had to run passed.
 
 ### Windows file code and the Linux CI run
 - `crates/petalock-core` depends on `windows-sys` 0.61 (Windows only) for safe file moves, disk-space and file-system
   checks. Its `unsafe` is confined to `src/fsio/windows.rs`; the rest of the crate denies `unsafe`.
 - The CI Rust job is a matrix on pinned images (`windows-2025-vs2026`, `ubuntu-24.04`), so the non-Windows file
   code in `src/fsio/portable.rs` is compiled and tested too. Job names are `Rust: format, lint, test (windows)` and
-  `Rust: format, lint, test (linux)`, fixed across image bumps; required-status-check rules on GitHub must match them.
+  `Rust: format, lint, test (linux)`, fixed across image bumps, because the release guard lists every job by name
+  (`CI_JOBS` in `scripts/release-guard.mjs`). GitHub's one required check on `main` is `CI gate`.
   Bump an image by changing only its `os:` value in `.github/workflows/ci.yml`.
 - The desktop app (`crates/petalock-desktop`) is Windows-only, so the Linux run lints and tests
   `--workspace --exclude petalock-desktop` (building it there would need WebKitGTK for nothing).
@@ -117,7 +118,8 @@ the account's email setting, so turn on "Keep my email addresses private" in Git
 - An osv finding we accept for now goes in `osv-scanner.toml` at the repo root (osv-scanner reads it for the
   `Cargo.lock` next to it), as an `[[IgnoredVulns]]` entry with a one-line `reason` and an `ignoreUntil` date. Every
   entry must expire: when the date passes the scan fails again, and the entry is fixed or renewed after a fresh
-  look. Today's entries are Linux-only crates and one compile-time-only crate in Tauri's tree. An npm finding goes
+  look. Today's entries are five Linux-only crates, one compile-time-only crate in Tauri's tree, and chrono, which is
+  marked unmaintained and built for no target. An npm finding goes
   in the `osv-scanner.toml` next to its lockfile instead (osv-scanner reads the file next to each lockfile):
   `ui/osv-scanner.toml` has no entries today; `e2e/osv-scanner.toml` holds css-what and domutils, which only the
   end-to-end tests use, through webdriverio. parse5 is held at its fixed version there by an override in

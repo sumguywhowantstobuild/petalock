@@ -55,20 +55,22 @@ The same checks one by one:
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo clippy -p petalock-core --locked --all-targets --features test-internals -- -D warnings
+node scripts/test-cost-guard.mjs
 cargo test --locked
 cargo test -p petalock-core --locked --features test-internals --test '*'
 npm --prefix ui run lint
 npm --prefix ui run build
 npm --prefix ui test
 cargo test -p petalock-desktop --locked --features custom-protocol --test ipc
+cargo build -p petalock-desktop --release --locked --features custom-protocol
 node --test "scripts/*.test.mjs"
 node scripts/shipped-page-check.mjs
 node scripts/scan.mjs
 ```
 
 Install the UI's dependencies once with `npm ci --ignore-scripts` in `ui/`. The UI's tests come after `npm run build`,
-because one of them reads the built style sheet (it fails, saying to build first, when there is none). The
-`custom-protocol` test run comes after it too, because the app embeds the built UI.
+because some of them read the built page and style sheet (they fail, saying to build first, when there is none). The
+`custom-protocol` test run and the release build come after it too, because the app embeds the built UI.
 
 `node scripts/scan.mjs` runs the security scanners (secrets, risky code, vulnerable dependencies); see
 [docs/SETUP.md](docs/SETUP.md#security-scan) for what it reports and how to handle a finding.
@@ -133,7 +135,8 @@ and, on a PC, only with `PETALOCK_E2E_PC_FREE=1` (they replace what is on your c
 tab); the run says which steps it skipped. The auto-lock step needs a minute with no
 input at the PC and waits up to about four and a half minutes for it; if the PC was in use throughout, that step is
 skipped and says so, and if the PC was quiet for over a minute and the vault did not lock, it fails. On the GitHub job
-a skipped step fails the run and the lock must come within a minute plus 25 seconds. The job (`End-to-end: the real app`)
-is not a required check.
+a skipped step fails the run and the lock must come within a minute plus 25 seconds. The job (`End-to-end: the real
+app (windows)`) has to pass before a merge: the required check, `CI gate`, waits for it, except on a pull request that
+changes only files on the skip list, which doesn't run it.
 `scripts/e2e.test.mjs` tests the runner on temporary folders (part of `node --test "scripts/*.test.mjs"`);
 `e2e/real-app.test.mjs`, run by the script, checks the built app itself.

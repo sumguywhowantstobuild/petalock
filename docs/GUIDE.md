@@ -22,8 +22,11 @@ folder. If Petalock is running, setup asks you to quit it from its icon by the c
 closes Petalock itself. If GitHub shows an error instead of downloading, try the download page's button again in a few
 minutes, or get it from [Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases).
 
-Setup shows what it will do on one screen. Choose Install; to put Petalock in another folder, open Options first. When it
-has finished, you can open Petalock from that screen or from the Start menu.
+Setup shows what it will do on one screen. Choose Install. Petalock always goes in its own folder inside your user
+folder (Programs, in your Local AppData folder); Setup has no folder to choose, which keeps other accounts on the PC
+from changing the program. If Setup stops and says Petalock's folder can't be used, close Petalock and any window
+showing that folder, remove Petalock from Installed apps if it is listed, then run Setup again. When it has finished,
+you can open Petalock from that screen or from the Start menu.
 
 ## Check the file
 
