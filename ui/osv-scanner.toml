@@ -1,7 +1,8 @@
 # Known vulnerabilities in the UI's npm dependencies we accept for now, each with a reason and an expiry date.
 # osv-scanner reads this file for ui/package-lock.json (the root osv-scanner.toml covers Cargo.lock). When a date
 # passes, the scan fails again: re-check the advisory, then fix it or renew the entry with a new date. See
-# docs/SETUP.md "Security scan". scripts/shipped-page-check.mjs proves none of these packages is in the shipped page.
+# docs/SETUP.md "Security scan". scripts/shipped-page-check.mjs proves picomatch, minimatch and tinyglobby are not in
+# the shipped page.
 #
 # No entries today: GHSA-g3hv-75wg-m249 (minimatch 10.2.6 in the lint tools) was fixed by eslint 10.15.0 and
 # typescript-eslint 8.73.0, which take minimatch 11.

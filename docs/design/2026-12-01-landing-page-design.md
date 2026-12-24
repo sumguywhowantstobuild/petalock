@@ -209,9 +209,9 @@ Word for word; the site's tests check them. `·` is the middle dot the site alre
   - The window never holds a vault or file key. The screens talk to Rust through a locked-down bridge: every command is
     checked there, vault and file keys never cross it, and the screens can't hand Rust a file path. Costs: More code at
     the bridge, written once. → How the app is locked down (`#how-the-app-is-locked-down`)
-  - Tested on the real app. Every change runs the tests on Windows and Linux, a security scan, end-to-end tests that drive
-    the release app, and the installer on a fresh test machine. Costs: Slow checks: minutes on every change. → How this
-    is checked (`#how-this-is-checked`)
+  - Tested on the real app. Every change to the app runs the tests on Windows and Linux, a security scan, end-to-end
+    tests that drive the release app, and the installer on a fresh test machine. Costs: Slow checks: minutes on every
+    change. → How this is checked (`#how-this-is-checked`)
   - Honest instead of audited. Before each release the security notes are walked through against the code, and the
     known limits are written down. Costs: It is not an audit, and says so. → Honest limits (`#honest-limits`)
 - **Maker:** Made by Ariel Maningas (the name links to `https://github.com/sumguywhowantstobuild`)

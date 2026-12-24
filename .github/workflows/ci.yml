@@ -143,7 +143,7 @@ jobs:
         run: npm run build
       - name: Test
         run: npm test
-      # ui/osv-scanner.toml accepts advisories in build tools as "never shipped": this proves it on every push.
+      # The build tools whose advisories the scan once accepted must never ship: this proves it on every run.
       - name: Shipped page holds no build-tool code
         run: node ../scripts/shipped-page-check.mjs
       # The scan job runs the scanner tests without the UI installed, so their real-build half skips there: run here, it proves the check can still fail.
@@ -201,8 +201,9 @@ jobs:
       - name: Install UI dependencies
         working-directory: ui
         run: npm ci --ignore-scripts
-      # The download page, guide and not-found page in the runner's Edge: every request same-site, axe at both sizes in
-      # light and dark, the contrast-theme rules (Plan 5 Task 6). Set to fail, not skip, when the driver or axe is missing.
+      # The landing page, the download page, the guide and the not-found page in the runner's Edge: every request
+      # same-site, axe at both sizes in light and dark, the contrast-theme rules. Set to fail, not skip, when the driver
+      # or axe is missing.
       - name: The site in a real browser
         env:
           PETALOCK_SITE_BROWSER: "1"
