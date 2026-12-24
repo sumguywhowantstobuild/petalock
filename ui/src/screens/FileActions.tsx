@@ -344,7 +344,7 @@ const SAVE_CARD = {
 /**
  * 9b outside the Add files panel: the bar, the bytes in words and Cancel, for the Save a copy this vault is working on, or for a batch of
  * files once the person has gone from its panel, once the job has told the page which operation it is (`petalock://job-started`, matched by the
- * request the page sent). Nothing before that, and nothing for Open or Replace file, which have no progress of their own: 4A's "working" words
+ * request the page sent). Nothing before that, and nothing for Open or Replace file, which have no progress of their own: the plain "working" words
  * are all they show. A batch has its bar in the panel while that is on screen (one bar, never two); here it is what can still stop it.
  */
 export function FileJobProgress({ data }: { data: SessionData }) {

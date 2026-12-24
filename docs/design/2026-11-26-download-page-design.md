@@ -1,15 +1,16 @@
-# Download page and guide (Plan 5): design
+# Download page and guide: design
 
-**Date:** 2026-11-26, the picture changed 2026-11-27 · **Author:** Ariel Maningas · **Status:** approved by Ariel,
-2026-11-27; amended 2026-11-28 (the file check made optional,
+**Date:** 2026-11-26, the picture changed 2026-11-27 · **Author:** Ariel Maningas · **Status:** Accepted,
+2026-11-27. Amended 2026-11-28 (the file check made optional,
 [amendment](2026-11-28-optional-file-check-amendment.md))
 
 This is the look and the words of Petalock's public site: the download page, the guide and the not-found page, at
-`https://petalock.arielmaningas.com/`. Plan 5 Task 6 builds it from this document, and its tests pin the words below
+`https://petalock.arielmaningas.com/`. The site is built from this document, and its tests pin the words below
 word for word. The site's security rules (no script, nothing loaded from elsewhere, the exact headers, the release chosen
-by a reviewed change and hashed at build) are in the plan's constraints and are not repeated here, except where they
-shape the look. Tags on decisions: **Ariel** (Ariel decided, with the date), **standard** (common practice for this kind
-of page), **my call** (the author's choice, open to correction at approval).
+by a reviewed change and hashed at build) are kept in `site/_headers` and `scripts/site-build.mjs`, checked by
+`scripts/site.test.mjs`, and are not repeated here, except where they shape the look. Tags on decisions:
+**chosen** (picked from the options drawn, with the date), **standard** (common practice for this kind of page),
+**my call** (the author's choice).
 
 ## Context
 
@@ -19,31 +20,31 @@ It also has to tell them what happens to their vaults when they install, update 
 (KeePassXC, VeraCrypt, Espanso, Bitwarden and Microsoft's SmartScreen page) found that none of them explains Windows'
 warning before the visitor meets it, and only VeraCrypt says to stop when the check fails. This page does both.
 
-The maker, that the file is unsigned and the expected warning come before the button (the plan's decision 1). The check
-after download is optional (Ariel, 2026-11-28, option A; [the amendment](2026-11-28-optional-file-check-amendment.md)).
+The maker, that the file is unsigned and the expected warning come before the button. The check
+after download is optional (2026-11-28; [the amendment](2026-11-28-optional-file-check-amendment.md)).
 
 How the look was chosen (steps 1 to 5 on 2026-11-26, 6 to 8 on 2026-11-27):
 
-1. Three page drafts (plain, steps, branded). **Ariel:** "It looks bland actually... Generic feel."
-2. Ariel sent twelve inspiration images (halftone and dot textures, painterly openings, editorial type, lots of room) and
-   tied them to the name: Petalock's petals as the fine line-work of security printing.
-3. Twelve studies for the opening picture, then the same twelve drawn only from the real logo (**Ariel:** "base it on
-   the current logo"). **Ariel picked study 8, the logo as a halftone print.**
+1. Three page drafts (plain, steps, branded). They looked bland and generic.
+2. Twelve inspiration images (halftone and dot textures, painterly openings, editorial type, lots of room), tied to the
+   name: Petalock's petals as the fine line-work of security printing.
+3. Twelve studies for the opening picture, then the same twelve drawn only from the real logo.
+   **We chose study 8, the logo as a halftone print.**
 4. The whole page in that halftone three ways: V1 blue all the way down, V2 the blue dissolving into cream paper, V3
-   Petalock's app greys with halftone accents. **Ariel picked V2.**
-5. Ariel placed the opening picture with a slider panel: size 500, x +40, y −21, blue area 0, at 1536 wide.
-6. Ariel felt the page and the app didn't go together. The page and the app's lock screen were drawn in each other's
-   colours; Ariel kept the page's blue for the page and the app's own greys for the app (**Ariel:** "I feel like blue
-   is not appropriate to the app itself"), so the two share the drawing, not the colours. The app's side is a dated
+   Petalock's app greys with halftone accents. **We chose V2.**
+5. The opening picture was placed with a slider panel: size 500, x +40, y −21, blue area 0, at 1536 wide.
+6. The page and the app didn't go together. The page and the app's lock screen were drawn in each other's
+   colours; we kept the page's blue for the page and the app's own greys for the app, because blue does not suit the
+   app itself, so the two share the drawing, not the colours. The app's side is a dated
    note in the user interface design (2026-11-05), not here.
 7. The picture's meaning became security printing: fine engraved lines are what makes a banknote hard to copy, where a
-   halftone is how a copier prints (**Ariel:** "I mean more on security printing, like making the forging hard"). Of
-   four richer studies (intaglio, medallion, rainbow, relief), **Ariel picked the intaglio**. A wavy-line band was tried
-   with it and dropped: **Ariel** kept V2's dots ("Can we bring back the old look?").
-8. Ariel placed the new picture with the slider panel: **size 530, x +55, y −30, blue area 0, at 1536 wide**, and
-   approved the set ("I approve it").
+   halftone is how a copier prints (the point is that forging is hard). Of
+   four richer studies (intaglio, medallion, rainbow, relief), **we chose the intaglio**. A wavy-line band was tried
+   with it and dropped: V2's dots stay.
+8. The new picture was placed with the slider panel: **size 530, x +55, y −30, blue area 0, at 1536 wide**, and
+   the set was accepted.
 
-The drawn files are kept with the project's private design notes, like the Plan 4 screens: the picked pages are
+The drawn files are kept with the project's private design notes, like the app's screens: the picked pages are
 `f-download`, `f-guide` and `f-notfound`, each with a `-dark` twin, drawn by `final.mjs`, which takes V2's pages from
 `pages3.mjs` (with `content.mjs`, the draft words) and puts in the picture from `intaglio.mjs`; the board is
 `final.html`. The earlier V2 halftone pages (`h-v2-*`, board `halftone.html`) stay as the record of steps 1 to 5. The
@@ -58,8 +59,8 @@ board. Where this document and the drawings differ, this document wins (the chan
 Petalock's logo engraved, as intaglio on a banknote plate: twenty-six lines of the logo's three-petal rule, each a filled
 ribbon of ink that swells where its petal crests and thins between petals. It is drawn from the same rule as the app's
 mark and icon (three petals round a centre), so the page, the app's lock screen and the icon read as one mark; it is
-the same picture the app's lock and setup screens show from Plan 5 (the user interface design's note of 2026-11-27).
-**Ariel**, 2026-11-27.
+the same picture the app's lock and setup screens show (the user interface design's note of 2026-11-27).
+**chosen** 2026-11-27.
 
 - **How it is drawn** (`intaglio.mjs`): in a 200 by 200 logo box centred at (100, 100), line `i` (0 to 25) follows
   `r = 100 × (0.62 + a × sin(3t + φ))` with `a = 0.16 + 0.156 × i / 25` and `φ = iπ/26`. Each line is a ribbon whose
@@ -77,7 +78,7 @@ the same picture the app's lock and setup screens show from Plan 5 (the user int
 
 The opening is strong blue with the picture engraved in cream. Below it, a dissolve band turns the blue into warm cream
 paper dot by dot, and the page below is printed in blue ink on that paper. Dark mode follows the visitor's Windows or browser setting
-(`prefers-color-scheme`); there is no switch, since a switch would need a script. **Ariel** (V2), 2026-11-26.
+(`prefers-color-scheme`); there is no switch, since a switch would need a script. **chosen** (V2), 2026-11-26.
 
 | Role | Light | Dark | Use |
 |---|---|---|---|
@@ -103,10 +104,10 @@ light and 10.28:1 in dark; on the blue areas it is cream, 7.26:1 on `#1d3fb8` an
 there would vanish). Links in running text are always underlined, so they never rely on colour alone. The picture and
 the band are decorative, and no text sits on the picture's lines at any width. **standard** (AA asks 4.5:1 for text, 3:1 for the focus ring).
 
-**High contrast** (Windows contrast themes, `forced-colors: active`): the picture (drawn inline; if Task 6 picks image
-files, the picture is hidden instead, see [What Task 6 still decides](#what-task-6-still-decides)) switches to the
+**High contrast** (Windows contrast themes, `forced-colors: active`): the picture (drawn inline; as image files
+it would be hidden instead, see [Choices left to the build](#choices-left-to-the-build)) switches to the
 system's text colour on the system's background; the band is hidden, since both of its sides become the system's
-background and a dissolve between them would read as a solid bar (Task 6, 2026-11-27); buttons and cards get a visible
+background and a dissolve between them would read as a solid bar (2026-11-27); buttons and cards get a visible
 system-coloured border, and nothing depends on colour alone (the stop line is also bold and starts with "stop").
 **standard**.
 
@@ -135,11 +136,11 @@ Between 900 and 1180 px wide the headline scales with the window (`clamp(40px, 4
   sideways scrolling at 320 px or wider except inside the code box. **standard**.
 - **The opening, wider than 900 px (from 901):** two columns centred on each other: the words (up to 520 px) and the picture, 64 px
   apart (40 px below 1180 px). The picture fills its column up to 530 px, sits at the column's end and is moved 55 px
-  right and 30 px up from there. Nothing sits under it but the band (blue area 0). **Ariel**, 2026-11-27, placed at 1536
+  right and 30 px up from there. Nothing sits under it but the band (blue area 0). **chosen** 2026-11-27, placed at 1536
   wide; narrower windows shrink it with its column and keep the same nudge. The opening clips sideways only
   (`overflow-x: clip`, which makes no scroll box) whatever the nudge pushes past its edges, so the page never scrolls
-  sideways; the download button sits well inside the opening, so its focus ring is never cut. Task 12 checks the stacked
-  layout at 900 px and the two columns at 901 px, with the button focused.
+  sideways; the download button sits well inside the opening, so its focus ring is never cut. The stacked layout
+  at 900 px and the two columns at 901 px are looked at by hand on the built page, with the button focused.
 - **The opening, 900 px and narrower:** one column; the picture goes under the words, centred, up to 520 px, with no nudge.
   On a phone the download button fills the width.
 - **The band:** 110 px tall, full width, below the opening on the download page only: rows of page-coloured dots, 10 px
@@ -156,7 +157,7 @@ Between 900 and 1180 px wide the headline scales with the window (`clamp(40px, 4
 - **The PowerShell line:** a read-only text box (`<textarea readonly>`, three rows, the line wrapped, Geist Mono, styled
   as the code box), labelled "PowerShell line to check the file" by a visible label. Tab or a click puts you in it,
   Ctrl+A selects just the line and Ctrl+C copies it, by mouse or keyboard alike, with no script and no form. No copy
-  button: it would need a script. **my call**, from the plan's no-script rule; the read-only box is the **standard** way
+  button: it would need a script. **my call**, from the site's no-script rule; the read-only box is the **standard** way
   to make copyable text work by keyboard.
 - **The fingerprint:** folded under "See the fingerprint" (`details`); open, it shows the hash in groups of eight.
 - **No inline styles:** the site's Content Security Policy allows styles only from its own style sheet, so every style
@@ -171,7 +172,7 @@ Between 900 and 1180 px wide the headline scales with the window (`clamp(40px, 4
 2. **The opening:** the preview pill, the headline, the lead line, a short line naming the maker and the warning to
    expect (with a link to the steps), the download button, and under it the version line (with "Release notes") and
    what Windows it needs. The picture beside it (or under it on narrow screens). The maker, that it's unsigned and the
-   expected warning all come before the button (the plan's decision 1). The button downloads the file directly from
+   expected warning all come before the button. The button downloads the file directly from
    GitHub (below); the steps are one link away for those who read first.
 3. **The band.**
 4. **"An early preview, said plainly":** two short columns, Unsigned and Not independently audited.
@@ -184,12 +185,12 @@ Between 900 and 1180 px wide the headline scales with the window (`clamp(40px, 4
 8. **Footer:** the mark and name, links (Release notes, Older versions, Source code, Security policy), the licence line.
 
 **Before the first release:** shown only when `site/release.json` is exactly `{"tag": null}`. A missing, unreadable or
-differently shaped file, or a tag the build can't verify, stops the build with no output, as the plan's release rules
-say, so a broken release choice never publishes an empty page. In this state both download buttons become a plain label,
+differently shaped file, or a tag the build can't verify, stops the build with no output,
+so a broken release choice never publishes an empty page. In this state both download buttons become a plain label,
 "Coming soon", that is not a link; the version line reads "The first preview isn't out yet."; step 2 keeps its words and
 the PowerShell line with `Petalock_<version>_x64-setup.exe` in place of the file name and `<fingerprint>` in place of
 the hash, and says "The fingerprint appears here with the first
-release." Everything else stays. Task 6 adds `coming_soon_only_from_an_explicit_null` beside its refusal tests. **my
+release." Everything else stays. The test `coming_soon_only_from_an_explicit_null` sits beside the refusal tests. **my
 call**: the page can go live before the release without a broken button.
 
 **Where things point:** the download buttons go to the fixed GitHub release address,
@@ -197,7 +198,7 @@ call**: the page can go live before the release without a broken button.
 PowerShell line and the fingerprint come from the release's real installer asset, never typed. Size is the file's bytes
 divided by 1,000,000, one decimal, "MB"; the date is the release's publish date in UTC, as "8 December 2026". The pages
 are `/` (download), `/guide/` (guide) and `/404.html`. Help in the app opens only the one fixed address
-`https://petalock.arielmaningas.com/guide/` (Task 8); the section anchors (`/guide/#uninstall` and so on) are for the
+`https://petalock.arielmaningas.com/guide/`; the section anchors (`/guide/#uninstall` and so on) are for the
 download page's own links.
 
 ### Guide page
@@ -210,8 +211,8 @@ line under "Guide" is up to 560 px wide. Below 1024 px the picture is not drawn 
 that line (checked at 641 and 820 px); from 1024 px they clear. The words come first, and the download page's opening
 still shows the logo at every width. **my call**, 2026-11-27. Below it,
 on the paper: a list of sections on the left that stays in view while reading ("On this page"), the sections on the
-right. At 900 px and narrower the list goes above the sections. The guide's full words are written in Task 6 from `docs/GUIDE.md`
-and reviewed with that task (high risk, so an independent review reads them before they ship); the check and deletion
+right. At 900 px and narrower the list goes above the sections. The guide's full words are written from `docs/GUIDE.md`,
+and an independent review reads them before they ship; the check and deletion
 steps are word for word the ones below. Its sections, in this order, each with an anchor (`#install`,
 `#delete-a-vault` and so on), after a short opening (below) that gives the preview disclosure, the official sources and
 the tested Windows version before any install instruction, and what each must say:
@@ -224,7 +225,7 @@ the tested Windows version before any install instruction, and what each must sa
 | Internet and WebView2 | Setup goes online only when WebView2 is missing, to get it from Microsoft. Microsoft installs a shared WebView2 Runtime that other apps use too; Petalock's uninstall leaves it installed. If setup's download fails, install Microsoft's official "Evergreen Standalone" WebView2 Runtime from Microsoft's website, then run setup again. What the WebView2 installer itself changes on the PC is Microsoft's, not Petalock's. |
 | Update | Install over the old version; what stays; no automatic updates (below). |
 | Uninstall | Where to find it in Settings; the program and the copies of opened files go, vaults stay; if the uninstaller says some opened copies are still in use or could not be removed, close whatever holds them, then choose Retry (Cancel leaves Petalock installed, and some copies may already be gone); what the "Delete the application data" box removes and what stays. Before the uninstall steps (Petalock is needed for both): note where your vaults are (new vaults default to `%USERPROFILE%\Petalock Vaults\`, others stay where they were made) and finish any restore in progress. After a successful uninstall, as an optional removal of Petalock's own records (not a promise of "no trace"): delete `%LOCALAPPDATA%\Petalock`, which holds the settings, the vault list and the restore and output records, never the vaults; if the deleted folder appears in the Recycle Bin, select that entry only and delete it permanently (never "empty" the bin). |
-| Going back | Older versions on the releases list, with the caution below; each release lists its own installer and its own fingerprint (its `.sha256` file), so checking an older version downloaded from Petalock's GitHub releases is optional, and a copy from anywhere else must match that release's own fingerprint before it is opened, never a checksum that came with the copy, and not the page's (amendment 2026-11-28, review finding 5 and the re-check). |
+| Going back | Older versions on the releases list, with the caution below; each release lists its own installer and its own fingerprint (its `.sha256` file), so checking an older version downloaded from Petalock's GitHub releases is optional, and a copy from anywhere else must match that release's own fingerprint before it is opened, never a checksum that came with the copy, and not the page's (amendment 2026-11-28). |
 | Delete a vault | The words below. |
 | If Petalock won't start | Restart, look for the icon by the clock, check WebView2 is installed; the vaults stay safe in their folders. |
 
@@ -239,7 +240,7 @@ download page and the guide. It also tells people where the only real downloads 
 Amended 2026-11-28: the file check is optional; where the blocks below and
 [the amendment](2026-11-28-optional-file-check-amendment.md) differ, the amendment wins.
 
-These are final once approved; Task 6's `pages_say_what_the_design_says` checks them word for word. Version, size, date
+These are final; the test `pages_say_what_the_design_says` checks them word for word. Version, size, date
 and fingerprint are filled from the real release at build; `0.1.0` and the rest are examples.
 
 **How to read this list:** a " / " separates sentences or blocks shown one after another and is not shown itself. The
@@ -312,7 +313,7 @@ may use either.
 - Deleting a vault on purpose: Petalock can't delete a vault for you yet. First note the vault's exact folder (in
   Petalock, choose Show in File Explorer). If you might want the vault back, make sure you have a tested backup you can
   restore. Then remove it from the list in Petalock, then delete that folder in File Explorer. / Link: Step by step in
-  the guide. (Reordered after the Task 6 review, 2026-11-27, to match the guide; the tested backup restored in the
+  the guide. (Reordered 2026-11-27 to match the guide; the tested backup restored in the
   corrections.)
 
 **What you need:** Windows 11, 64-bit. Windows 10 (64-bit) should work but hasn't been tested. / Setup needs the
@@ -357,8 +358,8 @@ that, cancel.
 might want the vault back, make sure you have a tested backup you can restore. Then remove the vault from Petalock's
 list, then delete that folder in File Explorer. It usually goes to the Recycle Bin; a very large folder or some drives
 delete it for good, so if Windows says it will delete it permanently and you didn't expect that, cancel. If the deleted
-folder appears in the Recycle Bin, you can select that entry only and delete it permanently. (Changed after the Task 6
-review, 2026-11-27: the folder is noted before the list entry goes, the Recycle Bin is not promised, and the bin is
+folder appears in the Recycle Bin, you can select that entry only and delete it permanently. (Changed
+2026-11-27: the folder is noted before the list entry goes, the Recycle Bin is not promised, and the bin is
 never "emptied", which would delete unrelated files.)
 
 **Guide: opening (before Install):** Petalock is an early preview: it is unsigned and has not been independently
@@ -379,24 +380,24 @@ check above, choose More info, then Run anyway, for that screen only. / Smart Ap
 Download Petalock only from this site or its GitHub releases. / Buttons: Go to the download page · Read the guide
 
 **Links:** Release notes → the chosen release's page on GitHub; Older versions → the releases list; Source code → the
-repository; Security policy → `SECURITY.md` on GitHub. Task 6's `every_link_resolves` checks each.
+repository; Security policy → `SECURITY.md` on GitHub. The test `every_link_resolves` checks each.
 
 ## Changes from the drawings
 
 The drawings carried draft words and a few gaps; this document changes them as follows.
 
-- **The file check is optional** (amendment 2026-11-28, option A): the opening's link, step 2's title and first line,
+- **The file check is optional** (amendment 2026-11-28): the opening's link, step 2's title and first line,
   step 3's order and conditions and the guide's warnings follow
   [the amendment](2026-11-28-optional-file-check-amendment.md), which wins over the drawings and the original word list.
 
-- **The picture on the guide and not-found pages:** Ariel approved the engraved picture on the download page; the guide
+- **The picture on the guide and not-found pages:** the engraved picture was accepted on the download page; the guide
   header and the not-found page take the same picture, placed and weighted as described above, drawn in `final.mjs`
   for this document (the V2 drawings had the halftone there). **my call**.
-- **What Windows it needs:** the drawings said "Windows 10 or 11, 64-bit". Only Windows 11 is tested (the plan's
-  platform rule), so the page says Windows 11 and that Windows 10 is expected to work but untested. **standard**.
+- **What Windows it needs:** the drawings said "Windows 10 or 11, 64-bit". Only Windows 11 is tested,
+  so the page says Windows 11 and that Windows 10 is expected to work but untested. **standard**.
 - **Where to get it:** added the official address and the GitHub repository in words to step 1; the drawings had a
-  source line only on the not-found page. **standard** (Task 6's tests look for an official-source line).
-- **The maker and the warning before the button:** a line above the opening's button, as the plan's decision 1 asks.
+  source line only on the not-found page. **standard** (the tests look for an official-source line).
+- **The maker and the warning before the button:** a line above the opening's button.
 - **The PowerShell line's file:** added the line about another folder or a renamed file; the command assumes Downloads.
   **my call**.
 - **Smart App Control:** where it is on, there is no Run anyway; step 3 and the guide say so without telling people to
@@ -408,8 +409,8 @@ The drawings carried draft words and a few gaps; this document changes them as f
   Bin until it is emptied). **standard**.
 - **The PowerShell line's box:** a read-only text box instead of a selectable code block, so keyboard users can copy
   it too. **standard**.
-- **Updating and "not offered yet":** no automatic updates, signatures or package managers, said on the page as the
-  plan's practice line asks; and what happens when a release is withdrawn. **standard**.
+- **Updating and "not offered yet":** no automatic updates, signatures or package managers, said on the
+  page; and what happens when a release is withdrawn. **standard**.
 - **Going back:** worded as untested (no test installs an older version over a newer one) with a backup first.
   **standard**.
 - **No absolute claims:** "keeps everything on your PC" and "never goes online" became what is true (opened files are
@@ -418,18 +419,19 @@ The drawings carried draft words and a few gaps; this document changes them as f
   **standard**.
 - **Release notes beside the version:** added to the version line in the opening; the drawings had it only in the
   footer. **my call**.
-- **Before the first release:** the "Coming soon" state is new (Task 6 builds the page before the release exists).
+- **Before the first release:** the "Coming soon" state is new (the page is built before the release exists).
 - **High contrast:** the drawings had no `forced-colors` rules; added above. **standard**.
 - **The fingerprint's spoken form:** the drawings put the whole hash in an `aria-label` on a plain `span`, which screen
   readers don't reliably read. The groups stay as visible text, read as they are. **standard**.
 
-## What Task 6 still decides
+## Choices left to the build
 
-Decided in Task 6: the picture is drawn inline on each page (it follows the high-contrast rule above); the second point
-is still for Task 13. The choice as it was written:
+Decided in the build: the picture is drawn inline on each page (it follows the high-contrast rule above). The second
+point belongs to the walk-through of each release ([RELEASING.md](../../RELEASING.md), step 10). The choice as it was
+written:
 
 - **The picture's weight:** drawn inline as `intaglio.mjs` writes it (two decimals, a point every 1.5°), the picture
-  is about 164 KB of SVG on each of the three pages. Task 6 may round to fewer decimals or sample less often if the
+  is about 164 KB of SVG on each of the three pages. The build may round to fewer decimals or sample less often if the
   picture looks the same at 1536 wide, and chooses between inline SVG and a same-site SVG file (`img-src
   'self'` allows it). A file can't take the page's colour variables, and the site's security header would block a
   `<style>` inside it, so the file route means a light and a dark file for each page in a `picture` element, coloured
@@ -437,16 +439,16 @@ is still for Task 13. The choice as it was written:
   serve all three); a Windows contrast theme doesn't recolour images, so there the picture is hidden (it is
   decorative). Inline, the picture follows the high-contrast rule above. Either way it must look as drawn in both
   themes.
-- **The real warnings' wording** is confirmed on a real run in Task 13; the page's words already allow for differences.
+- **The real warnings' wording** is confirmed in that walk-through; the page's words already allow for differences.
 
 ## Testing
 
-Task 6 owns the tests (its section in the plan): the words above checked word for word, every link, nothing loaded from
+The site's tests cover: the words above checked word for word, every link, nothing loaded from
 elsewhere, the exact headers, and the axe check on each page at 1280×800 and 390×844, light and dark, with its skipped
-count recorded. Task 12 compares the built pages with the drawings named above, at those widths and at 1536 wide (where
-Ariel placed the picture), and in a Windows contrast theme.
+count recorded. By hand, not by a test, the built pages are compared with the drawings named above, at those widths and
+at 1536 wide (where the picture was placed), and in a Windows contrast theme.
 
 ## Out of scope
 
-The portfolio site, a logo change, real vault data in screenshots, the installer's own look (parked from Task 1),
+The portfolio site, a logo change, real vault data in screenshots, the installer's own look (left for later),
 visitor counts, forms, translations and a blog.

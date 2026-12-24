@@ -63,7 +63,7 @@ test("different_points_draw_different_lines", () => {
 
 test("marks_are_drawn_finely_enough_to_look_smooth", () => {
   // At nine points a petal spans 40 degrees; drawn a point every 3 degrees its corners showed at the lock screen's size
-  // (Ariel, 2026-11-19). Every line has a point at least every degree.
+  // (seen 2026-11-19). Every line has a point at least every degree.
   const { container } = render(<VaultMark points={9} />);
   const d = container.querySelector("path")?.getAttribute("d") ?? "";
   const lines = d.split("M").slice(1);

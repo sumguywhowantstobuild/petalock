@@ -158,7 +158,7 @@ function Notice({ ask }: { ask: Exclude<RestoreAsk, { ask: "finished" }> }) {
 /**
  * Ask 8: a vault listed with `details_damaged` (its two copies of its details are both unreadable), so no password can open it. Shown by the lock screen in place of its password box. Restore a
  * backup begins a restore for that vault (the backup unpacks in a new folder beside the damaged one, which is left alone); Back is the lock screen again. Beside Back are Show in Explorer
- * and Remove from this list (Task 9): a refusal of Show is said in this screen's own error line, and `onRemoved` is what the screen's host does once the vault is off the list.
+ * and Remove from this list: a refusal of Show is said in this screen's own error line, and `onRemoved` is what the screen's host does once the vault is off the list.
  */
 export function DamagedVaultAsk({ entry, onBack, onRemoved }: { entry: VaultEntry; onBack: () => void; onRemoved: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);

@@ -1,4 +1,4 @@
-// The site's pictures, drawn from their rules (Plan 5, Task 6; the approved design, "The opening picture" and "The band"):
+// The site's pictures, drawn from their rules (the approved design, "The opening picture" and "The band"):
 // the engraved logo, the dissolve band, and the small solid mark. Each function returns SVG markup for the build to put
 // inline into the pages; the colours come from the style sheet (`fill` and `stroke` there), so one drawing serves the
 // light and the dark theme and the Windows contrast themes recolour it.

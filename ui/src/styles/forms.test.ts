@@ -1,4 +1,4 @@
-// jsdom draws nothing, so a form row's spacing is read from the style sheet (found on the real window in Plan 4A's by-eye check:
+// jsdom draws nothing, so a form row's spacing is read from the style sheet (found by eye on the real window:
 // the Password row lined its label and Generate up by their feet with no gap, so the pill sat on the box below it).
 import { expect, test } from "vitest";
 import { readBeside } from "../testing/files";
@@ -21,7 +21,7 @@ test("a_label_with_a_button_beside_it_sits_as_drawn_above_its_box", () => {
 });
 
 test("the_backup_note_on_the_password_forms_is_a_soft_box_as_drawn", () => {
-  // 27a draws the backup sentence and the limit as one paragraph of ordinary weight in a soft box (4C Task 13, V8); high contrast gives it an edge.
+  // 27a draws the backup sentence and the limit as one paragraph of ordinary weight in a soft box; high contrast gives it an edge.
   const note = declarationsFor(".caveat");
   expect(note).toMatch(/background: var\(--well\);/);
   expect(note).toMatch(/border: 1px solid transparent;/);
@@ -30,7 +30,7 @@ test("the_backup_note_on_the_password_forms_is_a_soft_box_as_drawn", () => {
 });
 
 test("the_recovery_key_sits_in_a_soft_grey_box_as_drawn", () => {
-  // Found at stage 7 (21c): the key was in a white box with a dark edge; drawn as a soft grey box with a hairline round it.
+  // Found on the real window (21c): the key was in a white box with a dark edge; drawn as a soft grey box with a hairline round it.
   const box = declarationsFor(".fu-key");
   expect(box).toMatch(/background: var\(--well\);/);
   expect(box).toMatch(/box-shadow: inset 0 0 0 1px var\(--line\);/);
@@ -49,7 +49,7 @@ test("a_password_rule_that_is_met_in_a_panel_shows_its_check_mark_in_the_vaults_
 });
 
 test("the_box_for_a_key_value_with_line_breaks_has_one_fixed_height_and_its_lines_cannot_be_selected", () => {
-  // Task 10a: hidden or shown, the box is the same size, so how tall it looks never tells how many lines the value has; it scrolls instead of
+  // Hidden or shown, the box is the same size, so how tall it looks never tells how many lines the value has; it scrolls instead of
   // growing. Its lines are not selectable (a native copy would skip the clipboard's marks, timer and clearing).
   const box = declarationsFor(".finp.kbox");
   expect(box).toMatch(/(^| )height: \d+px;/);
@@ -60,8 +60,8 @@ test("the_box_for_a_key_value_with_line_breaks_has_one_fixed_height_and_its_line
 });
 
 test("a_list_in_a_settings_row_is_filled_with_no_edge_at_its_own_width_as_drawn", () => {
-  // As 31a draws it: filled with the quiet pill's shade, no edge, as wide as its words. The review found the older outlined
-  // rule for the row's wrapper still reaching the list and winning, so that rule is gone and the list has its own class.
+  // As 31a draws it: filled with the quiet pill's shade, no edge, as wide as its words. The older outlined
+  // rule for the row's wrapper was still reaching the list and winning, so that rule is gone and the list has its own class.
   const list = declarationsFor(".ssort.sfill");
   expect(list).toMatch(/background: rgba\(var\(--sh\), 0\.07\);/);
   expect(list).toMatch(/box-shadow: none;/);
@@ -71,7 +71,7 @@ test("a_list_in_a_settings_row_is_filled_with_no_edge_at_its_own_width_as_drawn"
 });
 
 test("a_settings_row_too_narrow_for_its_keys_puts_them_under_its_words", () => {
-  // Found at stage 7 at 1093 by 534: the save shortcut's words were squeezed into a column about 85px wide beside the key
+  // Found on the real window at 1093 by 534: the save shortcut's words were squeezed into a column about 85px wide beside the key
   // and its pill. The words keep a floor, so in a narrow panel the key and pill drop to the line under them, at the right.
   expect(declarationsFor(".swords:has(+ .skeys)")).toMatch(/flex: 1 1 112px;/);
   expect(declarationsFor(".skeys")).toMatch(/margin-left: auto;/);

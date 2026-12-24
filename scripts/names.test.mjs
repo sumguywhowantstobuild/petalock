@@ -1,4 +1,4 @@
-// Plan 5, Task 0e, `no_lockbox_outside_the_format_labels`: the product, its code and its repository are Petalock. The old
+// `no_lockbox_outside_the_format_labels`: the product, its code and its repository are Petalock. The old
 // name Lockbox is left only where changing it would break something or rewrite history, each listed below with the reason:
 // the vault and backup format labels (inside every vault and backup ever made), the old backup extension (which opens
 // once renamed), the dated design notes and links to them, and two lines of SECURITY.md about a test run while the app

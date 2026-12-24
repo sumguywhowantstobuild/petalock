@@ -1,4 +1,4 @@
-// Plan 4B Task 9's screens: moving to a new computer (26a to 26c), from the first screen's second link. Every case runs through the real App against the
+// Tests of these screens: moving to a new computer (26a to 26c), from the first screen's second link. Every case runs through the real App against the
 // pretend shell, with no vault listed to begin with.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -288,7 +288,7 @@ test("a_folder_in_a_cloud_folder_asks_and_cancel_goes_back_to_what_do_you_have",
   shell.cloudNext();
   press("A vault folder");
   await heading("This folder is synced to the cloud");
-  // Stage 7's S1: the safe answer has the focus, and the step's own heading focus doesn't take it back.
+  // The safe answer has the focus, and the step's own heading focus doesn't take it back.
   await waitFor(() => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose another" }));
   });

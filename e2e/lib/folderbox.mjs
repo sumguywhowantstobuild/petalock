@@ -1,6 +1,6 @@
 // Answers the native "choose a folder" box of the first-time setup. WebDriver cannot reach a Windows file box, so
 // `folderbox.ps1` finds it (by its title and by the process that owns it), moves it off the screen and answers it by
-// window messages, the way the hands-on tools do. The folder is checked first: it must be one the run made, never the
+// window messages. The folder is checked first: it must be one the run made, never the
 // default vault folder or anything inside the app's own folders.
 
 import { spawn } from "node:child_process";

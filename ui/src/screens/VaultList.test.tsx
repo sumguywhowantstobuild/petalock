@@ -1,6 +1,6 @@
-// Plan 4C Task 9's screens: Remove from list and Show in Explorer on the vault menu (18a, 18g), the unavailable vault's row and box (Try again, Remove), Add existing vault
+// Tests of these screens: Remove from list and Show in Explorer on the vault menu (18a, 18g), the unavailable vault's row and box (Try again, Remove), Add existing vault
 // folder and the unavailable rows on the lock screen (30a, 30b), and Show and Remove on a locked vault's unlock step and on Ask 8. Every case runs through the real App
-// against the pretend shell, as a person reaches it. The words are the design's (18g, 30a, 30b) and the session's (the rest, for Ariel to change), so each test holds them
+// against the pretend shell, as a person reaches it. The words are the design's (18g, 30a, 30b) and the screens' own (the rest), so each test holds them
 // as literals: a refusal shown as raw text, or as other words, fails. A made-up value carries `MU-`.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -664,7 +664,7 @@ test("a_list_that_cannot_be_read_on_try_again_says_so_in_words", async () => {
   expect(document.body.textContent).not.toContain("SENTINEL");
 });
 
-// ---- 30b's row says the vault's name (Task 9b) ----
+// ---- 30b's row says the vault's name ----
 
 /** The declarations of the rule written as exactly `selector { ... }` in the stylesheet (comments already taken out), as a map; `null` when there is no such rule. */
 function declarations(selector: string): Map<string, string> | null {
@@ -1059,7 +1059,7 @@ test("ask_8_from_the_lock_screen_offers_show_and_remove", async () => {
 });
 
 test("ask_8_says_the_kept_name_of_a_named_vault_whose_details_are_damaged", async () => {
-  // The list kept the name (Task 9b): Ask 8's row, its actions and the Remove confirmation say it, not the nameless words.
+  // The list kept the name: Ask 8's row, its actions and the Remove confirmation say it, not the nameless words.
   await lockScreen([vault(9, "Home", { detailsDamaged: true }), vault(7, "My vault")]);
   const list = shell.listIdentity();
   expect(screen.queryByText("A vault that can't be read")).toBeNull();
@@ -1142,7 +1142,7 @@ test("vault_list_screens_have_no_axe_violations", async () => {
   });
 });
 
-// ---- Plan 4C Task 13b: the vault menu and the unlock step as drawn ----
+// ---- The vault menu and the unlock step as drawn ----
 
 test("the_vault_menu_rows_carry_each_vaults_mark_and_whether_it_is_open", async () => {
   await unlocked([vault(7, "My vault"), vault(8, "Home"), vault(9, "Away", { available: false })]);
@@ -1179,7 +1179,7 @@ test("the_vault_menu_and_its_boxes_open_beside_the_vault_strip", async () => {
   expect((await findRemoveBox()).getAttribute("data-align")).toBe("start");
   pressIn(removeBox(), "Cancel");
   await boxGone();
-  // The unavailable vault's box (Task 9) opens in the same place.
+  // The unavailable vault's box opens in the same place.
   cleanup();
   resetStoreForTests();
   invoke.mockReset();
@@ -1194,7 +1194,7 @@ test("the_vault_menu_and_its_boxes_open_beside_the_vault_strip", async () => {
 test("the_unlock_step_has_forgot_password_for_its_vault", async () => {
   await unlocked([vault(7, "My vault"), vault(8, "Home")]);
   await toTheStepOf("Home");
-  // Design task 1: "Forgot password?" goes to task 28, here as on the lock screen, for the vault the step is for.
+  // "Forgot password?" goes to the forgot-password steps (28a), here as on the lock screen, for the vault the step is for.
   fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
   await screen.findByRole("heading", { level: 1, name: "Forgot password?" });
   expect(screen.getByText("Type the recovery key you saved for Home.")).toBeTruthy();

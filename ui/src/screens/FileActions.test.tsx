@@ -1,5 +1,5 @@
-// Task 19's screens: open, save a copy and replace a stored file (10a to 10f), attach one file to a login, key or note and add one
-// as an item (9a to 9d, one file at a time until 4B), the app's question about opened copies a lock could not remove (10e), and
+// Tests of these screens: open, save a copy and replace a stored file (10a to 10f), attach one file to a login, key or note and add one
+// as an item (9a to 9d, here with one file; many at once are in AddFiles.test.tsx), the app's question about opened copies a lock could not remove (10e), and
 // search finding an attached file by its name (9g). Every answer that arrives after the person has moved on, and every lock, is
 // tested: nothing late takes a panel, shows a result or acts on another item.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -608,7 +608,7 @@ test("adding_says_the_original_is_still_unprotected", async () => {
   expect(shell.fileOps).toHaveLength(2);
 });
 
-// 4A's marker of "one file at a time" is gone with this task's own tests (`AddFiles.test.tsx`): the picker takes many, the page lists them.
+// The picker takes many files and the page lists them (tested in `AddFiles.test.tsx`).
 // What stays true is the menu's entries, and that nothing can be dropped onto the window.
 test("the_add_menu_keeps_its_entries_and_there_is_no_drop_zone", async () => {
   await unlocked();
@@ -1193,9 +1193,9 @@ test("a_cloud_yes_answered_after_moving_on_leaves_the_panel_alone", async () => 
   expect(screen.getByRole("complementary", { name: "Rotation steps" })).toBe(other);
 });
 
-// ---- The fix round: answers that arrive out of order ----
+// ---- Answers that arrive out of order ----
 
-// (4A's "refresh answers in reverse order" test attached two files while the first refresh had no answer. With the Add files panel between the
+// (An earlier "refresh answers in reverse order" test attached two files while the first refresh had no answer. With the Add files panel between the
 // two, the item's panel is loading until its answer comes and has no Attach button, so that overlap can no longer happen; Replace file, the other
 // user of that refresh, is one at a time as well.)
 
@@ -1377,7 +1377,7 @@ test("file_buttons_carry_no_name_in_a_title_or_url", async () => {
   expect(document.querySelector("[href], [src]")).toBeNull();
 });
 
-// ---- Plan 4B Task 2: real progress and a Cancel for one file ----
+// ---- Real progress and a Cancel for one file ----
 
 const GB = 1024 ** 3;
 const KEEP_OPEN = "Keep the laptop open. Windows locking or sleeping cancels this, and files not finished aren't added.";
@@ -1580,7 +1580,7 @@ function spokenPlace(): HTMLElement {
   return place;
 }
 
-// Fix round, review finding 2: the start and the end of a job are spoken through the page's one region that is on the page before and after
+// The start and the end of a job are spoken through the page's one region that is on the page before and after
 // them, never through a region that mounts with its text or goes with the card.
 test("a_jobs_start_and_end_are_spoken_in_the_region_that_stays_on_the_page", async () => {
   await unlocked();
@@ -1633,7 +1633,7 @@ test("a_stopped_save_is_spoken_in_the_same_place", async () => {
   });
 });
 
-// Session finding S1: focus that was on Cancel does not fall to the page when the card goes.
+// Focus that was on Cancel does not fall to the page when the card goes.
 test("focus_goes_to_the_result_message_when_the_card_with_focus_goes", async () => {
   await unlocked();
   const panel = await select("Client contract");
@@ -1699,7 +1699,7 @@ test("focus_in_a_card_inside_the_search_goes_back_to_the_search_box", async () =
   });
 });
 
-// Session finding S2: beside a card that already says the Windows part, the auto-lock note says only its own sentence.
+// Beside a card that already says the Windows part, the auto-lock note says only its own sentence.
 test("the_auto_lock_note_does_not_repeat_the_windows_warning_beside_a_card", async () => {
   await unlocked();
   const release = shell.holdFiles();

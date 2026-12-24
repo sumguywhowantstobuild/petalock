@@ -68,7 +68,7 @@ test("items_list_after_unlock", async () => {
   // A login's row shows its username, a file's its name and size, and which folder each is in.
   expect(within(list).getByText("admin@example.com")).toBeTruthy();
   expect(within(list).getByText("contract-demo.pdf · 96 KB")).toBeTruthy();
-  // Add is in the toolbar (Task 11), with the kind and sort lists beside the filter (Task 15).
+  // Add is in the toolbar, with the kind and sort lists beside the filter.
   expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "Show only one kind" }).textContent).toBe("All kinds");
   expect(screen.getByRole("combobox", { name: "Sort" }).textContent).toBe("Kind");
@@ -92,7 +92,7 @@ test("selecting_shows_details_with_password_hidden", async () => {
   expect(within(panel).getByText("Login · Agency support agent · changed 2 days ago")).toBeTruthy();
   expect(await within(panel).findByText("admin@example.com")).toBeTruthy();
   expect(within(panel).getByText("support.example.com")).toBeTruthy();
-  // The password is hidden until Reveal (Task 12), and the shell was never asked for it before.
+  // The password is hidden until Reveal, and the shell was never asked for it before.
   const password = within(panel).getByText("Password").closest("div");
   expect(password?.textContent).toContain("••••");
   expect(within(panel).getByRole("button", { name: "Reveal" })).toBeTruthy();
@@ -104,7 +104,7 @@ test("selecting_shows_details_with_password_hidden", async () => {
     generation: live?.generation,
     id: itemId(1),
   });
-  // Edit is here (Task 13), and Move and Move to trash (Task 14), and Attach files (Task 19, many at once from 4B's Task 10). The one Open is the
+  // Edit is here, and Move and Move to trash, and Attach files (many at once). The one Open is the
   // website's, through `open_url`: this login has no stored file.
   expect(within(panel).getByRole("button", { name: "Edit" })).toBeTruthy();
   expect(within(panel).getByRole("button", { name: "Move" })).toBeTruthy();
@@ -170,7 +170,7 @@ test("copy_calls_copy_field_and_shows_clear_time", async () => {
   expect(screen.queryByRole("status")?.textContent ?? "").not.toContain("Password copied");
 });
 
-// Stage 7 (2026-11-13, the group 2 walk): the approved 2c has Clear now on the copy message. It asks the shell, which clears only
+// Found on the real window, 2026-11-13: the approved 2c has Clear now on the copy message. It asks the shell, which clears only
 // Petalock's own copy, and the message says what it found in place of the countdown.
 test("clear_now_on_the_copy_message_says_what_the_shell_found", async () => {
   await unlocked();
@@ -205,7 +205,7 @@ test("clear_now_pressed_from_the_keyboard_gives_focus_back_to_the_list", async (
   expect(screen.getByRole("main").contains(document.activeElement)).toBe(true);
 });
 
-// PR 6 review: a message whose time runs out while one of its buttons has focus gives focus back to the list, so the next Tab goes
+// A message whose time runs out while one of its buttons has focus gives focus back to the list, so the next Tab goes
 // on from there instead of starting over at the top of the page.
 test("a_copy_message_that_times_out_with_focus_on_clear_now_gives_focus_back_to_the_list", async () => {
   await unlocked();
@@ -459,7 +459,7 @@ test("an_empty_vault_says_so", async () => {
   expect(
     screen.getByText("What to do first: add a login, or a key, a note or a file. Once it holds things you'd miss, make a backup from Settings."),
   ).toBeTruthy();
-  // Add is right there too (Task 12): the kinds that can be made, and Help (`Help.test.tsx`).
+  // Add is right there too: the kinds that can be made, and Help (`Help.test.tsx`).
   const list = screen.getByRole("main").querySelector<HTMLElement>(".lscroll");
   expect(list).not.toBeNull();
   expect(within(list as HTMLElement).getAllByRole("button").map((button) => button.textContent)).toEqual(["Login", "Key", "Note", "File", "Paste a .env", "Help"]);

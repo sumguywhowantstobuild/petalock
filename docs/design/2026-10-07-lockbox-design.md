@@ -2,7 +2,7 @@
 
 > 2026-11-25: the product is now Petalock; decisions below keep their original wording. The vault and backup format labels (`lockbox/header` and the others) keep the old name on purpose, so every existing vault and backup still opens.
 
-**Date:** 2026-10-07 · **Author:** Ariel Maningas · **Status:** revision 7 (2026-11-05, the [user interface design](2026-11-05-user-interface-design.md); revision 6 was Plan 3's decisions, 2026-10-27). What revision 7 adds is designed, and comes with Plan 4's build; 7.2 and 7.3 carry the results of Plan 4's first checks (2026-11-06). 5.2 shows the recovery secret as 24 words (2026-11-06, Ariel; the derivation and the vault format are unchanged).
+**Date:** 2026-10-07 · **Author:** Ariel Maningas · **Status:** Accepted; revision 7 (2026-11-05, the [user interface design](2026-11-05-user-interface-design.md); revision 6 was the desktop shell's decisions, 2026-10-27). What revision 7 adds is designed, and comes with the user interface's build; 7.2 and 7.3 carry the results of that build's first checks (2026-11-06). 5.2 shows the recovery secret as 24 words (2026-11-06; the derivation and the vault format are unchanged).
 
 ## 1. Purpose
 
@@ -23,9 +23,9 @@ Moved to [docs/PRD.md](../PRD.md#purpose).
 A release counts as reviewed only when all of these hold, and the README says which apply:
 1. All tests pass in CI, including the security tests in section 9.
 2. The security scan (gitleaks, semgrep, osv-scanner) is clean or each finding is triaged in writing.
-3. Every change was merged through a pull request with a Greptile review and Ariel's approval.
+3. Every change was merged through a pull request with a Greptile review and the owner's approval.
 4. Before each release, a written walk-through of `SECURITY.md` against the code, checking every requirement R1–R7,
-   signed off by Ariel.
+   signed off by the owner.
 5. The README states plainly that Lockbox has **not been independently audited** (unless that changes).
 
 Scans and passing tests alone do not make it "secure"; they are evidence for the claims above.
@@ -146,7 +146,7 @@ Recovery secret ─► HKDF-SHA256 ────► recovery key ──┘  ─�
 - **Recovery secret:** 256 random bits, shown as 24 numbered words from the BIP39 English word list (2,048 words, the
   list crypto wallets use): the secret plus an 8-bit checksum (the first 8 bits of SHA-256 of the secret), cut into 24
   pieces of 11 bits, one word each. This is BIP39's encoding of the secret only; BIP39's seed step (PBKDF2) isn't used,
-  so the key below is derived exactly as before. (Ariel, 2026-11-06: the earlier 52 characters in 13 groups were
+  so the key below is derived exactly as before. (Since 2026-11-06: the earlier 52 characters in 13 groups were
   confusing to write down.)
   - **Reading it back:** the text is lowercased with ASCII rules only (no Unicode folding). Separators are any run of
     spaces, tabs, line breaks, commas or periods. A token of only digits, or digits followed by `.` or `)`, is a word
@@ -191,7 +191,7 @@ Recovery secret ─► HKDF-SHA256 ────► recovery key ──┘  ─�
   recover the vault key, and that key decrypts **current and future data too**, if they ever get copies of the newer
   items and blobs. Full revocation needs **Rotate vault key** (v1.1).
 - **The current password is asked again.** Changing the password, making a new recovery key and exporting a vault to a
-  readable file (plan 4D) from an open vault check
+  readable file from an open vault check
   the current password in the same call that writes, so an unlocked, unattended PC cannot do either without it; a wrong
   password changes nothing. This is a delay, not protection against malware (5.6), and there is no lockout. The one
   exception is the step that makes a recovery key nobody has confirmed (a new vault's, or one found unconfirmed at
@@ -205,7 +205,7 @@ Recovery secret ─► HKDF-SHA256 ────► recovery key ──┘  ─�
 - Each item file records its own readable **item_version** beside the ciphertext.
 - AD = `"lockbox/item"` ‖ item_version ‖ vault_id ‖ item_id. An item file can't be moved into another slot or vault
   undetected.
-- **Encrypted fields added by Plan 4:** a **Key** item holds a value, and its title is its name, which must be a valid
+- **Encrypted fields added with the user interface:** a **Key** item holds a value, and its title is its name, which must be a valid
   variable name; the value is never indexed. A **login** holds up to 5 earlier passwords, oldest dropped, each with the date
   it was replaced; the engine moves the old one on a real change, never the UI. An item trashed with its collection records
   that collection in `trashed_with`. An existing item with none of these fields still opens.
@@ -414,7 +414,7 @@ can't lose both copies. The order is: unlock before extracting, so a wrong passw
    in Rust, never on the page, and the copy unlocks again with it (7.4). The copy opens the file again, so it compares
    the vault ID and the manifest MAC it finds with the ones the first look saw, and refuses before writing anything if
    the file was replaced in between, by another vault's backup or by another backup of the same vault (amended
-   2026-11-30, Plan 5 Task 13e).
+   2026-11-30).
 3. **Choose the destination** in the chosen parent folder:
    - The folder of the vault with the same ID: replace it (**several such folders → refuse**). The user may instead open
      the backup read-only (6.9).
@@ -640,7 +640,7 @@ spaces and line breaks round it). The `.env` paste panel offers the same clear f
 counting CRLF and LF as one line break, since the page may not keep Windows' CRLF; a save that writes no key never clears.
 
 The shortcut is registered Windows-wide on the hidden window, so it works with Lockbox minimised, hidden or behind another
-app (tested on 2026-11-05). The default is Ctrl+Shift+L (Ariel's pick). While Lockbox runs, other apps lose that key
+app (tested on 2026-11-05). The default is Ctrl+Shift+L. While Lockbox runs, other apps lose that key
 combination, among them Bitwarden's browser extension, which fills a login with it; Settings can change it.
 
 ### 7.4 Locking (concurrency contract)
@@ -784,8 +784,8 @@ combination, among them Bitwarden's browser extension, which fills a login with 
 
 ## 10. Workflow, repo and tooling
 
-- **Change flow:** branch → tests + security scan → pull request → CI → Greptile review → Ariel approves → merge.
-  Nothing is pushed to `main` or released without Ariel's go. Commits under Ariel's GitHub account.
+- **Change flow:** branch → tests + security scan → pull request → CI → Greptile review → the owner approves → merge.
+  Nothing is pushed to `main` or released without the owner's approval. Commits under the owner's GitHub account.
 - **CI (GitHub Actions, pinned Windows image):** `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, frontend lint +
   tests + build, Tauri build, and the security scan.
 - **Security scan:** our own `scripts/scan.mjs` running gitleaks (secrets), semgrep (risky code) and osv-scanner
@@ -800,21 +800,21 @@ combination, among them Bitwarden's browser extension, which fills a login with 
 ## 11. Decisions and deferred items
 
 **Decided in review (2026-10-07):**
-- Rounds 1–2: password change warns instead of rotating · opened files are read-only copies · idle = system-wide input
+- Password change warns instead of rotating · opened files are read-only copies · idle = system-wide input
   idle · max file 256 GiB · one blob per file · per-slot salts · separate versions · authenticated backup manifest ·
   verify-then-publish · FAT32 refused.
-- Round 3 (independent review): intent-based deletion and orphan quarantine · cleanup before commands at unlock ·
+- Intent-based deletion and orphan quarantine · cleanup before commands at unlock ·
   journaled restore swap · auto-lock pauses during long operations · default location `%USERPROFILE%\Lockbox Vaults` ·
   removable drives refused · regenerate recovery key and read-only backups in v1 · Argon2 calibration clamped ·
   header MAC · item padding · recovery-key checksum · dialogs and URLs handled in Rust · search index in Rust ·
   manual trash purge · migration protocol documented now, implemented with v2.
 
-**Decided in Plan 2 (2026-10-17):**
+**Decided with backup and restore (2026-10-17):**
 - Strict own archive reader (the `zip` crate only writes) · blobs authenticated as they are copied · unlock before
   extract · numbered `.before-restore` (an earlier pre-restore copy is never replaced) · an unrelated folder at the
   destination is refused · journaled recovery decided by disk state · test a backup · read-only folders write nothing.
 
-**Decided in Plan 3 (2026-10-27):**
+**Decided with the desktop shell (2026-10-27):**
 - Restore into a new folder when the headers are unreadable · copy without missing files on request · journal query ·
   file pickers through `rfd` from Rust · the clipboard through `clipboard-win` in one opening per step · OS signals on
   a hidden window · a per-attempt publish gate · item types without public serde.

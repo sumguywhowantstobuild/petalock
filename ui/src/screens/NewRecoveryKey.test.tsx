@@ -1,4 +1,4 @@
-// Plan 4C Task 5's screens: a new recovery key for an open vault (29a the current password, 29b the key shown once and picked back, 29c the offer of a
+// Tests of these screens: a new recovery key for an open vault (29a the current password, 29b the key shown once and picked back, 29c the offer of a
 // fresh backup), the two places that lead to it (Settings, and Ask 2 when the copies of the details disagree on the recovery key), and what a lock, a
 // switch of vault or a late answer does to a key that is on its way or on screen. Every case runs through the real App against the pretend shell.
 // Typed passwords are made up (`MU-`); a test of a wipe looks for them, and for the key's words, in the fields, the page and the store.
@@ -583,7 +583,7 @@ test("locked_before_the_key_could_show_says_so_on_that_vaults_unlock", async () 
   await unlockWith(PASSWORD);
   await screen.findByRole("heading", { level: 1, name: "All items" });
 
-  // The key was made and its mark written, and the lock came first: the session's words (for Ariel to change) on that vault's unlock, as the shell's
+  // The key was made and its mark written, and the lock came first: words that are not from the design, on that vault's unlock, as the shell's
   // `locked_after_change` or as its good answer dropped as from before the lock. Nothing of the key is on the page, and 21f follows at the next unlock.
   for (const how of ["lock_after_write", "lock_after_write_as_error"] as const) {
     fresh();

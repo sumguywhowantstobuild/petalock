@@ -207,7 +207,7 @@ test("progress_bar_is_announced_without_flooding", () => {
   expect(new Set(said)).toEqual(new Set(["Adding a file started."]));
 });
 
-// Task 2's carried item R1: two jobs whose start words are the same each get their own spoken update, because the update is keyed by the
+// Two jobs whose start words are the same each get their own spoken update, because the update is keyed by the
 // operation (a live region says what is added to it, and text that is the same as before is not a change a screen reader notices).
 test("two_starts_with_the_same_words_are_both_spoken", () => {
   const place = renderHook(() => ({ said: jobs.useJobAnnouncement(), key: jobs.useJobAnnouncementKey() }));

@@ -1,4 +1,4 @@
-// Plan 4B Task 10's screens: many files in (9a the picked list, 9b one bar for the batch, 9c the end, 9e no room), through Add, then File, and
+// Tests of these screens: many files in (9a the picked list, 9b one bar for the batch, 9c the end, 9e no room), through Add, then File, and
 // through Attach on a login, key or note. The pretend shell holds the picked paths (the page sees names and sizes and a choice), checks the
 // batch before it starts, and ends it the ways the real one can: to the end, a Stop, a vault that stays busy, a file it can't read.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -425,7 +425,7 @@ test("one_file_goes_through_the_same_panel_with_the_single_sentence", async () =
   expect(sent("add_file")).toEqual([]);
 });
 
-// Stage 7 (Task 15): one file picked is spoken of as "it"; two or more keep "they" (picked_files_listed_with_pick_more, attach_many_on_an_item).
+// One file picked is spoken of as "it"; two or more keep "they" (picked_files_listed_with_pick_more, attach_many_on_an_item).
 test("one_file_picked_says_it_goes_into", async () => {
   await unlocked();
   const panel = await pickFiles([{ name: "tax-demo.pdf", size: 5120 }]);
@@ -485,7 +485,7 @@ test("a_file_that_cannot_be_read_is_named_when_the_rest_all_went_in", async () =
   ]);
   fireEvent.click(addButton(panel, "Add 2 files"));
   const ended = await screen.findByRole("complementary", { name: "1 of 2 files added" });
-  // One name under a heading is "This file" (Task 15), and the sentence that keeps its original speaks of it alone.
+  // One name under a heading is "This file", and the sentence that keeps its original speaks of it alone.
   expect(listed(ended, "This file couldn't be read:")).toEqual(["gone-demo.pdf"]);
   expect(within(ended).queryByText("These files couldn't be read:")).toBeNull();
   expect(within(ended).queryByText(/were not added:|was not added:/)).toBeNull();

@@ -1,4 +1,4 @@
-// Plan 4C Task 10a: a key's value keeps its line breaks. A private key file pasted as a key's value is kept exactly as given (CRLF and
+// A key's value keeps its line breaks. A private key file pasted as a key's value is kept exactly as given (CRLF and
 // LF alike), hidden until Reveal in a box that does not show its shape, copied through Rust with the clipboard's marks and timer, and
 // written to a `.env` in double quotes. A login's password is still one line.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

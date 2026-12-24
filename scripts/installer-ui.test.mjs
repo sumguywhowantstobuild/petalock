@@ -1,9 +1,8 @@
-// Plan 5, Task 9e: the installer's one screen in Petalock's look (design D, "Plain terms"). These are the script tests: they
+// The installer's one screen in Petalock's look (design D, "Plain terms"). These are the script tests: they
 // read the template (`installer.nsi`), its helpers (`hooks.nsh`, which includes `setup-ui.nsh`), the bundle configuration, the
-// artwork and the smoke script, as `installer-smoke.test.mjs` does for Tasks 1 and 4. The smoke script's own checks, which
+// artwork and the smoke script, as `installer-smoke.test.mjs` does. The smoke script's own checks, which
 // install and uninstall the real installer, run only on the GitHub runner; the pictures at 100, 125, 150 and 200 %, a monitor
-// switch, larger Windows text, NVDA and a high-contrast theme are the session's hands-on step (the task's report says how to
-// reach each state).
+// switch, larger Windows text, NVDA and a high-contrast theme are checked by hand.
 
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -66,7 +65,7 @@ test("path_checks_and_maintenance_decisions_run_without_page_controls", () => {
   const check = fn(ui(), "PetalockCheckAll");
   const preflight = fn(read(HOOKS), "\\$\\{UN\\}PetalockPreflight");
   assert.ok(decide.length > 100 && check.length > 100 && preflight.length > 50, "the three functions are there");
-  // Task 13f (amended): the destination rule and the guard are one function, and it touches no control either.
+  // The destination rule and the guard are one function, and it touches no control either.
   const destination = fn(ui(), "PetalockCheckDestination");
   assert.ok(destination.length > 100, "the destination check is there");
   for (const [name, body] of [["PetalockDecide", decide], ["PetalockCheckAll", check], ["PetalockCheckDestination", destination]]) {
@@ -104,18 +103,18 @@ test("slash_p_shows_progress_slash_s_shows_nothing_and_both_return_exit_codes", 
   assert.match(fail, /\$\{If\} \$\{Silent\}\n\s*\$\{OrIf\} \$PassiveMode = 1/);
   assert.match(fail, /Abort/);
   assert.match(fail, /PETALOCK_CONSOLE/);
-  // A refusal in a quiet run was already an error exit (Task 1); the helpers still say so.
+  // A refusal in a quiet run was already an error exit; the helpers still say so.
   assert.match(read(HOOKS), /PETALOCK_CONSOLE "Petalock cannot use this folder\. Nothing was changed\."/);
 });
 
 test("slash_d_names_only_the_standard_folder_and_the_per_user_default_is_kept", () => {
   const onInit = fn(template(), "\\.onInit");
-  // Task 13f (amended): NSIS sets $INSTDIR from /D before .onInit; one function settles the destination (the standard folder, or a
+  // NSIS sets $INSTDIR from /D before .onInit; one function settles the destination (the standard folder, or a
   // refusal for any other /D and for a record that names another folder), and nothing else ever assigns the install folder
   // (installer-folder.test.mjs pins every route). The per-user default is that standard folder, computed once.
   assert.match(onInit, /Call PetalockSettleDestination/);
   assert.match(code(read(HOOKS)).join("\n") + code(ui()).join("\n"), /StrCpy \$PetalockStd "\$LOCALAPPDATA\\Programs\\\$\{PRODUCTNAME\}"/);
-  // (Review finding 7: NSIS's default is the standard folder itself; there is no placeholder to exempt.)
+  // (NSIS's default is the standard folder itself; there is no placeholder to exempt.)
   assert.match(code(template()).join("\n"), /^InstallDir "\$LOCALAPPDATA\\Programs\\\$\{PRODUCTNAME\}"$/m);
   assert.ok(!/PLACEHOLDER_INSTALL_DIR/.test(code(template()).join("\n")));
   // The page never writes $INSTDIR: there is no folder to choose.
@@ -327,7 +326,7 @@ test("the_uninstaller_keeps_its_layout_and_only_its_words_are_clarified", () => 
   assert.match(show, /w "Delete the application data\./);
   assert.match(text, /Your vaults, the vault list and your settings are never deleted/);
   assert.ok(!/\$\(deleteAppData\)/.test(show), "the clarified words replace the stock ones");
-  // The finish page's sentence is the one the earlier task pinned.
+  // The finish page's sentence is pinned word for word.
   assert.ok(text.includes("Your vaults stay where they are. Petalock keeps them in the folders you chose, by default Petalock Vaults in your user folder."));
   // Order of the uninstaller's pages is unchanged.
   const unpages = [...text.matchAll(/^!insertmacro (MUI_UNPAGE_\w+)/gm)].map((m) => m[1]);
@@ -336,7 +335,7 @@ test("the_uninstaller_keeps_its_layout_and_only_its_words_are_clarified", () => 
 
 test("tab_order_enter_and_the_default_button_follow_the_design_notes", () => {
   const show = fn(ui(), "PetalockMainShow");
-  // Creation order is tab order (Task 13f, amended: no Options link, no folder field to choose with, no Browse): the maintenance link
+  // Creation order is tab order (no Options link, no folder field to choose with, no Browse): the maintenance link
   // and its box, the blocked state's details and Copy details, Licence, then the wizard's own action and Cancel.
   const order = ["PetalockHOther", "PetalockHUninst", "PetalockHCheck", "PetalockHField", "PetalockHCopy", "PetalockHLicence"].map((v) => show.search(new RegExp(`StrCpy \\$${v} |Pop \\$${v}\\b`)));
   assert.ok(order.every((n) => n >= 0), `all controls are created: ${order}`);

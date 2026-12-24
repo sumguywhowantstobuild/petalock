@@ -1,22 +1,22 @@
-# User interface (Plan 4): design
+# User interface: design
 
 > 2026-11-25: the product is now Petalock; decisions below keep their original wording.
 
-**Date:** 2026-11-05 · **Author:** Ariel Maningas · **Status:** approved by Ariel, 2026-11-05; results of the first build checks added 2026-11-06 ([Results of the risky checks](#results-of-the-risky-checks)), and two changes from Task 5's hands-on and review (the vault mark, what the page does when a lock event is lost)
+**Date:** 2026-11-05 · **Author:** Ariel Maningas · **Status:** Accepted, 2026-11-05. Amended 2026-11-06 with the results of the first build checks ([Results of the risky checks](#results-of-the-risky-checks)) and two changes found while building (the vault mark, what the page does when a lock event is lost)
 
 The product side is in the [PRD](../PRD.md); the engine, vault format and security rules are in the
 [design spec](2026-10-07-lockbox-design.md), cited here as "spec 7.3" and so on. This document is what the screens do and
-what has to be built under them. Tags on decisions: **Ariel** (Ariel decided, with the date), **standard** (common
-practice for this kind of app), **my call** (the author's choice, open to correction at approval).
+what has to be built under them. Tags on decisions: **standard** (common practice for this
+kind of app), **my call** (the author's choice).
 
 ## Context
 
-Plans 1 to 3 built the engine and the desktop shell: 57 commands, and one test page. There is no real user interface.
-Plan 4 builds it. People use it, so this is also where several requirements meet real life: strangers will download it
-(Ariel, 2026-11-04), so it has to explain itself, and it has to work with a screen reader, by keyboard and on a small
+The engine and the desktop shell are built: 57 commands, and one test page. There is no real user interface.
+This design adds it. People use it, so this is also where several requirements meet real life: strangers will download it
+(decided 2026-11-04), so it has to explain itself, and it has to work with a screen reader, by keyboard and on a small
 laptop.
 
-The design was worked out in this order (Ariel, 2026-11-03: mockups before the plan): every task a person comes to do
+The design was worked out in this order (2026-11-03: mockups before the build plan): every task a person comes to do
 (36 of them), the steps of each including what goes wrong, one screen for each step, the look, then checks. The result is
 146 screens, in light and dark, linked into clicks. They are kept with the project's private design notes; this document
 carries their decisions, and screen numbers such as 8a refer to them (task 8, first screen). "Ask 3" is the third moment
@@ -92,7 +92,7 @@ for a login, so a key's, note's and file's Edit forms follow 7a, 7b and 10f; Rev
 |---|---|---|
 | **Headless parts** (behaviour and accessibility from a library, every pixel from our style sheet) | Keeps the approved look as drawn; dialogs, menus and lists get keyboard and screen reader behaviour that has been tested widely | One more dependency in a password manager's page |
 | Hand-written parts on native HTML (`<dialog>`, `<select>`) | No dependency | Menus, comboboxes and focus handling are where hand-written accessibility goes wrong, and screen reader work is a v1 requirement |
-| A finished kit (Fluent UI React 9.75, MIT, active) | Native Windows feel, fast to start | Fights the approved look: every screen would need overriding, and the look was already chosen by Ariel |
+| A finished kit (Fluent UI React 9.75, MIT, active) | Native Windows feel, fast to start | Fights the approved look: every screen would need overriding, and the look was already chosen |
 
 **Headless candidates, checked at their source on 2026-11-05.** All four are active and open source. "Style tags" matters
 because the app's Content Security Policy (`style-src 'self'`) refuses `<style>` elements; style properties set by script
@@ -125,10 +125,10 @@ These searches read only the named packages, so the first build task proves the 
 
 ### Decisions approved
 
-Ariel approved all of these on 2026-11-05, as the author's updated picks. Everything else in this document follows the
+All of these were accepted on 2026-11-05. Everything else in this document follows the
 rules already set.
 
-**The six features that were undecided** (Ariel, 2026-11-05: keep all six, size each, decide at approval). Each is its own
+**The six features that were undecided** (2026-11-05: keep all six in the design, size each, then decide). Each is its own
 task or tasks. Sizes come from reading the code; they are estimates, with **Small** meaning one task or part of one,
 **Medium** one or two tasks, and **Large** more than that. **High risk** means the project's rule applies: it touches
 passwords, keys, decryption or authenticity checks, or deletes user data, so a build task gets the stronger review.
@@ -140,7 +140,7 @@ passwords, keys, decryption or authenticity checks, or deletes user data, so a b
 | **Delete a vault** (18e) | Medium to large, high risk | Password check, refusals (open, busy, a restore waiting on it, not really a vault), rename to a hidden name so an interrupted delete can't look like a working vault, a delete that never follows links, and finishing an interrupted one at launch; older copies offered too | Remove from list plus Show in Explorer, and the folder is deleted by hand. Both exist anyway | **Wait for v1.1.** Permanent, the riskiest of the six, and there's a plain way round |
 | **Save all of a folder's files** (9f) | Small to medium, high risk | The folder picker and the verified save for each file exist, and progress and a stop are built for other jobs anyway. New: going through the files, the names, and the summary. See [below](#saving-all-of-a-folders-files-task-9) | Save a copy, one file at a time. Export leaves stored files out, so a person leaving could only save them singly or restore a backup | **Keep.** First picked to wait, then changed once it was drawn and checked against the code: it's cheaper than sized, it never overwrites a file, and it serves the promise that nobody is trapped |
 | **Attached file names in search, and opening a file from search** (9g) | Small | Names added to the search index, the result says which file matched, and Open uses the existing command with its existing questions. The page already receives these names | Find the item first, then open the file | **Keep.** Nearly free, and files are the product's difference |
-| **Start with Windows** (31a) | Small | A registry value, a start with no window, launch notices held until the window opens, and the setting reading the true state. Tauri's uninstaller already removes the `Run` entry (read in its installer script by the review of 2026-11-04) | Lockbox must be opened before the shortcut works, and the app says so | **Keep.** The save shortcut is a v1 promise, and this makes it dependable |
+| **Start with Windows** (31a) | Small | A registry value, a start with no window, launch notices held until the window opens, and the setting reading the true state. Tauri's uninstaller already removes the `Run` entry (read in its installer script, 2026-11-04) | Lockbox must be opened before the shortcut works, and the app says so | **Keep.** The save shortcut is a v1 promise, and this makes it dependable |
 | **Staying out of screen capture** (31a) | Small to build, plus a real-PC test | `set_content_protected` exists in Tauri 2.12.5 and sets `WDA_EXCLUDEFROMCAPTURE` (read in the source). A setting, applied before the window shows. The test is whether it blanks Lockbox in Magnifier, Quick Assist or remote desktop | Screens capture like any app, and the guide says what Recall can capture | **Keep, and decide its default after the test.** Off by default if it blanks Magnifier, since "for everyone" outranks it. **Tested: on by default.** Magnifier shows Lockbox in all three views, judged by eye; Quick Assist and remote desktop are still to test before release, and the default is weighed again if either blanks Lockbox ([results](#results-of-the-risky-checks)) |
 | **Generator with every vault locked** (16b) | Small, high risk | The generate commands already need no vault. Copying from the generator doesn't exist at all yet, so v1 needs a copy owned by the unlocked vault on screen either way. This adds only a copy with no owner, cleared by its timer, Lock all or closing | The generator's link on the lock screen goes, and it needs an unlocked vault. The generator's Copy still works | **Wait for v1.1.** Rare, and it's the one change to the clipboard's ownership rule |
 
@@ -156,8 +156,8 @@ each screen that links to them loses that link.
 | C | Parts for the screens | The candidates above | **Base UI**, since it's the one with a documented way to stop style tags, if it passes the first build task, screen reader included. Otherwise React Aria Components |
 | D | The save shortcut | Plugin, or `RegisterHotKey` directly | **Directly**: no new dependency, the hidden window already exists, and the failure Windows returns is exactly what 31b needs to say |
 | E | Start with Windows | Plugin, or the `Run` value directly | **Directly**: a few lines, and no new dependency for it |
-| F | The default shortcut | Ctrl+Shift+L, as drawn, or another | **Ctrl+Shift+L for now.** Bitwarden's browser extension uses it too, as far as the author recalls. A Windows-wide shortcut would take it from them, so check this at build and change it if so. **Checked, and kept (Ariel, 2026-11-05: "seems easier for me").** It is taken: Bitwarden's extension manifest sets its login fill to Ctrl+Shift+L, and Lockbox got the press with Chrome in front. While Lockbox runs, Bitwarden's fill, Word's bulleted list, VS Code's select all occurrences and Edge's paste and go lose it; Settings can change it (31a) |
-| G | How Plan 4 is split | See [Building it in order](#building-it-in-order) | **Three plans**, then **four** (Ariel, 2026-11-19): the last part became 4C, vaults and passwords, and 4D, the rest |
+| F | The default shortcut | Ctrl+Shift+L, as drawn, or another | **Ctrl+Shift+L for now.** Bitwarden's browser extension uses it too, as far as the author recalls. A Windows-wide shortcut would take it from them, so check this at build and change it if so. **Checked, and kept (2026-11-05), as the easier one to use.** It is taken: Bitwarden's extension manifest sets its login fill to Ctrl+Shift+L, and Lockbox got the press with Chrome in front. While Lockbox runs, Bitwarden's fill, Word's bulleted list, VS Code's select all occurrences and Edge's paste and go lose it; Settings can change it (31a) |
+| G | How the build is split | See [Building it in order](#building-it-in-order) | **Three parts**, then **four** (2026-11-19): the last part became 4C, vaults and passwords, and 4D, the rest |
 
 ### Decided without needing a question
 
@@ -174,8 +174,8 @@ each screen that links to them loses that link.
   are already in the shell, the page already draws the key, and a PDF library isn't needed (my call; Microsoft's reference
   says a second print job at the same time fails at once, so the button waits for the first). **Print** shows Lockbox's own
   printer list under the buttons and prints the same page straight to the one picked (WebView2's `Print` with that
-  printer's name), with no Windows window. Windows' own print window was tried first and dropped (Ariel, Task 7 hands-on,
-  2026-11-09): it keeps its copy of the page after Lockbox locks, still printed the key after an idle lock, and nothing
+  printer's name), with no Windows window. Windows' own print window was tried first and dropped
+  (2026-11-09): it keeps its copy of the page after Lockbox locks, still printed the key after an idle lock, and nothing
   can close it. Printers that write a file through their own save box (Microsoft Print to PDF, XPS, OneNote, fax) aren't
   listed, for the same reason; Save as PDF makes the file. The two share the one-job-at-a-time rule.
 - **Accessibility checks: `axe-core` called directly** (4.14, MPL-2.0, test only). `vitest-axe` hasn't been updated since
@@ -197,38 +197,38 @@ Tray icon, save shortcut and close button arrive at the shell, not the page.
   two vaults. Contents: search, All items, folders, Generator, Trash, Lock all.
 - **Vault colour:** each vault has one, shown on the main button, the selected row and the vault mark. Three accents are
   drawn, each with light and dark values: Work `#14663F` / `#4FD08A`, Home `#4E2FA8` / `#B49CF5`, a read-only old copy
-  `#7A5A00` / `#F2C14E`. No gradients (Ariel: they looked unprofessional for strangers).
+  `#7A5A00` / `#F2C14E`. No gradients: they looked unprofessional for strangers.
 - **Vault mark:** each vault's line mark has its own number of points, from its place on the vault list (5, 6, 7 and on;
   4 stays the read-only copy's; 3 is the app's own mark, changed 2026-11-25 from "3, 5, 6, 7" when the three petals became
   Petalock's mark), while the colours take turns, Work then Home. So two vaults of one colour still look
-  different (Ariel, 2026-11-06, at the first hands-on: the first and third vault looked alike). The small mark beside a
+  different (2026-11-06, seen on the real window: the first and third vault looked alike). The small mark beside a
   name is drawn in its vault's colour (a contrast theme's text colour under one), with a line thick enough to stay clear
   at 36 pixels. On the lock screen every vault takes its place's look, since whether it's a read-only copy is known only
   once it's open; the amber look appears then.
 - **Item details** open in a side panel, not a third column. Forms and rarer jobs use the same panel. Restore, first-time
   setup and forgot password are full-screen steps, since they start from places with no main window.
-- **Lock screen (Ariel, 2026-11-04, "stick with the current design"):** split, a dark side with the line pattern and "Your
-  items stay encrypted until you enter the password.", the form on the other side. From Plan 5 the line pattern there
+- **Lock screen (2026-11-04):** split, a dark side with the line pattern and "Your
+  items stay encrypted until you enter the password.", the form on the other side. Since 2026-11-27 the line pattern there
   and on the full-screen steps is Petalock's engraved logo (the 2026-11-27 note under "Name and logo").
 - **Type:** Geist, with Geist Mono for key values and recovery keys. Light and dark both ship.
 - **Name and logo:** the name stays for now; the final logo follows once it's decided before release. The vault mark stands
   in, and the final logo needs a simpler version for 16 to 20 pixels.
-  2026-11-25 (Ariel's picks, Plan 5 Tasks 0a and 0b): the name is Petalock and the logo is the three petals. Its colour is
-  slate blue, `#5B7BA8` on the icon for a light taskbar (3.9 to 1) and `#9DB6DA` for a dark one (7.9 to 1; Ariel saw the
-  slate blue look dull there beside other apps' icons), the app picking by Windows' own light or dark setting and
-  switching when it changes (Explorer's icon for the program stays the slate blue), and `#9DB6DA` on the app's dark side (Ariel, the same day: rose "not complementing the gray", then slate blue for a password manager that
+  2026-11-25: the name is Petalock and the logo is the three petals. Its colour is
+  slate blue, `#5B7BA8` on the icon for a light taskbar (3.9 to 1) and `#9DB6DA` for a dark one (7.9 to 1; the
+  slate blue looked dull there beside other apps' icons), the app picking by Windows' own light or dark setting and
+  switching when it changes (Explorer's icon for the program stays the slate blue), and `#9DB6DA` on the app's dark side (chosen the same day: rose did not suit the greys, and slate blue suits a password manager that
   must feel trustworthy and secure; it shares the greys' cool tint and no vault uses blue). The colour shows only on the
   icon, the window's title bar and the small two-line mark beside the name on the lock and setup screens; every large
   pattern stays white lines (the setup screens show the three petals, the lock screen the vault's own), so inside the app
   the vaults keep the only colour. A contrast theme draws the mark in its text colour. The app icon draws each small size
   on its own (a solid trefoil at 16 and 20 pixels, thicker lines at 24 and 32).
-  2026-11-25, later (Ariel's pick on the canvas's board H, "Solid, brighter", after a photo of the real taskbar): the two
+  2026-11-25, later (after a photo of the real taskbar): the two
   crossing lines read as six loops on the taskbar button and didn't match the tray beside it, so the icon is the solid
   trefoil at every size from 16 to 64 pixels (tray, title bar, taskbar button, Alt+Tab); only Explorer's 256 pixel view
   keeps the fourteen-line pattern. The light slate blue for a dark taskbar and the app's dark side becomes `#BCD0EC`
   (10.4 to 1 on the dark taskbar, was `#9DB6DA` at 7.9), brighter beside other apps' icons and still blue; the light
   taskbar's `#5B7BA8` is unchanged.
-  2026-11-27 (Ariel's picks with the download page's design, Plan 5 Task 5): the large picture on the dark side of the
+  2026-11-27 (with the download page's design): the large picture on the dark side of the
   lock screen and of every full-screen step (first-time setup, a new vault, restore, opening a backup, forgot password,
   a lost vault list) becomes Petalock's logo engraved, the download page's picture (its rule in
   `docs/design/2026-11-26-download-page-design.md`, "The opening picture"), in place of the fourteen-line pattern. It
@@ -240,16 +240,15 @@ Tray icon, save shortcut and close button arrive at the shell, not the page.
   at any window size or text size; a contrast theme drops the fade and keeps the filled box (in the drawing the lines
   touched "until" and "password" without it). Every vault shows the same picture there, so the vault's own look moves to
   the heading: "Unlock Work" starts with the vault's small mark in its colour, as beside its name in the side menu, with
-  one vault or many, and changes with the choice. It is 36 pixels, the list's size: this replaces Plan 5's brand decision
-  that the vault's own mark stays large on the lock screen, since Ariel's pick puts the app's logo in the large place. From two vaults the list beside it still shows each vault's colour and
+  one vault or many, and changes with the choice. It is 36 pixels, the list's size: this replaces the earlier decision
+  that the vault's own mark stays large on the lock screen, since the app's logo now has the large place. From two vaults the list beside it still shows each vault's colour and
   small mark, as above. The New vault screen no longer previews the new vault's shape in the large picture (its small
-  mark shows it once the vault is made). **my call** for the patch and the heading's mark (Codex's review of this note,
-  2026-11-27: text over the lines, and the large picture was the one vault cue with a single vault). The colours stay as built (the dark side `#1a1d22`, white words, the small mark in slate) and
+  mark shows it once the vault is made). **my call** for the patch and the heading's mark (2026-11-27:
+  text ran over the lines, and the large picture was the one vault cue with a single vault). The colours stay as built (the dark side `#1a1d22`, white words, the small mark in slate) and
   so does the icon (the solid trefoil from 16 to 64 pixels, the fourteen-line pattern at 256). So the page and the app
-  share the drawing, not the colours (Ariel, after both were drawn in each other's colours: "I feel like blue is not
-  appropriate to the app itself"; of the lock screen, "I like the position and size of set 2 just change the logo", and
-  of its placement, "As is, like old"). The drawing is `f-lock` (light and dark) beside the page on the design board
-  `final.html` in the private design notes. A new Plan 5 task builds it.
+  share the drawing, not the colours (both were drawn in each other's colours, and blue did not suit the app
+  itself; the lock screen keeps the old pattern's position and size). The drawing is `f-lock` (light and dark) beside the page on the design board
+  `final.html` in the private design notes.
 - **Words on screen:** "folder", never "collection" or "project". "Key" for an API key; "recovery key" always in full; the
   vault key never appears. "Details" for the header, "leftover files" for orphaned files. "Backup" is encrypted; "export"
   is readable.
@@ -279,7 +278,7 @@ The reverse check of 2026-11-04 compared the tasks with the 57 commands. All of 
 | **Key items** | `ItemKind::Key { value }`, and the item's title is its name. Names must be valid variable names (letters, digits and `_`, not starting with a digit; my call), since `.env` out is the point of the feature. The value is never indexed, and the name is |
 | **Earlier passwords** | `previous_passwords` on a login: at most 5, oldest dropped, each with the date it was replaced. The engine moves the old one on a real change, never the page. An old file with no such field still opens (a new test pins it, beside the updated format test) |
 | **Rename a vault** | Writes the header with a new name and a new check value, refused while the header has an unaccepted change or the copies disagree, as backups are. The folder name stays |
-| **Check a password on an open vault** | One internal function. It's never its own command: change password, new recovery key and export each take the current password and check it in the same call, so there's no gap between checking and acting (differs from the review's suggestion of one command; my call). Takes about a second, with no lockout, as spec 5.6 says |
+| **Check a password on an open vault** | One internal function. It's never its own command: change password, new recovery key and export each take the current password and check it in the same call, so there's no gap between checking and acting (rather than one separate command; my call). Takes about a second, with no lockout, as spec 5.6 says |
 | **Progress and a stop that doesn't lock** | File import, Save a copy, backup, test and restore report bytes done and total through a callback. `CancelToken` reaches these loops today, but its clones share one flag per session, and setting it would stop everything in that vault until the next unlock. So each long job gets its own token that also stops when the session's does: Cancel stops that job, and a lock stops them all. An operation ID, on the progress events and the cancel command, says which job |
 | **Restore a folder with its items** | An item trashed with a folder records that folder in a new encrypted field, `trashed_with`. A retry after a crash writes the same value, and items trashed earlier have none, so nothing depends on timestamps (they're whole seconds, and a retry gets a new one). Restoring the folder brings back the items naming it, and restoring any item clears its own field. Today it brings back the folder alone |
 | **File names in search** | Added to the index, ranked with the other non-title fields. `SECURITY.md` already lists these names as unwiped, so that entry only needs the index added |
@@ -314,7 +313,7 @@ drop checks and bridge tests stay.
    (PRD).
 2. Lockbox comes forward, and the page is told "a value is waiting" and the capture ID, without the value. With every vault
    locked, the lock screen shows first (8b). Nothing usable, or over the item limit: the box opens empty and says so (8c).
-3. Order is vault, then password if locked, then name and folder, since folders are encrypted (found by the review of
+3. Order is vault, then password if locked, then name and folder, since folders are encrypted (found
    2026-11-04).
 4. Save happens in Rust, from the slot, for the capture ID and the chosen session and generation. The value reaches the page
    only if the person presses Reveal, and the page drops a Reveal answer whose capture ID isn't the current one.
@@ -440,8 +439,8 @@ Set out in tasks 21 and 29, since this is where a person can lose everything.
   takes one, and gives the folder's location); for a new key, the mark goes before the header changes. If the mark can't be
   written, no key is made. A mark left by a failed attempt costs one extra key at worst. If the mark is still there at the next unlock of a writable, live vault, Lockbox says so and makes a new key straight
   away (21f). A read-only copy with the same ID is never touched.
-- The key is 24 numbered words (spec 5.2), shown in two columns so they can be copied by hand in order (Ariel,
-  2026-11-06, at Task 6's hands-on: the earlier 13 groups of letters were confusing and typing two back was frustrating).
+- The key is 24 numbered words (spec 5.2), shown in two columns so they can be copied by hand in order (since
+  2026-11-06: the earlier 13 groups of letters were confusing and typing two back was frustrating).
 - To confirm, the key is hidden and three different word numbers are picked at random. For each, four words are offered
   in random order: the right one and three different words from the key's other places (skipping any that equal the
   right word or each other, since a key can repeat a word; picked with the platform's secure random source), so passing needs each word's number, not just a memory of having seen it. A wrong pick says so,
@@ -463,12 +462,12 @@ Set out in tasks 21 and 29, since this is where a person can lose everything.
 fails if an error has no entry. Anything unknown gets a generic message. This keeps R5 true on screen.
 
 **Locks win.** The store drops a session's data, revealed values and search results on its `locked` event. Forms in progress
-go too: a half-typed item is lost at auto-lock, with no warning (accepted, Ariel, 2026-11-04). The bridge already discards
+go too: a half-typed item is lost at auto-lock, with no warning (accepted, 2026-11-04). The bridge already discards
 answers from an old generation. Every screen with an answer in flight has to handle that without showing an error. The
 page doesn't rely on the event alone: once Lock all is answered, it drops every session it held when Lock all was pressed, and a "locked" refusal
 drops that session instead of showing an error over its data. If the page can't listen for locks at all, it opens no vault
 and says "Lockbox can't listen for locks, so it won't open a vault." with "Close Lockbox and open it again." (my call,
-2026-11-06, from Task 5's review).
+2026-11-06).
 
 **Corrections the pictures need in the build** (from the checks of 2026-11-05):
 - **Dialogs hold focus.** In the mockups, Tab reaches the screen behind a dialog. In the app it can't, and focus returns to
@@ -526,16 +525,16 @@ Run on this PC (Windows 11 Home) on the release build, 2026-11-05 and 2026-11-06
 | Check | Result | What it changes |
 |---|---|---|
 | Base UI under the real policy | Dialog, menu, combobox, list, select and form: zero policy violations; dialog focus held and returned; keyboard works; fonts show | Decision C stands: **Base UI kept** |
-| Isolation frame | Not used (Ariel, 2026-11-05, against Tauri's own advice): its frame runs scripts only, a reported bug hangs every call on Windows (read, not run), and it can't tell the app's calls from a bad package's on the same page. Exact versions, install scripts off and the lockfile in the dependency scan instead, pinned by a test | `SECURITY.md` says so |
+| Isolation frame | Not used (decided 2026-11-05, against Tauri's own advice): its frame runs scripts only, a reported bug hangs every call on Windows (read, not run), and it can't tell the app's calls from a bad package's on the same page. Exact versions, install scripts off and the lockfile in the dependency scan instead, pinned by a test | `SECURITY.md` says so |
 | NVDA | Announces each part with its name and role: the dialog with its description, fields, buttons, the list with its count, the form landmark, the required field, the combobox. Read in NVDA's Speech Viewer. On closing the dialog it reads the page heading before the button, though focus lands on the button | Nothing; the full pass stays before release |
 | Win+V after a clear | A value copied from Notepad stays in clipboard history after Lockbox clears it | 8a's words: the clipboard is cleared, but clipboard history may still have it |
-| The default shortcut | Ctrl+Shift+L works hidden, minimised and behind other apps, and takes the key from them (decision F) | Kept by Ariel; Settings can change it |
+| The default shortcut | Ctrl+Shift+L works hidden, minimised and behind other apps, and takes the key from them (decision F) | Kept; Settings can change it |
 | Capture protection | Screenshots and Snipping Tool leave Lockbox out. Magnifier shows it in Full screen, Docked and Lens, by eye (a screenshot of Magnifier loses it too, so only a person can judge). Quick Assist and remote desktop not tested | **On by default.** Screen 21c's "screenshots won't work" stays, and changes only when the setting is off. Quick Assist and remote desktop join the pre-release checks; if either blanks Lockbox there, the default is weighed again |
 | Browser keys | Ctrl+P, F12, Ctrl+Shift+I, F5, Ctrl+R, Ctrl+U and right-click open nothing. Ctrl+F reaches the page, with no find bar. Copy and paste work in fields | Search can use Ctrl+F as drawn |
 | Print to the real temp form | WebView2 refuses an existing hidden file (no error, no file). A new file, a new `\\?\` path, an existing visible file, a new file hidden afterwards and a new file in a new hidden folder all work | The recovery key PDF is printed to a new file inside a new hidden folder beside the destination, then moved into place. While it's written, and after a crash until the next launch's sweep, it isn't shown in Explorer by default; it's hidden, not protected |
 
 **Each task's checks:**
-- **Rust:** tests first, as for Plans 1 to 3. Every new command is refused with a stale generation, a foreign ID, or on a
+- **Rust:** tests first, as for the engine and the shell. Every new command is refused with a stale generation, a foreign ID, or on a
   read-only session. Old-format items still open. Property tests on the `.env` parser: random input never panics and never
   puts a value in an error.
 - **Files people ask for:** a lock during an export, a saved `.env` or a PDF leaves no file and doesn't touch an existing
@@ -549,7 +548,7 @@ Run on this PC (Windows 11 Home) on the release build, 2026-11-05 and 2026-11-06
   with every vault locked; back up, then restore. The sign-in measure in the PRD (six keys or clicks at most) is a test here;
   the number is my call.
 - **Measures:** 5,000 items list and search stay within the PRD's numbers with the real screens.
-- **By eye:** each plan compares its screens with the approved ones side by side, in light, dark and high contrast. Windows'
+- **By eye:** each part compares its screens with the approved ones side by side, in light, dark and high contrast. Windows'
   real window, since a test browser hides things like its scrollbars.
 - **Before release:** NVDA through the daily tasks; "make text bigger"; Windows 10, if it stays supported; the USB unplug
   check from the pre-release list; capture protection in Quick Assist and remote desktop, which needs a second PC.
@@ -559,32 +558,33 @@ says so instead.
 
 ## Building it in order
 
-This is too much for one plan. Proposed split, for the build plans to size properly, each ending in a working app:
+This is too much to build in one go. Proposed split, to be sized properly before each part, each ending in a working app:
 
-| Plan | Holds | Ends with |
+| Part | Holds | Ends with |
 |---|---|---|
 | **4A, daily use** | The risky-part checks, styles and fonts, window and tray, parts, error table; key items and earlier passwords; tasks 1 to 8, 10 to 17, 21 and 31 | Someone can set up, keep logins, keys, notes and `.env`s, and use them every day. Real progress isn't in yet, so big files show as busy |
 | **4B, files and long jobs** | Progress and stop, many files, close and Quit questions; tasks 9, 22 to 26 and 33 | Big files and backups work with progress, and a person can move PCs |
 | **4C, vaults and passwords** | Task 8 step 3 (the save box's vault choice), 18 (more than one vault: unlock, switch, new, rename, remove), and 27 to 30 (change password, forgot password, a new recovery key, an unavailable vault) | Every vault and password task works from inside the app |
 | **4D, the rest** | Tasks 32, 34 and 36, every remaining question, end-to-end coverage, and the accessibility pass | Everything in this design |
 
-The last part was split in two on 2026-11-19 (Ariel: "As recommended"): the method builds the riskiest part first in a
-plan of two to three weeks, and the password and vault tasks are the riskiest left. The installer stays Plan 5, as the
-PRD says. Plan numbers there may shift, and the PRD follows when plans are written.
+The last part was split in two on 2026-11-19: the riskiest work is built first, in a
+part of two to three weeks, and the password and vault tasks are the riskiest left. The installer stays a later stage, the
+fifth ([README](../../README.md#what-exists-today)). Stage numbers may shift, and the documents follow when that stage is
+planned.
 
 ## Out of scope
 
-- **Updates (19), download and install (20), uninstall (35):** with the installer, in Plan 5. They wait on Ariel's decisions
-  on when downloads happen, signing and the name. Two findings are carried for that plan: Tauri's "delete application data"
+- **Updates (19), download and install (20), uninstall (35):** with the installer, in stage 5. They wait on decisions
+  on when downloads happen, signing and the name. Two findings are carried for that stage: Tauri's "delete application data"
   option misses `%LOCALAPPDATA%\Lockbox`, so an uninstall hook has to remove `open\`; and the minimum Windows version and how
   WebView2 gets installed are decided there.
-- **The landing page and its guide:** the app's Help link goes to it. The page is separate work; until plan 5 moves it
-  there, Help opens `docs/GUIDE.md` on GitHub (plan 4D, decision 1(a)).
+- **The landing page and its guide:** the app's Help link goes to it. The page is separate work; until stage 5 moves it
+  there, Help opens `docs/GUIDE.md` on GitHub.
 - **The final name and logo:** decided before release.
 - **Parked in the PRD's "Not in v1":** a whole folder added with its structure, moving items between vaults, a check-my-key
   button, a Windows-wide search shortcut.
-- **A test with real people:** skipped for now (Ariel, 2026-11-04). Worth doing before release, since this design has only
-  been judged by its author, reviewers and Ariel.
+- **A test with real people:** skipped for now (2026-11-04). Worth doing before release, since this design has only
+  been judged by its author, its reviewers and the owner.
 
 ## Appendix: the steps of each task
 
@@ -637,8 +637,8 @@ login, with "Until" the day it was replaced. *If wrong:* a read-only vault has n
 
 **12. Move.** Move on the item, pick a folder or No folder. A short "Moved to..." message.
 
-**13. Delete and get back.** Move to trash goes at once, with Undo, which Ctrl+Z also does while the message shows (added in
-4A Task 21: in a long list the keyboard could not reach Undo in time; not inside a text box, where Ctrl+Z undoes typing). Trash, pick, Restore; if its folder was trashed, that comes
+**13. Delete and get back.** Move to trash goes at once, with Undo, which Ctrl+Z also does while the message shows (added
+while building: in a long list the keyboard could not reach Undo in time; not inside a text box, where Ctrl+Z undoes typing). Trash, pick, Restore; if its folder was trashed, that comes
 back too. Restoring a folder brings back what went with it. Delete for good asks first. Lockbox never empties the trash by
 itself.
 

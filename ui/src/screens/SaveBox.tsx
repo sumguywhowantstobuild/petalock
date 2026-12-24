@@ -321,7 +321,7 @@ export function SaveBox({ host }: { host: SessionData | null }) {
     block === null
       ? null
       : block === "read_only"
-        ? // The existing words, after the vault's name: the alert is read alone by a screen reader, and has to say which vault (the session's form, for Ariel to change).
+        ? // The existing words, after the vault's name: the alert is read alone by a screen reader, and has to say which vault (putting the name first is not from the design).
           `${current.name}: ${messageText(messageFor({ code: "read_only" }))}`
         : block === "step"
           ? `${current.name} needs a step before it can be used. Switch to it to finish, then save.`

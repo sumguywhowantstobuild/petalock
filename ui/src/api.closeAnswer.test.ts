@@ -12,7 +12,7 @@ beforeEach(async () => {
   api = await import("./api");
 });
 
-// Plan 4C Task 12: the close question's answer, in the exact shape the shell reads (Rust: `close_answer`, `deny_unknown_fields`): the question's own
+// The close question's answer, in the exact shape the shell reads (Rust: `close_answer`, `deny_unknown_fields`): the question's own
 // number and the answer, nothing else (no session, no generation, no reason), and the shell's plain nothing back.
 test("close_answer_sends_the_questions_number_and_the_answer_and_nothing_else", async () => {
   invoke.mockResolvedValue(null);

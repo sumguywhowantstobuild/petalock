@@ -1,4 +1,4 @@
-// Task 11's screens: Add and the new-login form (6a to 6d), the generator inside the form (6c) and as a page (16a), and
+// Tests of these screens: Add and the new-login form (6a to 6d), the generator inside the form (6c) and as a page (16a), and
 // what a lock does to a form half typed.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -94,7 +94,7 @@ function sent(cmd: string): unknown[] {
 
 test("add_then_login_opens_the_form", async () => {
   const { container } = await unlocked();
-  // Add sits in the toolbar, at its right end, and opens a menu: a login, a key and a note, equal (Task 12), and a pasted .env set apart (Task 17).
+  // Add sits in the toolbar, at its right end, and opens a menu: a login, a key and a note, equal, and a pasted .env set apart.
   const add = addButton();
   expect(add.closest(".tb")).not.toBeNull();
   expect(add.getAttribute("aria-haspopup")).toBe("menu");

@@ -22,7 +22,7 @@ export function cloudWarning(provider: CloudProvider): string {
   return `${providerName(provider)} syncs this folder. Petalock doesn't support vaults in cloud folders. Choose a folder on this PC, or continue anyway.`;
 }
 
-/** 18c's line where the path was drawn: the folder's place in words, as 18b says it (the session's words). */
+/** 18c's line where the path was drawn: the folder's place in words, as 18b says it. */
 export const IN_THE_USUAL_FOLDER = "Kept in your Petalock Vaults folder.";
 export const IN_THE_PICKED_FOLDER = "Kept in the folder you picked.";
 

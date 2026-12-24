@@ -226,7 +226,7 @@ export interface ForgotFlow {
   run: number;
   /** The listed vault it is for. */
   vault: number;
-  /** The identity of the list the vault was read from, with `vault` the row the key check names (Task 9). */
+  /** The identity of the list the vault was read from, with `vault` the row the key check names. */
   list: number;
   /**
    * `key`: 28a, and 28b when `problem` says what was wrong with the key; `no_key`: 28c; `changed`: the question about details changed outside Petalock, over 28a,
@@ -252,7 +252,7 @@ export interface ForgotFlow {
 }
 
 /**
- * The unlock step of one listed vault, shown while another vault is open (Task 6). It is the app's, not a vault's, and it holds no password: what is typed is the
+ * The unlock step of one listed vault, shown while another vault is open. It is the app's, not a vault's, and it holds no password: what is typed is the
  * step's own state, wiped as it is sent, by Back and on every lock epoch. `vault` is the registry ID it was opened for, so the answer lands on that vault and no other.
  * `opening` counts the steps begun: a vault that a step opened after it was left (Back while the answer was out) is held behind the window on screen and never takes
  * its place. `stay`: the step was opened from Copy to a vault, so the window it came from is the one on screen again once the vault is open, with the vault behind it.
@@ -266,7 +266,7 @@ export interface UnlockStep {
 }
 
 /**
- * The form of a new vault begun from the vault menu (Task 7), shown while other vaults are open: setup's step 1 of 2 with Back. It is the app's, not a vault's, and holds
+ * The form of a new vault begun from the vault menu, shown while other vaults are open: setup's step 1 of 2 with Back. It is the app's, not a vault's, and holds
  * no password: what is typed is the form's own state, wiped as it is sent, by Back and on every lock epoch. `opening` counts the forms begun, so a form opened again starts
  * empty. The new vault's key and questions are the new session's own `recovery` step, as at first setup.
  */
@@ -275,7 +275,7 @@ export interface NewVault {
 }
 
 /**
- * Add existing vault folder begun from the vault menu (Task 7) or from the lock screen (Task 9, `from` "lock"): `picking` while Windows' folder picker is open (nothing is on
+ * Add existing vault folder begun from the vault menu or from the lock screen (`from` "lock"): `picking` while Windows' folder picker is open (nothing is on
  * screen for it), `cloud` once the shell asked about a cloud-synced folder first (the first screens' question, with the token the yes goes on with). It is the app's, and a
  * lock epoch takes it.
  */
@@ -435,7 +435,7 @@ const NO_ASKS: SessionAsks = {
 };
 
 /**
- * What a restore's notice says, as far as a screen needs it (Plan 4B Task 6): Ask 6 (`undone`, with the vault's name or `null`), the finished notice on the lock
+ * What a restore's notice says, as far as a screen needs it: Ask 6 (`undone`, with the vault's name or `null`), the finished notice on the lock
  * screen (`finished`, with the vault to unlock or `null`), Ask 7 (`drive_missing`, with the folder as text), and the two states with no drawn screen. The journal's
  * own paths are never kept: the page shows a folder as text and takes no path back.
  */
@@ -559,13 +559,13 @@ export interface SessionData {
   /** Test a backup, begun from this vault's Settings or 22c and not put away: see {@link TestFlow}. */
   test: TestFlow | null;
   /**
-   * The batch of files being picked, added or just ended (Task 10), or `null`: the Add files panel shows it. An end that left something out
+   * The batch of files being picked, added or just ended, or `null`: the Add files panel shows it. An end that left something out
    * (a file not read, a stop) is kept here after the person has gone from the panel, for a card in the list's column to name what was never
    * stored. A lock takes it with the record.
    */
   addFiles: AddFilesFlow | null;
   /**
-   * The save of a folder's files being asked (the cloud question), run or just ended (Task 11), or `null`: the Save all panel shows it. The end is
+   * The save of a folder's files being asked (the cloud question), run or just ended, or `null`: the Save all panel shows it. The end is
    * kept here after the person has gone from the panel, for a card in the list's column, since the copies are not encrypted and the summary holds
    * the handle that Show in Explorer uses. A lock takes it with the record.
    */
@@ -975,13 +975,13 @@ export async function unlock(vault: api.VaultRef, password: string, keepsChoice 
     answer = await api.unlockVault(vault, password);
   } catch (error) {
     // A lock of every vault, or the window's close, that lands during the unlock is refused as locked: no session exists yet
-    // for a lock event to clear, and it is no more an error to show than a stale answer (Review Focus 1).
+    // for a lock event to clear, and it is no more an error to show than a stale answer.
     if (error instanceof api.StaleAnswer || refusedAsLocked(error)) return "stale";
     throw error;
   }
   // The vault that opens becomes the box's choice, whatever it had chosen before, and only for the box it was picked for (a copy that replaced the waiting one keeps
   // the box; a box opened since is not this pick's). It is set as that vault, locked, and settles onto its session through `seatCapture` once it is ready; one that
-  // opened read-only or waiting on a step keeps the choice, and the box says why rather than moving to another vault (Task 10b's R2). Only once the password was
+  // opened read-only or waiting on a step keeps the choice, and the box says why rather than moving to another vault. Only once the password was
   // right: a refusal changes nothing. A restore's unlock (`keepsChoice`) is not the person choosing a vault for the copy, so the choice stays.
   const capture = state.capture;
   if (pickFor !== null && capture?.opening === pickFor) {
@@ -2188,7 +2188,7 @@ export function closeTool(session: number): void {
   update(session, (current) => ({ ...current, tool: null }));
 }
 
-// ---- Change password (Plan 4C Task 3: 27a to 27c, and Ask 16) ----
+// ---- Change password (27a to 27c, and Ask 16) ----
 //
 // The form is opened for one session (from Settings, Ask 9 or Ask 2) and what is typed lives in the form alone: it is wiped from the fields as it is sent and
 // comes here only as the two arguments of `changePassword`, which hand them to the shell once and keep them nowhere. Every step names its session and the
@@ -2300,7 +2300,7 @@ export async function changePassword(session: number, currentPassword: string, n
   }));
 }
 
-// ---- Rename a vault (Plan 4C Task 8: 18d) ----
+// ---- Rename a vault (18d) ----
 //
 // The small box in the vault menu's place is opened for one session and sends the session and the generation it was opened in, never whatever is on screen (the box goes with
 // its vault, so an answer for a vault that is no longer on screen still lands in that vault's record). What is typed is the vault's name, which is not a secret: the shell keeps
@@ -2366,7 +2366,7 @@ export async function renameVault(vault: api.SessionRef, name: string): Promise<
   return "done";
 }
 
-// ---- A new recovery key (Plan 4C Task 5: 29a to 29c) ----
+// ---- A new recovery key (29a to 29c) ----
 //
 // Asked for from inside an open vault, with the current password checked in the same call. The form (29a) is the vault's own, as the change-password form is: what is
 // typed lives in the form and is wiped as it is sent. The key that comes back is the session's `recovery` step (shown by 29b, picked back as 21d does), marked
@@ -2419,7 +2419,7 @@ export function finishNewKey(session: number, backUp: boolean): void {
  *   empty. Nothing was made, and no mark was written.
  * - **A lock before anything was written (`locked`):** nothing changed and nothing is said.
  * - **A lock after the key was made** (`locked_after_change` with the vault's registry ID, or the shell's good answer dropped by the bridge as from before the lock,
- *   which the shell only gives a key that was made): the key was never seen, so that vault's next unlock says so (the session's words), and 21f follows it by the mark.
+ *   which the shell only gives a key that was made): the key was never seen, so that vault's next unlock says so, and 21f follows it by the mark.
  */
 export async function makeNewRecoveryKey(session: number, currentPassword: string): Promise<void> {
   const entry = sessionOf(session);
@@ -2467,7 +2467,7 @@ export async function makeNewRecoveryKey(session: number, currentPassword: strin
   });
 }
 
-// ---- Export to a readable file (Plan 4D Task 2: 34a to 34c) ----
+// ---- Export to a readable file (34a to 34c) ----
 //
 // Asked for from inside a writable vault, with the vault's password checked in the same call. The form (34a) is the vault's own, as the new recovery key's is: what is
 // typed lives in the form and is wiped as it is sent. Rust opens Windows' save dialog, refuses a vault's folder and Petalock's own, and writes the CSV; the page hears
@@ -2646,7 +2646,7 @@ export function pickAnotherExportFolder(session: number): Promise<void> {
   return landExport(session, begun, "cloud", api.exportRepick(flow.token));
 }
 
-// ---- Back up a vault (Plan 4B Task 3: 22a to 22d, Ask 1 and Ask 2) ----
+// ---- Back up a vault (22a to 22d, Ask 1 and Ask 2) ----
 //
 // Back up is pressed in the panel; Rust opens Windows' save dialog and writes the file, so the page never holds a path. The command is a long job
 // with a `request` the page chose, which the shell turns into an operation by `petalock://job-started` once the work starts (not for a closed
@@ -2716,7 +2716,7 @@ export function seeTheChange(session: number): void {
 }
 
 /**
- * The rename box's "See the change" (4C Task 13b): the shell refused the rename because this vault's details were changed outside Petalock, so Ask 3 opens for it, as Ask 2's
+ * The rename box's "See the change": the shell refused the rename because this vault's details were changed outside Petalock, so Ask 3 opens for it, as Ask 2's
  * button does for a backup. A vault opened read-only has nothing to accept.
  */
 export function openDetailsChanged(session: number): void {
@@ -2793,7 +2793,7 @@ export async function startBackup(session: number): Promise<void> {
   }
 }
 
-// ---- Test a backup (Plan 4B Task 4: 23a to 23d) ----
+// ---- Test a backup (23a to 23d) ----
 //
 // The backup is picked first, in Windows' own dialog that Rust opens, and Rust holds its path under a choice; the page holds the name and size it was told
 // and the choice, in the session whose panel it is (`SessionData.test`). Then the password or recovery key is typed in one box and sent with the choice: the
@@ -3015,7 +3015,7 @@ export function closeTestBackup(session: number): void {
   update(session, (current) => ({ ...current, tool: current.tool?.kind === "test_backup" ? null : current.tool, test: null }));
 }
 
-// ---- Open a backup read-only (Plan 4B Task 7: 25a to 25d) ----
+// ---- Open a backup read-only (25a to 25d) ----
 //
 // The backup is picked first, in Windows' own dialog that Rust opens, and Rust holds its path under a choice (of Open a backup's own kind). The password or recovery key
 // is typed once in one box and sent with the choice; the open is a launch-scoped job with a bar and a Stop. A wrong password, damage, a stop and a refusal keep the
@@ -3272,7 +3272,7 @@ function withBehind(sessions: readonly SessionData[], entry: SessionData): Sessi
   return front === undefined ? [entry] : [...rest.slice(0, -1), entry, front];
 }
 
-// ---- Unlock another vault from inside (Plan 4C Task 6) ----
+// ---- Unlock another vault from inside ----
 //
 // A locked vault of the list is a row of the vault menu and a button of the vault strip. Choosing it opens its unlock step (`startUnlockStep`), which is the lock screen's
 // form for that one vault, with Back: the vaults that are open stay open and are not touched. The password is typed once and goes with the vault's registry ID
@@ -3345,7 +3345,7 @@ export function useUnlockStep(): UnlockStep | null {
   return useSelect((current) => current.unlockStep);
 }
 
-// ---- Make another vault, or add one, from inside (Plan 4C Task 7) ----
+// ---- Make another vault, or add one, from inside ----
 //
 // New vault and Add existing vault folder are actions of the vault menu, with other vaults open. New vault is setup's two steps again: its form (step 1 of 2, with Back)
 // takes the window until it is left, and the vault it makes comes up on its own recovery key (step 2 of 2) as a first vault's does, with the vaults that were open still
@@ -3461,7 +3461,7 @@ async function runAddFolder(opening: number, run: () => Promise<api.Outcome<Vaul
   if (from === "window" && result === "done" && got.id !== null) startUnlockStep(got.id);
 }
 
-// ---- Remove, Show in Explorer and Try again (Plan 4C Task 9) ----
+// ---- Remove, Show in Explorer and Try again ----
 //
 // A vault of the list can be taken off it (its folder stays), shown in Explorer, and, when its folder or drive isn't there, tried again. Every one names the row as the list
 // gave it (`{ list, id }`, taken from a `VaultEntry` the page holds), never an ID made up from a number, and the page never sends or holds a path.
@@ -4056,7 +4056,7 @@ export function useRestore(): RestoreFlow | null {
   return useSelect((current) => current.restore);
 }
 
-// ---- Forgot password (Plan 4C Task 4: 28a to 28e) ----
+// ---- Forgot password (28a to 28e) ----
 //
 // Two steps, as the shell has them. The recovery key is typed once and sent with the listed vault's registry ID (`recoverCheck`): the shell reads its form, checks
 // that it opens this vault's recovery slot, and holds it under a choice. The new password is typed once and sent with the choice (`recoverFinish`): the shell
@@ -4160,7 +4160,7 @@ export function clearForgotProblem(): void {
 /**
  * 28a's Continue, with the key typed: sends the vault's registry ID and the text, once, and nothing else. The screen keeps the key in its box, read-only, until
  * the answer. The key's own refusals (a typo, a word that is no listed word, a wrong count) and every other refusal come back to 28a with their words, the key
- * still in the box to be mended (Plan 4C Task 13c); an accepted key moves the flow on, and the screen wipes it; the shell's
+ * still in the box to be mended; an accepted key moves the flow on, and the screen wipes it; the shell's
  * `wrong_password` is the page's "doesn't open this vault", since it is the same to the person for another vault's key and an old one. A key that opens
  * the vault goes to 28d, or to the question about details changed outside Petalock first when the shell says so.
  */
@@ -4325,7 +4325,7 @@ export function clearUnlockPick(): void {
   if (state.unlockPick !== null) set({ ...state, unlockPick: null });
 }
 
-// ---- Older copies (Plan 4B Task 8: 24f and 24g) ----
+// ---- Older copies (24f and 24g) ----
 //
 // A restore keeps the vault it replaced beside the restored one. The shell lists those copies (`list_pre_restore`) and replaces every ID at each listing, so the page
 // holds one listing, here: it is read again when Settings opens, when 24f opens and after each delete or open, and a button names its copy by the vault and the folder's
@@ -4968,7 +4968,7 @@ export async function undoTrash(session: number, id: string): Promise<void> {
   if (hadFocus) focusList();
 }
 
-// ---- Stored files (Task 19): open, save a copy, replace, attach, add ----
+// ---- Stored files: open, save a copy, replace, attach, add ----
 //
 // Each is one long job in the shell, which opens the Windows picker or save dialog itself, so the page sends ids and never a path. One
 // job at a time per vault (`SessionData.fileJob`): a second press while one works sends nothing. What an answer does depends on where the
@@ -5201,7 +5201,7 @@ export async function replaceStoredFile(session: number, id: string, fileId: str
   });
 }
 
-// ---- Many files in (Plan 4B Task 10): Add, then File, and Attach files ----
+// ---- Many files in: Add, then File, and Attach files ----
 //
 // One picker, for one file or many. The shell holds the picked paths under a choice and the page holds names and sizes (`AddFilesFlow`), shown
 // in the Add files panel: 9a the list (Pick more, leave one out, the folder), 9b one bar for the whole batch, 9c the end. The batch is one
@@ -5426,7 +5426,7 @@ export function closeAddFiles(session: number): void {
   if (showing && flow?.into.type === "item" && flow.phase !== "adding") void selectItem(session, flow.into.id);
 }
 
-// ---- Save all of a folder's files (Plan 4B Task 11): the folder's menu, the bar, the summary ----
+// ---- Save all of a folder's files: the folder's menu, the bar, the summary ----
 //
 // Two commands: `save_all_files` opens the Windows folder picker, checks and answers a plan (or the cloud question), and `save_all_start` runs the
 // job. The page chains them in one file job, so no other file action slips between, and the panel opens once the plan is known: it needs the folder
@@ -6044,12 +6044,12 @@ export async function confirmEnvFile(session: number, token: string): Promise<En
   return answer === "stale" ? "stale" : sayEnvFile(session, answer.data);
 }
 
-// ---- The copy the save shortcut left (Task 18) ----
+// ---- The copy the save shortcut left ----
 //
 // The shell reads the clipboard when the shortcut is pressed and keeps the text in one slot; the page hears a state and an id
 // (`petalock://capture`) and never the text, which comes only on Reveal and is kept by the box that asked for it, never here. The copy
 // is not a vault's: with every vault locked the lock screen asks for an unlock first (8b), and once a window is on screen the save box (8a, 8c)
-// is drawn over it, with the vault it saves into chosen in the box (Plan 4C Task 10). The box is the app's, not a window's: it stays through a
+// is drawn over it, with the vault it saves into chosen in the box. The box is the app's, not a window's: it stays through a
 // switch and a lock of the vault under it. The copy is handed to the vault chosen (`capture_choose`), or to none while a locked vault is chosen
 // (`capture_unchoose`), so only a lock of that vault, or of every vault, lets the copy go.
 
@@ -6290,7 +6290,7 @@ function closePanelFor(session: number): void {
 /**
  * Puts a waiting copy in front of the person, and settles the vault it is for. With no window on screen there is nothing to do: the lock screen shows the step
  * (8b), and `unlock` comes back here. The first time a window is on screen the box starts on the first vault it offers (the window on screen when it can take a
- * key, else the first listed vault that can), and the panel of that window closes. After that the box never moves the choice by itself (Task 10b): when the vault
+ * key, else the first listed vault that can), and the panel of that window closes. After that the box never moves the choice by itself: when the vault
  * chosen can't take the copy (read-only, waiting on a step, left the list, unavailable, on screen or behind) the choice stays, the box says why and offers no Save, and
  * nothing is handed to another vault; only the person's own pick (`chooseSaveVault`) changes it. The one thing done on its own is to settle a locked choice onto its
  * vault's session once that is open and ready. An open choice is handed to the shell (`capture_choose`) once for its session and generation. A locked one is handed to

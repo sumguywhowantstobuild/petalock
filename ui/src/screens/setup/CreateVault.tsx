@@ -36,7 +36,7 @@ const NONE: Problems = { name: null, password: null, again: null };
  * asks first (18c). A password typed here stays when the window is left, since the person may be fetching it from a
  * password manager; the form is gone once the vault is made.
  *
- * `inside` is the form of 18b, begun from the vault menu while other vaults are open (Task 7): its own words ("New vault", "Continue", "Cancel", and 18c's cloud warning on the
+ * `inside` is the form of 18b, begun from the vault menu while other vaults are open: its own words ("New vault", "Continue", "Cancel", and 18c's cloud warning on the
  * same screen), and Cancel (and Escape) goes back to the vault on screen. There a password
  * is wiped from its field the moment it is sent, so a refusal, a closed picker, the cloud question's Cancel or Choose another all leave empty fields (the passwords
  * are typed again), the fields can't be typed in while the answer is out, and every lock epoch wipes them. A vault the list refused (`vault not listed`) is said
@@ -73,7 +73,7 @@ export function CreateVault({ onBack, inside = false }: { onBack: () => void; in
     if (inside) nameBox.current?.focus();
   }, [inside]);
   // 18c replaces the form on the same screen (inside), so the button that was pressed is gone and focus would drop to the page: it goes to the safe answer, Choose
-  // another (stage 7's S1: an extra Enter must never make the vault in a cloud folder), which is described by the warning so a screen reader reads both, and back to
+  // another (an extra Enter must never make the vault in a cloud folder), which is described by the warning so a screen reader reads both, and back to
   // the password box on the way back, where the person types again.
   const warningId = useId();
   const safeAnswer = useRef<HTMLButtonElement>(null);

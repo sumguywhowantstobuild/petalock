@@ -1,4 +1,4 @@
-// Plan 5, Task 13f (amended 2026-11-30): Setup installs only into its standard folder. The design is
+// Setup installs only into its standard folder. The design is
 // docs/design/2026-11-30-installer-folder-amendment.md; its "What changes", "Build notes" and "How it is checked" are what these
 // tests pin, each by the requirement it names. Like installer-ui.test.mjs they read the installer's source (the template, hooks.nsh
 // and setup-ui.nsh) and the smoke script, which runs only on the runner. A check that compares counts what it found and fails on
@@ -46,7 +46,7 @@ export function resolveUn(text, un) {
   return out.join("\n");
 }
 
-/** Every sentence the amendment adds or changes for the person (also listed in the build report), by where Setup says it. */
+/** Every sentence the amendment adds or changes for the person, by where Setup says it. */
 export const NEW_WORDS = [
   "Petalock installs only in its standard folder for your account.",
   "A copy of Petalock is registered in another folder.",
@@ -119,7 +119,7 @@ export function destinationProblems(files) {
   if (all.some((line) => /\$INSTDIR/.test(line) && /(?:^|\s)(?:ReadRegStr|StrCpy)\s+\$INSTDIR\s+\$\w*(?:Rec|Browse)/.test(line))) problems.push("$INSTDIR is set from a value read back");
   const settle = fn(files.join("\n"), "PetalockSettleDestination");
   if (!settle) return [...problems, "no PetalockSettleDestination"];
-  // Review finding 7: NSIS's own default IS the standard folder (InstallDir), so what $INSTDIR holds is compared as it stands, with
+  // NSIS's own default IS the standard folder (InstallDir), so what $INSTDIR holds is compared as it stands, with
   // trailing backslashes taken off and without regard to case (LogicLib's == and != ignore case): there is no placeholder that is
   // exempt, and a /D spelling the old placeholder is a folder like any other, refused.
   if (!/^InstallDir "\$LOCALAPPDATA\\Programs\\\$\{PRODUCTNAME\}"$/m.test(code(files.join("\n")).join("\n"))) problems.push("NSIS's default folder is not the standard folder");
@@ -167,7 +167,7 @@ test("folder_3_every_route_installs_only_in_the_standard_folder_and_a_d_that_nam
   assert.ok(onInit.indexOf("Call PetalockQuietRefusal") > onInit.indexOf("Call PetalockSettleDestination") && onInit.indexOf("Call PetalockQuietRefusal") < onInit.indexOf("Call PetalockDecide"), "a quiet refusal is made before any version decision");
   assert.ok(!/RestorePreviousInstallLocation|PLACEHOLDER_INSTALL_DIR/.test(onInit), ".onInit has no default or remembered-folder step of its own");
   assert.ok(!/RestorePreviousInstallLocation|PLACEHOLDER_INSTALL_DIR/.test(code(everything()).join("\n")), "the remembered-folder function and the placeholder are gone");
-  // Finding 7: NSIS's default is the standard folder itself; nothing is exempt, so /D spelling the old placeholder is refused (exit 2).
+  // NSIS's default is the standard folder itself; nothing is exempt, so /D spelling the old placeholder is refused (exit 2).
   assert.match(code(template()).join("\n"), /^InstallDir "\$LOCALAPPDATA\\Programs\\\$\{PRODUCTNAME\}"$/m);
   assert.match(check("install_goes_only_to_its_standard_folder"), /placeholder\\Petalock[\s\S]*-ne 2\) \{ throw/);
 });
@@ -198,7 +198,7 @@ export function recordProblems(files) {
   if (!/\$\{If\} \$4 == '"'\n\s*StrCpy \$PetalockRecWhy/.test(read)) problems.push("a quote inside the folder is not invalid");
   if (!/\$\{If\} \$0 == ""\n\s*StrCpy \$PetalockRecWhy[^\n]*\n\s*Goto rec_done/.test(read)) problems.push("a value with no folder in it is not damaged");
   if (!/\$\{If\} \$0 == \$PetalockStd\n\s*StrCpy \$PetalockRecState "std"\n\s*\$\{Else\}\n\s*StrCpy \$PetalockRecState "other"/.test(read)) problems.push("the folder is not compared with the standard one");
-  // Review finding 8: text that names no usable absolute folder is damaged, never "another folder": a drive letter, a colon and a
+  // Text that names no usable absolute folder is damaged, never "another folder": a drive letter, a colon and a
   // backslash with more after them, and no character a folder's name cannot hold. The check comes before the comparison.
   if (!/\$\{If\} \$2 != ":"\n\s*\$\{OrIf\} \$3 != "\\"\n\s*\$\{OrIf\} \$4 < 3\n\s*StrCpy \$PetalockRecWhy "The install location in the Installed apps entry is not a usable folder\."/.test(read)) problems.push("a relative or too short name is not damaged");
   if (!/\$\{If\} \$4 == "\/"\n\s*\$\{OrIf\} \$4 == "\?"\n\s*\$\{OrIf\} \$4 == "\*"\n\s*\$\{OrIf\} \$4 == "<"\n\s*\$\{OrIf\} \$4 == ">"\n\s*\$\{OrIf\} \$4 == "\|"\n\s*StrCpy \$PetalockRecWhy "The install location in the Installed apps entry is not a usable folder\."/.test(read)) problems.push("a character a folder's name cannot hold is not damaged");
@@ -239,7 +239,7 @@ test("folder_4_the_record_is_read_once_early_and_every_use_takes_that_one_read",
   // Early: before the case is chosen, whatever /D says (the read is in the settling function, which runs first).
   assert.match(fn(hooks(), "PetalockSettleDestination"), /Call PetalockReadRecord\n\s*Call PetalockDestinationRule/);
   // The case is not decided at all for a record that is refused (no version decision is made).
-  // Finding 10: a standard InstallLocation (the cached `std` state, which the folder guard treats as maintenance) enters the version
+  // A standard InstallLocation (the cached `std` state, which the folder guard treats as maintenance) enters the version
   // decision too, with the unknown-version case when nothing says which version: the page never shows "Install" over an installation.
   assert.match(fn(ui(), "PetalockDecide"), /\$\{If\} \$PetalockRefusal != ""\n\s*StrCpy \$0 ""\n\s*StrCpy \$1 ""\n\s*\$\{ElseIf\} \$PetalockRecState == "std"\n\s*\$\{AndIf\} "\$0\$1" == ""\n\s*StrCpy \$0 "installed"\n\s*\$\{EndIf\}\n\s*\$\{If\} "\$0\$1" != ""\n/);
   assert.match(fn(ui(), "PetalockDecide"), /\$\{If\} \$PetalockOldVer == ""\n\s*StrCpy \$PetalockCase "unknown"/);
@@ -259,7 +259,7 @@ export function volumeProblems(files) {
   if (!/GetVolumeInformationW\(w r1, p 0, i 0, p 0, p 0, \*i \.r2, p 0, i 0\) i \.r0/.test(vol)) problems.push("the volume's flags are not asked");
   if (!/IntOp \$2 \$2 & 8/.test(vol)) problems.push("FILE_PERSISTENT_ACLS (8) is not tested");
   if (!/\$\{If\} \$0 = 0\n\s*Goto vol_done/.test(vol)) problems.push("a volume that cannot be told is not refused");
-  // Review finding 1: PetalockResolve leaves the folder's attributes in $PetalockR, so the result is reset to 0 right after it, and
+  // PetalockResolve leaves the folder's attributes in $PetalockR, so the result is reset to 0 right after it, and
   // the only 1 is the one set when the flags say the volume keeps permissions; the caller accepts nothing but an explicit 1.
   if (!/Call PetalockResolve\n\s*StrCpy \$PetalockR 0\n/.test(vol)) problems.push("the result is not reset after the resolution (the folder's attributes would survive as a pass)");
   const ones = vol.split("\n").filter((line) => /StrCpy \$PetalockR 1\b/.test(line));
@@ -330,13 +330,13 @@ test("folder_6_the_rule_runs_when_the_page_is_left_before_uninstall_instead_and_
   };
   for (const [what, found] of Object.entries(mutants)) assert.ok(found.length >= 1, `must be refused: ${what}`);
   assert.ok(sameRuleProblems("", "", "").length >= 3, "no installer at all is refused, not passed");
-  // The guard of Task 1 is still the guard of the standard folder (no link or junction, not Petalock's data, not a vault, provably
+  // The folder guard is still the guard of the standard folder (no link or junction, not Petalock's data, not a vault, provably
   // empty for a new install, the recorded installation for maintenance): it is called with the folder in $INSTDIR, which is the standard one.
   assert.match(fn(ui(), "PetalockCheckDestination"), /StrCpy \$PetalockA \$INSTDIR\n\s*Call PetalockGuardFolder/);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 6. Refusals: the routes Task 1's refusals take, before any change; late failures follow the failure layout
+// 6. Refusals: the routes the folder guard's refusals take, before any change; late failures follow the failure layout
 // ---------------------------------------------------------------------------------------------------------------------
 test("folder_7_a_quiet_refusal_ends_with_code_2_and_a_fixed_path_free_line_before_any_change", () => {
   const quiet = fn(ui(), "PetalockQuietRefusal");
@@ -398,7 +398,7 @@ test("folder_9_a_refusal_found_late_follows_the_failure_layout_and_says_what_was
   assert.match(failed, /\$\{If\} \$PetalockRefused = 1/);
   const lines = [...failed.matchAll(/PETALOCK_CONSOLE "([^"]*)"/g)].map((m) => m[1]);
   assert.ok(lines.some((l) => /already been removed/.test(l)) && lines.some((l) => /Nothing of Petalock was changed/.test(l)), `both cases are said: ${lines}`);
-  // Finding 11: a quiet run that had installed Microsoft WebView2 (the shared runtime, the only step a quiet run can have done before
+  // A quiet run that had installed Microsoft WebView2 (the shared runtime, the only step a quiet run can have done before
   // the files section) says so, in its own line; it is the reachable case, since remove-first is not available quietly.
   assert.match(failed, /\$\{ElseIf\} \$PetalockWv == "got"\n\s*!insertmacro PETALOCK_CONSOLE "Setup stopped: Petalock's folder for your account cannot be used\. Nothing of Petalock was changed\. Setup had already installed Microsoft WebView2\."/);
   assert.equal(lines.length, 4, "four lines: removed, WebView2 only, nothing changed, and the old generic one");
@@ -424,7 +424,7 @@ test("folder_10_after_remove_first_the_replacement_is_a_new_install_checked_befo
   assert.ok(run > 0 && after > run && done > after, "the state is checked after the old uninstaller and before the step is Done");
   assert.match(remove, /Call PetalockAfterRemoval\n\s*\$\{If\} \$PetalockR <> 1\n\s*!insertmacro PETALOCK_FAILED_AS_IS remove_old\n\s*Return\n\s*\$\{EndIf\}/);
   const fnBody = fn(ui(), "PetalockAfterRemoval");
-  // Finding 5: the key itself is probed in the installer's registry view, and only "not found" (2) lets the replacement go on as a new
+  // The key itself is probed in the installer's registry view, and only "not found" (2) lets the replacement go on as a new
   // install; a key that opens, or one that cannot be asked (access denied), stops it. No value is read, so nothing reads InstallLocation again.
   assert.match(fnBody, /RegOpenKeyExW\(i 0x80000001, w "\$\{UNINSTKEY\}", i 0, i 0x20019, \*i \.r1\) i \.r0/);
   assert.match(fnBody, /\$\{If\} \$0 = 0\n\s*System::Call 'advapi32::RegCloseKey\(i r1\)'\n\s*StrCpy \$PetalockDetail[^\n]*\n\s*Goto after_done\n\s*\$\{EndIf\}\n\s*\$\{If\} \$0 <> 2\n\s*StrCpy \$PetalockDetail[^\n]*\n\s*Goto after_done/);
@@ -432,7 +432,7 @@ test("folder_10_after_remove_first_the_replacement_is_a_new_install_checked_befo
   // The standard folder empty or gone (the guard as a new install), and the case switches only after the key is proved gone.
   assert.match(fnBody, /StrCpy \$PetalockRecState "none"\n\s*Call PetalockSetMode\n\s*StrCpy \$PetalockA \$INSTDIR\n\s*Call PetalockGuardFolder/);
   assert.ok(fnBody.indexOf("RegOpenKeyExW") < fnBody.indexOf('StrCpy $PetalockRecState "none"'), "the state switches after the key was proved gone");
-  // Finding 6: PetalockGuardFolder leaves scratch in $PetalockR, so every refusal returns 0 explicitly, and the answer is a plain 1 only at the end.
+  // PetalockGuardFolder leaves scratch in $PetalockR, so every refusal returns 0 explicitly, and the answer is a plain 1 only at the end.
   assert.match(fnBody, /\$\{If\} \$PetalockWhy != ""\n\s*StrCpy \$PetalockDetail[^\n]*\n\s*StrCpy \$PetalockR 0\n\s*Goto after_done\n\s*\$\{EndIf\}\n\s*StrCpy \$PetalockR 1\n\s*after_done:/);
   // ...and the removal of the old program is a fact of its own, recorded when the old uninstaller proved done, apart from permission to go on.
   assert.ok(!/PetalockRemoved/.test(fnBody), "the function answers one question only: may the replacement start");
@@ -450,7 +450,7 @@ test("folder_11_a_failed_new_install_takes_out_the_entry_it_wrote_so_a_retry_doe
   const del = roll.indexOf('DeleteRegKey SHCTX "${UNINSTKEY}"');
   assert.ok(guard > 0 && del > guard, "only a fresh attempt that began to write removes its own entry");
   assert.ok(roll.indexOf('${If} $PetalockMode != "fresh"') < guard, "never an update's (recorded) entry");
-  // Finding 4: DeleteRegKey's answer is not trusted. The key itself is probed afterwards (only "not found", 2, is gone), and a key that is
+  // DeleteRegKey's answer is not trusted. The key itself is probed afterwards (only "not found", 2, is gone), and a key that is
   // still there, or cannot be asked, keeps the rollback from being reported complete: it sits with the file checks that clear the claim.
   const claim = roll.lastIndexOf("StrCpy $PetalockRolledBack 1");
   const probe = roll.indexOf("RegOpenKeyExW(i 0x80000001");
@@ -503,12 +503,12 @@ export function uninstallerText(hooksText, un = "un.") {
 test("folder_13_the_standalone_uninstaller_keeps_its_rule_and_its_words", () => {
   const un = uninstallerText(hooks());
   assert.ok(un.length > 5000, "the uninstaller's copy of the shared helpers was found");
-  // Its own reader and its recorded-folder rule, as in Task 1 (the mode comes from a read of the entry, the refusal is "unregistered").
+  // Its own reader and its recorded-folder rule (the mode comes from a read of the entry, the refusal is "unregistered").
   assert.match(un, /Function un\.PetalockRecordedLocation/);
   assert.match(un, /Function un\.PetalockSetMode[\s\S]*Call un\.PetalockRecordedLocation[\s\S]*StrCpy \$PetalockMode "maint"/);
   assert.match(un, /\$\{If\} \$PetalockMode != "maint"\n\s*StrCpy \$PetalockWhy "unregistered"/);
   assert.match(un, /Choose another folder\./, "its refusal box keeps its words");
-  // Finding 19: the whole of the uninstaller's refusal, word for word (the box, and the quiet line the smoke check captures from the
+  // The whole of the uninstaller's refusal, word for word (the box, and the quiet line the smoke check captures from the
   // copied uninstaller), so a wording change or Setup's recovery words in it fail here.
   assert.ok(un.includes('MessageBox MB_OK|MB_ICONSTOP "Petalock cannot be installed in or removed from this folder: it is part of Petalock\'s own data, a vault, a link, it is not empty, it could not be read, or it is not the folder Petalock is installed in.$\\r$\\n$\\r$\\nNothing was changed. Choose another folder."'), "the interactive refusal, whole");
   assert.ok(un.includes('PETALOCK_CONSOLE "Petalock cannot use this folder. Nothing was changed."'), "the quiet refusal line, whole");
@@ -602,13 +602,13 @@ test("folder_14_the_runners_smoke_checks_cover_the_amendments_list", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The review's fix round: what the smoke script does and touches
+// What the smoke script does and touches
 // ---------------------------------------------------------------------------------------------------------------------
 const POWERSHELL = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const skipNoPowerShell = existsSync(POWERSHELL) ? false : "Windows PowerShell is not here";
 
 test("folder_17_the_trailing_backslash_spelling_is_one_value_not_two_elements", { skip: skipNoPowerShell }, () => {
-  // Finding 12: in PowerShell the comma binds tighter than +, so `@($a, $b, $a + '\')` is FOUR elements ('\' on its own is the
+  // In PowerShell the comma binds tighter than +, so `@($a, $b, $a + '\')` is FOUR elements ('\' on its own is the
   // fourth). The loop's own list, cut out of the script, is evaluated: three values, the last one the folder with a backslash.
   const list = check("install_goes_only_to_its_standard_folder").match(/foreach \(\$spelling in (@\([^\n]*\))\) \{/)?.[1];
   assert.ok(list, "the spellings' list is found");
@@ -622,7 +622,7 @@ test("folder_17_the_trailing_backslash_spelling_is_one_value_not_two_elements", 
 
 test("folder_18_the_smoke_script_touches_only_what_this_run_made", () => {
   const script = smoke();
-  // Finding 2: nothing the run did not create is removed. Reset-World never names vault.json or a junction; a fixed-name fixture is
+  // Nothing the run did not create is removed. Reset-World never names vault.json or a junction; a fixed-name fixture is
   // created exclusively and only then registered for removal; a junction is removed only when this run made it, and an empty
   // Programs folder it replaced is put back.
   const reset = func("Reset-World");
@@ -636,12 +636,12 @@ test("folder_18_the_smoke_script_touches_only_what_this_run_made", () => {
   assert.match(refuses, /\$owned\.ProgramsExisted/);
   assert.ok(!/Remove-Safely \$standardParent/.test(refuses.replace(/if \(\$owned\.Junction\)[\s\S]*?\n    \}\n/, "")), "the programs folder is removed nowhere but where this run's own junction is");
   assert.match(refuses, /EnumerateFileSystemEntries\(\$standardParent\)\)\.Count -ne 0\) \{ throw/, "an occupied Programs folder is never replaced");
-  // Finding 16: the three redirected fixtures have three names, and all three are counted as run.
+  // The three redirected fixtures have three names, and all three are counted as run.
   for (const label of ["the state folder", "the local identifier folder", "the roaming identifier folder"]) assert.ok(refuses.includes(label), label);
   assert.match(refuses, /\$expectedCases = 4 \+ \$\(if \(\$vaultFree\) \{ 1 \} else \{ 0 \}\) \+ \$\(if \(\$programsFree\) \{ 3 \} else \{ 0 \}\)/);
   assert.match(refuses, /\$stdCases\.Count -ne \$expectedCases\) \{ throw/, "a shortened table fails (two fixtures with one name)");
   assert.match(refuses, /\$counted -ne \$expectedCases\) \{ throw/);
-  // Finding 17: each fixture's existence, kind and junction target are recorded, and the denied listing is verified by hash.
+  // Each fixture's existence, kind and junction target are recorded, and the denied listing is verified by hash.
   assert.match(func("Get-PathKind"), /absent[\s\S]*junction to/);
   assert.match(refuses, /\$s\["kind:\$p"\] = Get-PathKind \$p/);
   assert.match(refuses, /foreach \(\$k in \(@\(\$standardBefore\.Keys\) \+ @\(\$standardAfter\.Keys\)\) \| Sort-Object -Unique\)/, "both key sets are compared");
@@ -650,23 +650,23 @@ test("folder_18_the_smoke_script_touches_only_what_this_run_made", () => {
 
 test("folder_19_the_smoke_comparisons_are_exact_and_the_run_says_which_token_it_has", () => {
   const script = smoke();
-  // Finding 18: the console line must be the whole line (one terminal line ending taken off), never a prefix of something longer.
+  // The console line must be the whole line (one terminal line ending taken off), never a prefix of something longer.
   const said = func("Assert-Said");
   assert.match(said, /-replace '\\r\?\\n\$', ''/);
   assert.match(said, /-cne \$Words/);
   assert.ok(!/\.Contains\(/.test(said), "no containment");
   assert.match(script, /selftest: ok: |& \$ok 'a console line check passes exactly the line it should/);
-  // Finding 13: the verified, run-owned fixture is gone before the success control counts installations.
+  // The verified, run-owned fixture is gone before the success control counts installations.
   const record = check("a_registered_copy_elsewhere_or_a_damaged_entry_is_refused");
   const gone = record.indexOf("Remove-Safely (Join-Path $Work 'MU-registered-elsewhere')");
   assert.ok(gone > record.lastIndexOf("Assert-Unchanged $elsewhereBefore") && gone < record.indexOf("Install-Silent $Installer ''"), "removed after its last unchanged assertion and before the repair");
-  // Finding 14: shortcut contents are compared (existence and SHA-256), before and after each refused invocation.
+  // Shortcut contents are compared (existence and SHA-256), before and after each refused invocation.
   assert.match(func("Get-FileFingerprints"), /Get-Sha256/);
   const goes = check("install_goes_only_to_its_standard_folder");
   assert.match(goes, /\$shortcutsBefore = Get-FileFingerprints \$shortcuts/);
   assert.match(goes, /Assert-Unchanged \$shortcutsBefore|\$shortcutsAfter -ne \$shortcutsBefore/);
   assert.match(record, /Get-FileFingerprints/);
-  // Finding 15: the token's elevation is read from Windows (the integrity level, as e2e/lib/app.mjs does) and written to the log at the
+  // The token's elevation is read from Windows (the integrity level, as e2e/lib/app.mjs does) and written to the log at the
   // start of the run and in the permission check; no non-elevated token is arranged (none exists on the hosted runner, and the repo
   // has no way to drop one), and the log says so.
   assert.match(func("Test-ElevatedFromGroups"), /S-1-16-\(12288\|16384\)/);

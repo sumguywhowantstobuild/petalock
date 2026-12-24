@@ -225,7 +225,7 @@ function wait(ms: number) {
 }
 
 test("a_narrowed_list_is_announced_as_it_changes", async () => {
-  // Task 21's keyboard pass: a screen reader speaks only changes in a place it already knows, so the place that says how the list is
+  // Found while using the keyboard alone: a screen reader speaks only changes in a place it already knows, so the place that says how the list is
   // narrowed is on the page before anything is narrowed, and the same place says each change once it has settled. It is not a second
   // "status": the message at the foot of the window stays the one place that announces copies and saves.
   await unlocked();
@@ -261,7 +261,7 @@ test("a_narrowed_list_is_announced_as_it_changes", async () => {
 });
 
 test("the_narrowed_line_is_said_once_typing_pauses", async () => {
-  // Stage 7's NVDA check: a sentence per key typed ("Showing 11 of 19, filtered by d", "…by de", …) is noise. The list and the line
+  // Heard in NVDA: a sentence per key typed ("Showing 11 of 19, filtered by d", "…by de", …) is noise. The list and the line
   // on screen change at once; what is said waits until typing has paused, says the result once, and goes again a little later, so
   // reading down the page doesn't meet it twice.
   await unlocked();

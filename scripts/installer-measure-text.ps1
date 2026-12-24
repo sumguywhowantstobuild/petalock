@@ -1,4 +1,4 @@
-# Measures installer words with Windows' own text drawing, for scripts/installer-render.test.mjs (Plan 5, Task 9h).
+# Measures installer words with Windows' own text drawing, for scripts/installer-render.test.mjs.
 #
 #   powershell -NoProfile -File scripts/installer-measure-text.ps1 -In keys.json -Out table.json
 #

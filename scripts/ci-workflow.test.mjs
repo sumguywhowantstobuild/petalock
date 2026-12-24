@@ -1,4 +1,4 @@
-// CI speed plan, Task 2: what .github/workflows/ci.yml must keep so that one run per change is enough, a release is never
+// What .github/workflows/ci.yml must keep so that one run per change is enough, a release is never
 // blocked, and the one check a merge needs (the CI gate) cannot be left out of the picture.
 //
 // There is no YAML library here, so the file is read by indentation (as scripts/release-guard.test.mjs and
@@ -282,7 +282,7 @@ const needsOf = (job) => {
   return /^\[/.test(value) ? list(value).sort() : [unquote(value)].filter(Boolean);
 };
 
-// The one condition a heavy job carries, as the plan wrote it (plan review M4: pinned as written, one spelling).
+// The one condition a heavy job carries (pinned as written, one spelling).
 const HEAVY_IF = "needs.plan.outputs.heavy == 'true'";
 
 /**
@@ -373,7 +373,7 @@ test("every_ci_job_runs_on_a_main_push", async () => {
 const GROUP = "ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}";
 const CANCEL = "${{ github.event_name == 'pull_request' }}";
 
-// The expressions are pinned as written (the plan's, review M3); what GitHub does with them is GitHub's, not a second model here.
+// The expressions are pinned as written; what GitHub does with them is GitHub's, not a second model here.
 function checkNeverCancelled(text) {
   const block = topBlock(text, "concurrency");
   assert.deepEqual(block, [`  group: ${GROUP}`, `  cancel-in-progress: ${CANCEL}`], "the concurrency block");

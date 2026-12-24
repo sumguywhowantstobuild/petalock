@@ -1,4 +1,4 @@
-// The box a password or a recovery key is typed into (Plan 4B Task 4; Tasks 5, 7 and 9 reuse it): hidden, never kept or corrected by the
+// The box a password or a recovery key is typed into (shared by the screens that ask for a backup's password or key): hidden, never kept or corrected by the
 // browser or the keyboard, with a Show and Hide beside it. It holds no text of its own: the screen's state is the text.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";

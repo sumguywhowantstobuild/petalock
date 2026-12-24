@@ -153,11 +153,11 @@ test("no_vaults_goes_to_welcome", async () => {
   const { container } = start([]);
   expect(await screen.findByRole("heading", { level: 1, name: "Welcome to Petalock" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Create a vault" })).toBeTruthy();
-  // 21a's second way in, in the design's words: a vault or a backup (Task 9 opens 26a with it).
+  // 21a's second way in, in the design's words: a vault or a backup (it opens 26a).
   expect(screen.getByRole("button", { name: "I already have a vault or a backup" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "I already have a vault" })).toBeNull();
   expect(screen.queryByText(/forgot/i)).toBeNull();
-  // Petalock's engraved logo on the setup screens (Plan 5 Task 9b), as on the lock screen.
+  // Petalock's engraved logo on the setup screens, as on the lock screen.
   expect(engravingIn(container)).toBe(engraving());
   await expectNoAxe(container);
 });
@@ -476,7 +476,7 @@ test("the_key_can_be_shown_again_from_the_questions", async () => {
 });
 
 test("show_the_key_again_gives_focus_to_the_key_heading", async () => {
-  // Task 21's keyboard pass (from Task 6b): the button went with the questions, so focus fell to the top of the page and the next Tab
+  // Found while using the keyboard alone: the button went with the questions, so focus fell to the top of the page and the next Tab
   // started over. It goes to the key's heading, as after a wrong pick, with no "wrong word" note.
   start([]);
   await toTheKey();
@@ -811,7 +811,7 @@ test("ready_shows_what_to_do_first_and_help", async () => {
   expect(
     within(main).getByText("What to do first: add a login, or a key, a note or a file. Once it holds things you'd miss, make a backup from Settings."),
   ).toBeTruthy();
-  // The key is gone from the page for good. Add is in the toolbar (Task 11) and right there in the empty vault (Task 12), with
+  // The key is gone from the page for good. Add is in the toolbar and right there in the empty vault, with
   // the kinds that can be made, then Help (21g), as drawn.
   expect(keyWordsOnPage(key)).toEqual([]);
   expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
@@ -837,7 +837,7 @@ test("cloud_folder_asks_before_creating", async () => {
   // The question, and nothing made: no key, no vault, no mark.
   expect(await screen.findByRole("heading", { level: 1, name: "This folder is synced to the cloud" })).toBeTruthy();
   expect(screen.getByText(/Petalock doesn't support vaults in cloud folders/)).toBeTruthy();
-  // Stage 7 (group 3, 2026-11-14): still step 1 of the two, and the answers sit as drawn, Continue anyway beside Cancel, with
+  // Found on the real window, 2026-11-14: still step 1 of the two, and the answers sit as drawn, Continue anyway beside Cancel, with
   // Choose another on its own line under the sentence that offers it.
   expect(screen.getByText("Step 1 of 2")).toBeTruthy();
   const answers = screen.getByRole("button", { name: "Continue anyway" }).parentElement;
@@ -873,7 +873,7 @@ test("the_first_screens_cloud_question_takes_focus_to_choose_another_and_is_read
   shell.cloudNext();
   click("Create vault");
   await screen.findByRole("heading", { level: 1, name: "This folder is synced to the cloud" });
-  // Stage 7's S1: the safe answer has the focus, so an extra Enter never makes the vault in a cloud folder.
+  // The safe answer has the focus, so an extra Enter never makes the vault in a cloud folder.
   const safe = screen.getByRole("button", { name: "Choose another" });
   await waitFor(() => {
     expect(document.activeElement).toBe(safe);
@@ -983,7 +983,7 @@ test("a_lock_before_the_create_answer_shows_no_error_and_no_key", async () => {
   expect(screen.queryByRole("heading", { name: "Save your recovery key" })).toBeNull();
 });
 
-// ---- Print and Save as PDF (Task 7) ----
+// ---- Print and Save as PDF ----
 
 const CLOUD_TITLE = "This folder is synced to the cloud";
 const CLOUD_TEXT = "This file would be uploaded unprotected.";
@@ -1283,7 +1283,7 @@ test("cloud_warning_shows_21e_words", async () => {
   expect(within(dialog).getByText(CLOUD_TEXT)).toBeTruthy();
   expect(within(dialog).getByRole("button", { name: "Continue" })).toBeTruthy();
   expect(within(dialog).getByRole("button", { name: "Pick another folder" })).toBeTruthy();
-  // Stage 7 (group 3, 2026-11-14): over the setup screens the main answer takes their dark main button, as drawn, not the
+  // Found on the real window, 2026-11-14: over the setup screens the main answer takes their dark main button, as drawn, not the
   // vault's colour. jsdom draws nothing, so the rule is read from the style sheet.
   expect(within(dialog).getByRole("button", { name: "Pick another folder" }).classList.contains("fu-ink")).toBe(true);
   const css = readBeside(import.meta.url, "../../styles/components.css").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -2101,7 +2101,7 @@ test("print_style_has_a_rule_that_can_fail", async () => {
   }
 });
 
-// ---- The key's number (Plan 4C, Task 2): a confirmation names the key it confirms ----
+// ---- The key's number: a confirmation names the key it confirms ----
 
 /** What `recovery_confirmed` was last sent, as the shell got it. */
 function lastConfirmation(): { session: number; generation: number; issue: number } | undefined {

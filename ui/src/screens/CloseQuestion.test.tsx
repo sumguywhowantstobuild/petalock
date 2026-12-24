@@ -1,4 +1,4 @@
-// Plan 4B Task 12's page: the question the shell asks when the window is closed, or Petalock is quit, while a job runs (33b, Ask 15).
+// Tests of the question the shell asks when the window is closed, or Petalock is quit, while a job runs (33b, Ask 15).
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App";
@@ -77,7 +77,7 @@ function nothingOfTheVaultIsOnScreen() {
   }
 }
 
-// The design's own words for a backup (33b) and for a restore past its swap (Ask 15); the other kinds are the session's, for Ariel to change.
+// The design's own words for a backup (33b) and for a restore past its swap (Ask 15); the other kinds' words are not from the design.
 const TITLES: [string, string][] = [
   ["import", "Files are being added"],
   ["save_copy", "A copy is being saved"],
@@ -393,7 +393,7 @@ test("an_event_that_is_not_a_question_asks_nothing", async () => {
     { reason: "close", running: [], past_swap: false },
     // Nothing running, nothing past its swap and no restore waiting: there is nothing to say.
     { reason: "close", running: [], past_swap: false, restore_waiting: false },
-    // Plan 4C Task 12: a question with no usable number cannot be answered, so it is not shown: missing, text, zero, negative, fractional, past what
+    // A question with no usable number cannot be answered, so it is not shown: missing, text, zero, negative, fractional, past what
     // a number holds exactly, and not a number at all.
     { reason: "close", running: ["backup"], past_swap: false, restore_waiting: false },
     ...["1", 0, -1, 1.5, 2 ** 53, null, Number.NaN, [1], { n: 1 }].map((question) => ({
@@ -430,7 +430,7 @@ test("a_question_naming_only_kinds_the_page_does_not_know_still_asks", async () 
   expect(answersSent()).toEqual([["close_answer", { question: 1, go: false }]]);
 });
 
-// Task 13d: a restore finished and waiting for its yes at 24d (nothing runs) is a question of its own.
+// A restore finished and waiting for its yes at 24d (nothing runs) is a question of its own.
 test("close_question_says_a_restore_is_waiting", async () => {
   await unlocked();
   for (const reason of ["close", "quit"] as const) {
@@ -531,7 +531,7 @@ function eventFor(question: number, running: string[] = ["backup"]) {
   return { reason: "close", running, past_swap: false, restore_waiting: false, question };
 }
 
-// Plan 4C Task 12 (Greptile P2 of PR 8): the shell says the pending question again when Close is pressed again. Heard while the answer to that
+// The shell says the pending question again when Close is pressed again. Heard while the answer to that
 // question is out, it is the same question, so the answer that settles still takes it away; it used to replace the one the answer was for, and
 // the question stayed until one more press.
 test("a_repeat_close_while_an_answer_is_in_flight_keeps_one_question", async () => {

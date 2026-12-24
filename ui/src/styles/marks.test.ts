@@ -54,7 +54,7 @@ function forcedDeclarationsFor(selector: string): string {
 }
 
 test("the_engraved_logo_is_filled_white_at_half_strength_and_a_contrast_theme_fills_it_in_its_text_colour", () => {
-  // Plan 5 Task 9b: the large picture is filled ribbons, not lines, in the dark side's white at half strength, in the old
+  // The large picture is filled ribbons, not lines, in the dark side's white at half strength, in the old
   // pattern's place and size (760px, 120 past the right edge and 140 past the bottom).
   const picture = declarationsFor(".rose");
   expect(picture).toMatch(/width: 760px/);
@@ -76,7 +76,7 @@ test("the_engraved_logo_is_filled_white_at_half_strength_and_a_contrast_theme_fi
 });
 
 test("the_dark_sides_words_sit_on_a_soft_patch_and_a_contrast_theme_keeps_the_box_without_the_fade", () => {
-  // The words ("Your items stay encrypted…" and each step's line) and, since Task 9d, the name above them (the lines crossed
+  // The words ("Your items stay encrypted…" and each step's line) and the name above them (the lines crossed
   // it at 960 by 460), on a patch of the side's own colour, its edge faded by a 28px blur, so no engraved line crosses a
   // letter. One rule holds both, so they can't drift apart. A contrast theme drops the fade (Windows removes shadows there
   // anyway) and keeps the filled box in its own background colour.

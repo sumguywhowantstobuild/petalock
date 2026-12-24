@@ -34,7 +34,7 @@ import {
   type SessionData,
 } from "../store";
 
-/** The lists of the two time settings: the session's own steps, inside what the shell takes (1 to 60 minutes, 10 to 300 seconds). */
+/** The lists of the two time settings: our own steps, inside what the shell takes (1 to 60 minutes, 10 to 300 seconds). */
 const IDLE_MINUTES = [1, 2, 5, 10, 15, 30, 60];
 const CLIPBOARD_SECONDS = [10, 20, 30, 60, 90, 120, 300];
 
@@ -595,7 +595,7 @@ export function SettingsPanel({ data }: { data: SessionData }) {
         <h3 className="gh">About</h3>
         <div className="grp">
           <SettingsRow label="Petalock">{version === null ? null : <span className="fval">{`Version ${version}`}</span>}</SettingsRow>
-          {/* The guide, in the browser (task 36). Every vault has it, a read-only one too: it opens nothing of the vault's. */}
+          {/* The guide, in the browser. Every vault has it, a read-only one too: it opens nothing of the vault's. */}
           <button
             type="button"
             className="srow sgo"

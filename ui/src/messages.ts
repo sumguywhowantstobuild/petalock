@@ -41,8 +41,8 @@ export const MESSAGES: Record<string, Words> = {
     title: "The vault locked before Petalock could show your new recovery key.",
     body: "Unlock the vault, and Petalock will make another one to write down.",
   },
-  // A new vault was made and listed, then a lock came before Petalock could show its recovery key (Task 7): it is kept for that vault's unlock, and 21f makes the key.
-  // The words are the session's, for Ariel to change.
+  // A new vault was made and listed, then a lock came before Petalock could show its recovery key: it is kept for that vault's unlock, and 21f makes the key.
+  // The words are not from the design.
   "code:locked_after_change:vault created": {
     title: "Your new vault was made, but it locked before Petalock could show its recovery key.",
     body: "Unlock it with its password, and Petalock will make a recovery key to write down.",
@@ -51,7 +51,7 @@ export const MESSAGES: Record<string, Words> = {
   "code:busy": { title: "That vault is busy.", body: "Wait for what it's doing to finish, then try again." },
   "code:read_only": { title: "This vault is read-only.", body: "It was opened from a backup, so nothing in it can change." },
   "code:too_large": { title: "That is too big for Petalock to keep.", body: "" },
-  // The list of vaults is full (a create or an add; nothing was changed). The words are the session's, for Ariel to change.
+  // The list of vaults is full (a create or an add; nothing was changed). The words are not from the design.
   "code:too_large:vault list": { title: "Petalock's list of vaults is full.", body: "It holds up to 1,000 vaults. Nothing was changed." },
   "code:invalid_input": { title: "Petalock can't use that.", body: "Check what you entered and try again." },
   "code:invalid_input:removable drive": {
@@ -97,7 +97,7 @@ export const MESSAGES: Record<string, Words> = {
   },
   // Printing: one print of Petalock's own at a time, and a PDF that never came leaves nothing behind.
   "code:busy:printer": { title: "Petalock is still printing.", body: "Wait for it to finish, then try again." },
-  // Older copies (Task 8): a copy open read-only (or being opened) can't be deleted. The words are the session's.
+  // Older copies: a copy open read-only (or being opened) can't be deleted. The words are not from the design.
   "code:busy:folder is open": { title: "Close this older copy first, then delete it.", body: "" },
   "code:print_failed": { title: "Petalock couldn't print that.", body: "Try again." },
   "code:print_failed:pdf": { title: "Petalock couldn't make the PDF.", body: "Nothing was saved. Try again." },
@@ -113,17 +113,17 @@ export const MESSAGES: Record<string, Words> = {
   },
   // A folder named with nothing, new or renamed: the page asks first, and the shell refuses it all the same.
   "code:invalid_input:folder name": { title: "A folder needs a name.", body: "Type a name first." },
-  // A pasted .env (Task 17): too much text, too many keys, choices that no longer fit the folder, a name found twice, and a folder with nothing to take out.
+  // A pasted .env: too much text, too many keys, choices that no longer fit the folder, a name found twice, and a folder with nothing to take out.
   "code:too_large:env text": { title: "That's too much to paste at once.", body: "A pasted .env can be up to 1 MB." },
   "code:too_large:env keys": { title: "That's too many keys to paste at once.", body: "A pasted .env can hold up to 500 keys." },
   "code:invalid_input:env rows": { title: "This folder changed while you were choosing.", body: "Paste the .env again." },
   "code:invalid_input:env twice": { title: "A key name is in this folder twice.", body: "Rename or move one, then try again." },
   "code:invalid_input:no keys": { title: "This folder has no keys.", body: "Add a key first." },
-  // A copied key saved with the shortcut (Task 18): the copy was empty or too big, and nothing was typed in its place.
+  // A copied key saved with the shortcut: the copy was empty or too big, and nothing was typed in its place.
   "code:invalid_input:capture value": { title: "Paste or type the value first.", body: "" },
-  // The save box (Plan 4C Task 10): the copy was not handed to the vault the box saves into (the shell holds it to the vault chosen in the box). The words are the session's, for Ariel to change.
+  // The save box: the copy was not handed to the vault the box saves into (the shell holds it to the vault chosen in the box). The words are not from the design.
   "code:invalid_input:capture vault": { title: "That vault wasn't ready for the save.", body: "Press Save again." },
-  // Settings (Task 20): the save shortcut, and Start with Windows. `{shortcut}` is the combination the page tried, put in by the page.
+  // Settings: the save shortcut, and Start with Windows. `{shortcut}` is the combination the page tried, put in by the page.
   "code:invalid_input:shortcut": {
     title: "Use at least two of Ctrl, Shift and Alt, with a letter, a digit or F1 to F12.",
     body: "Ctrl with C, V or X is kept for copy and paste.",
@@ -140,14 +140,14 @@ export const MESSAGES: Record<string, Words> = {
   "code:invalid_input:password copies disagree": { title: "Change this vault's password once more, then back up.", body: "" },
   "code:invalid_input:recovery key copies disagree": { title: "Make a new recovery key for this vault, then back up.", body: "" },
   "code:invalid_input:details unchecked": { title: "Lock this vault and open it again, then back up.", body: "" },
-  // Rename a vault (Task 8): refused as a backup is, with the same four reasons ending "then rename it" (the page's own kinds, since the backup words end "then back up"), and a
-  // name the engine won't keep (the page asks for a name itself, so in practice this is a name over 200 characters; create says it too). The words are the session's, for Ariel to change.
+  // Rename a vault: refused as a backup is, with the same four reasons ending "then rename it" (the page's own kinds, since the backup words end "then back up"), and a
+  // name the engine won't keep (the page asks for a name itself, so in practice this is a name over 200 characters; create says it too). The words are not from the design.
   "core:invalid_input:vault name": { title: "That name is too long.", body: "A vault name can have up to 200 characters." },
   "page:rename_details_changed": { title: "Its details were changed outside Petalock.", body: "Look at that change and accept it first, then rename it." },
   "page:rename_password_copies_disagree": { title: "Change this vault's password once more, then rename it.", body: "" },
   "page:rename_recovery_key_copies_disagree": { title: "Make a new recovery key for this vault, then rename it.", body: "" },
   "page:rename_details_unchecked": { title: "Lock this vault and open it again, then rename it.", body: "" },
-  // Save all of a folder's files (Task 11): the folder had none by the time the shell counted, or its files are no longer the ones planned.
+  // Save all of a folder's files: the folder had none by the time the shell counted, or its files are no longer the ones planned.
   "code:invalid_input:no files": { title: "This folder has no files to save.", body: "" },
   "code:invalid_input:folder changed": { title: "The files in this folder changed.", body: "Save them again." },
   // Restore a backup (24): the archive the copy opened is not the one that was checked (the file was replaced in between). The shell has let the pick go.
@@ -173,9 +173,9 @@ export const MESSAGES: Record<string, Words> = {
   "page:copy_it_first": { title: "That folder is on a removable drive.", body: "Copy it to this PC first, then choose the copy." },
   // A restore whose copy was stopped (Cancel, Windows locking or sleeping, Lock all, closing): nothing was changed. Said on the first step of the restore.
   "page:restore_cancelled": { title: "The restore was cancelled.", body: "Your vault is as it was." },
-  // Change password (27b): the shell's wrong password, said on the form's own first field. The words are the drawn screen's; the design gives none, so they are the session's.
-  // A vault made from inside the window (Task 7) that the list refused: the shell's `vault not listed`, said with a control the person can see (the vault menu's Add existing
-  // vault folder), since the first screen's words name a button that is not there. The words are the screen map's draft, for Ariel to change.
+  // Change password (27b): the shell's wrong password, said on the form's own first field. The words are the drawn screen's; the design's text gives none.
+  // A vault made from inside the window that the list refused: the shell's `vault not listed`, said with a control the person can see (the vault menu's Add existing
+  // vault folder), since the first screen's words name a button that is not there. The title is the design's; the body is not.
   "page:vault_not_listed_inside": {
     title: "Your new vault is on disk but couldn't be added to the list.",
     body: "Use Add existing vault folder, then make a new recovery key.",
@@ -185,19 +185,19 @@ export const MESSAGES: Record<string, Words> = {
   // The shell sends `wrong_password`; the design's words, with the vault's name from the list put in by the page.
   "page:recovery_key_does_not_open": { title: "This key doesn't open {vault}.", body: "" },
   // Forgot password: the shell let go of the checked key (five minutes, a lock) or the vault changed on disk since it was checked, so the key is typed again.
-  // The design gives no words for it; they are the session's.
+  // The design gives no words for it.
   "page:recovery_choice_expired": {
     title: "Type the recovery key again.",
     body: "It waited too long, or the vault changed since it was checked. Nothing was changed.",
   },
   "page:file_copy_expired": { title: "That took too long, so nothing was saved. Press Save a copy again.", body: "" },
   "page:env_file_expired": { title: "That took too long, so nothing was saved. Choose Save as .env file again.", body: "" },
-  // The export's cloud question, left open past the shell's five minutes. The words are the session's, for Ariel to change.
+  // The export's cloud question, left open past the shell's five minutes. The words are not from the design.
   "page:export_expired": { title: "That took too long, so nothing was saved. Choose Export again.", body: "" },
   // Save all files: the shell let go of the plan (after its few minutes) before the yes or the start came, or Show in Explorer found its handle gone.
   "page:save_all_expired": { title: "That took too long, so nothing was saved. Choose Save all files again.", body: "" },
   "page:output_expired": { title: "Petalock can't open that folder now.", body: "Open it from Windows." },
-  // Show in Explorer on a vault whose place on the list is a file, a link or a junction, not a plain folder (Task 9). The words are the session's, for Ariel to change.
+  // Show in Explorer on a vault whose place on the list is a file, a link or a junction, not a plain folder. The words are not from the design.
   "page:show_not_a_folder": { title: "Petalock won't open that in Explorer.", body: "That vault's place on the list isn't a plain folder." },
 
   "core:wrong_password": { title: "Wrong password.", body: "" },
@@ -210,7 +210,7 @@ export const MESSAGES: Record<string, Words> = {
   "core:recovery_key_count": { title: "That's {found} word{s}; a recovery key has 24.", body: "Check none are missing or doubled." },
   "core:damaged": DAMAGED,
   // A stored file that does not decrypt, or whose stored copy is gone (10d): Open and Save a copy are refused. The design offers a backup
-  // here; the button that opens one is 4B's, so only the sentence is shown.
+  // here; `FileActions.tsx` draws that button under these words, so only the sentence is here.
   "core:damaged:file": { title: "This file is damaged, so it can't be opened or saved.", body: "A backup may have a good copy." },
   "core:damaged:file missing": { title: "This file is missing, so it can't be opened or saved.", body: "A backup may have a good copy." },
   // Ask 12: the list of vaults itself. The lost-list screen (`screens/setup/LostList.tsx`) has the design's own words and its
@@ -228,7 +228,7 @@ export const MESSAGES: Record<string, Words> = {
   "core:invalid_input": { title: "Petalock can't use that.", body: "Check what you entered and try again." },
   // Delete them all on the leftover files (Ask 5). The files the person was shown are not the files the vault has now (one came, or went), so nothing was
   // deleted and the list is read again; and an item that can't be read may be the one that uses a file, so nothing is deleted at all while Ask 4 stands. The
-  // words are the session's, for Ariel to change.
+  // words are not from the design.
   "core:invalid_input:leftover files changed": { title: "The leftover files changed.", body: "Look at the list again, then delete." },
   "core:invalid_input:unreadable items": {
     title: "Some items in this vault can't be read, so Petalock is keeping these files until that's sorted.",
@@ -239,8 +239,7 @@ export const MESSAGES: Record<string, Words> = {
     title: "That isn't a name Petalock can use for a key.",
     body: "Use letters, digits and underscores (_) only, and don't start with a digit.",
   },
-  // An edit made from a read of the item that is no longer the stored one: the design has no words for it, so these are
-  // the session's own. The engine refuses the whole edit, so nothing was saved.
+  // An edit made from a read of the item that is no longer the stored one: the design has no words for it. The engine refuses the whole edit, so nothing was saved.
   "core:invalid_input:stale revision": {
     title: "This item changed while you were editing it.",
     body: "Nothing was saved. Cancel, then open it again to see the change.",
@@ -251,7 +250,7 @@ export const MESSAGES: Record<string, Words> = {
     body: "Delete some, then restore again.",
   },
   // A restore into a folder holding two working copies of the same vault (a folder copied beside its original): the engine won't guess which to
-  // replace. The design has no row for it; the words are the session's (Plan 4B Task 5's hands-on, 2026-11-17).
+  // replace. The design has no row for it, so the words are not from the design (from a check by hand, 2026-11-17).
   "core:invalid_input:several copies of this vault": {
     title: "That folder holds more than one copy of this vault, so Petalock can't tell which one to replace.",
     body: "Choose another folder, or move the extra copies out of it first.",
@@ -273,7 +272,7 @@ export const MESSAGES: Record<string, Words> = {
     title: "Petalock couldn't reach that folder or file.",
     body: "Check that the drive is connected, then try again.",
   },
-  // Help: the launcher could not start the browser (task 36). The design gives no words for it; they are the session's, for Ariel to change.
+  // Help: the launcher could not start the browser. The design gives no words for it.
   "core:io:guide": {
     title: "Petalock couldn't open the guide.",
     body: "Check that this PC has a web browser, then try again.",

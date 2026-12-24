@@ -240,7 +240,7 @@ export interface FakeExport {
 }
 
 /**
- * What the shell's export works out from a vault (the frozen connection): the rows are the live logins, notes and keys (not the trashed, not the ones being deleted
+ * What the shell's export works out from a vault: the rows are the live logins, notes and keys (not the trashed, not the ones being deleted
  * for good); `left_out_files` counts every stored file on a live item, a file item's and any other item's alike; `line_breaks` names the rows, in order, whose
  * password, key value or notes hold a CR or an LF; `unreadable` is the vault's damaged items.
  */
@@ -392,9 +392,9 @@ export interface FakeShell {
   /** What the next `clear_copied` answers (`"cleared"` until set): `"gone"` or `"busy"` for the shell's other answers. */
   answerClearCopied(answer: "cleared" | "gone" | "busy"): void;
   /**
-   * A close or a Quit while a job runs, as the shell asks it (Plan 4B Task 12): `petalock://close-asked` goes out and the question is pending,
+   * A close or a Quit while a job runs, as the shell asks it: `petalock://close-asked` goes out and the question is pending,
    * with nothing locked, hidden or cancelled, until `close_answer`. `running` is the kinds as the shell names them (distinct, in start order);
-   * `restoreWaiting` is a finished restore waiting for its yes at 24d (Task 13d), alone or beside jobs. Each call is a new question: the shell
+   * `restoreWaiting` is a finished restore waiting for its yes at 24d, alone or beside jobs. Each call is a new question: the shell
    * gives it the next number (1, 2, ...), which is in the event and is returned; `close_answer` must name it, and an answer naming another
    * question is refused and leaves the pending one.
    */
@@ -479,7 +479,7 @@ export interface FakeShell {
   /**
    * The save shortcut pressed with `what` on the clipboard: a text (kept as read, the surrounding spaces and line breaks too), `"empty"`
    * (no text: an image, say) or `"too_large"`. A new slot with a new id replaces the one waiting, as the shell does, and
-   * `petalock://capture` is sent with `changed` and `env_keys` worked out by the connection's rules. The clipboard is left as it is.
+   * `petalock://capture` is sent with `changed` and `env_keys` worked out by the shell's rules. The clipboard is left as it is.
    */
   press(what: { text: string } | "empty" | "too_large"): void;
   /** What the clipboard holds now (`null` for no text): set it to what the person copied before pressing, or to something else after. */
@@ -575,7 +575,7 @@ export interface FakeShell {
   /** Sends `petalock://progress` for a running job with these figures. */
   sendProgress(operation: number, done: number, total: number): void;
   /**
-   * Test a backup (Plan 4B Task 4). The shell holds the picked backups under choices of 32 hex characters, launch-scoped: a pick forgets the choice it was
+   * Test a backup. The shell holds the picked backups under choices of 32 hex characters, launch-scoped: a pick forgets the choice it was
    * sent, and the shell's lock epoch (`lock_all`, `changeLockEpoch`) drops every one. These are the names and sizes held now, in order of the picks.
    */
   testChoices(): { name: string; size: number }[];
@@ -602,7 +602,7 @@ export interface FakeShell {
    */
   holdJobStarted(): () => void;
   /**
-   * Open a backup read-only (Plan 4B Task 7). The shell holds the picked backups under choices of 32 hex characters, launch-scoped and of their own kind (a
+   * Open a backup read-only. The shell holds the picked backups under choices of 32 hex characters, launch-scoped and of their own kind (a
    * test's choice never answers for an open's): a pick forgets the choice it was sent, a session opened uses its choice up, a wrong password or a Stop keeps
    * it, and the shell's lock epoch drops every one. These are the names and sizes held now, and their tokens, in order of the picks (the picker uses
    * `pickBackupNext`, `dismissFile` and `holdPicker`, as Test a backup's does).
@@ -627,7 +627,7 @@ export interface FakeShell {
   /** What `copy_item_to` copied, in order: the item (by id), the folder it went to (`null` for none), whether the missing files were left out, and the new item's id. */
   copiedOut: { from: number; to: number; id: string; folder: string | null; skipMissing: boolean; newId: string }[];
   /**
-   * Restore a backup (Plan 4B Task 5). The shell holds the picked backups under choices of 32 hex characters, launch-scoped, as for Test a backup (the
+   * Restore a backup. The shell holds the picked backups under choices of 32 hex characters, launch-scoped, as for Test a backup (the
    * pick uses `pickBackupNext`, `dismissFileNext` and `holdPicker`): a pick forgets the choice it was sent, every lock epoch drops them all, and one that is
    * checked also holds the credential and the parent folder. These are the names and sizes held, and whether each is checked, in order of the picks.
    */
@@ -666,7 +666,7 @@ export interface FakeShell {
   /** The folder names `restore_prepare_confirm` was sent, in order (`null` for none). */
   confirmedNames(): (string | null)[];
   /**
-   * Plan 4B Task 6, a restore that didn't finish. `restore_notice` answers what launch kept (the last `kind: "restore"` of `setLaunchNotices` or `tell`, without its
+   * A restore that didn't finish. `restore_notice` answers what launch kept (the last `kind: "restore"` of `setLaunchNotices` or `tell`, without its
    * kind), or `{ state: "none" }`. `retry_restore_recovery` answers the next of these (and that becomes what `restore_notice` answers), or the same notice again when
    * none is given; `dismiss_restore` with `confirm: true` leaves nothing, and without it asks (`Confirm` `Dismissal`). A refusal is `refuseNext`.
    */
@@ -674,7 +674,7 @@ export interface FakeShell {
   /** The next `restore_prepare` (or its confirm) is not answered with a copy but with `Confirm` `Recovery` carrying this notice, as an unfinished restore's journal makes it. */
   restoreRecoversNext(notice: object): void;
   /**
-   * The older copies the shell lists (Plan 4B Task 8), in order, from the next listing on. Every `list_pre_restore` replaces every ID it gave before, as the shell
+   * The older copies the shell lists, in order, from the next listing on. Every `list_pre_restore` replaces every ID it gave before, as the shell
    * does; a copy opened read-only is a session of its own, and a delete of a copy a session has open is refused as `busy`.
    */
   olderCopies(copies: FakeOlderCopy[]): void;
@@ -717,12 +717,12 @@ export interface FakeShell {
    */
   holdChangePassword(): () => void;
   /**
-   * Holds every `unlock_vault` answer until `release` is called (Plan 4C Task 6): the password is checked and the session is opened as the command arrives, as the
+   * Holds every `unlock_vault` answer until `release` is called: the password is checked and the session is opened as the command arrives, as the
    * shell does it, and the answer comes later, so the person can go Back, or lock the vault, in between.
    */
   holdUnlock(): () => void;
   /**
-   * Holds every `create_vault` and `create_vault_confirm` answer until `release` is called (Plan 4C Task 7): the vault is decided, made and listed as the command
+   * Holds every `create_vault` and `create_vault_confirm` answer until `release` is called: the vault is decided, made and listed as the command
    * arrives, as the shell does it, and the answer comes later, so the typed text can be looked for, or a lock can come in between.
    */
   holdCreate(): () => void;
@@ -740,7 +740,7 @@ export interface FakeShell {
    */
   listAlongsideNextCreate(vault: FakeVault): void;
   /**
-   * The next `change_password` is cut short as a lock can cut it (Plan 4C Task 3, Ask 16's cases). `lock_before_write`: the lock came before the
+   * The next `change_password` is cut short as a lock can cut it (Ask 16's cases). `lock_before_write`: the lock came before the
    * headers were written, so nothing changed and the answer is `locked`. `lock_after_write`: the change landed, then the lock event reached the
    * page before the good answer did, so the answer is tagged with the generation from before. `lock_after_write_as_error`: the change landed and the
    * shell answered `locked_after_change` with the vault's registry ID: this is also what the shell answers when `vault.json` landed though the
@@ -749,7 +749,7 @@ export interface FakeShell {
    */
   interruptChangeNext(how: "lock_before_write" | "lock_after_write" | "lock_after_write_as_error" | { refused_before_write: object }): void;
   /**
-   * The vaults shown in Explorer by `show_vault_in_explorer`, by registry ID, in order (Plan 4C Task 9). A refusal puts nothing here.
+   * The vaults shown in Explorer by `show_vault_in_explorer`, by registry ID, in order. A refusal puts nothing here.
    */
   openedVaults: number[];
   /** The identity of the vault list now (what each `list_vaults` entry says in `list`): a new list (`start_new_vault_list`) has another. */
@@ -771,7 +771,7 @@ export interface FakeShell {
   /** Holds every `forget_vault` answer until `release` is called: the vault is locked and taken off the list as the command arrives, and the answer comes later. */
   holdForget(): () => void;
   /**
-   * Holds every `rename_vault` answer until `release` is called (Plan 4C Task 8): the name is decided (and written, when it is good) as the command arrives, as the shell writes it,
+   * Holds every `rename_vault` answer until `release` is called: the name is decided (and written, when it is good) as the command arrives, as the shell writes it,
    * and the answer comes later, so the person can switch vault or a lock can come in between.
    */
   holdRename(): () => void;
@@ -783,7 +783,7 @@ export interface FakeShell {
    */
   interruptRenameNext(how: "lock_before_write" | "lock_after_write" | "lock_after_write_as_error"): void;
   /**
-   * Forgot password (Plan 4C Task 4). The recovery key that opens the vault now: its `recoveryKey`, or the key the fake last made for it, or `fakeKey(40 + id)`.
+   * Forgot password. The recovery key that opens the vault now: its `recoveryKey`, or the key the fake last made for it, or `fakeKey(40 + id)`.
    * `keyOf` stays as it is (what a setup test expects: `undefined` until a key was made).
    */
   recoveryKeyOf(vaultId: number): string;
@@ -1097,7 +1097,7 @@ const BACKUP_DAY = "2026-11-04";
 const NO_SUCH_PICK = { code: "invalid_input", what: "index" };
 
 /**
- * An older copy a restore kept beside a vault (Plan 4B Task 8), as the fake shell holds it: `vault` is the vault's place on the list, `last_written` and `size`
+ * An older copy a restore kept beside a vault, as the fake shell holds it: `vault` is the vault's place on the list, `last_written` and `size`
  * are what a listing says (the default is 4 November 2026 and 5 MB; `null` is a part the shell could not read), and `password` opens it (the vault's own
  * password unless set). The folder is a name only: no path ever reaches the page.
  */
@@ -1254,7 +1254,7 @@ export function installFakeShell(
   let hidden = false;
   let closeExplainedCalls = 0;
   // The question a close or a Quit asked and the shell is holding, what was answered, how often the app quit, and the lock epoch's number.
-  // Each question gets its number from the shell (Plan 4C Task 12); a repeat of the pending one carries the same number.
+  // Each question gets its number from the shell; a repeat of the pending one carries the same number.
   let pendingClose: { reason: "close" | "quit"; question: number; event: Record<string, unknown> } | undefined;
   let closeQuestions = 0;
   const closeAnswers: boolean[] = [];
@@ -1285,7 +1285,7 @@ export function installFakeShell(
   let interruptChange: Parameters<FakeShell["interruptChangeNext"]>[0] | undefined;
   let heldRename: (() => void)[] | undefined;
   let interruptRename: Parameters<FakeShell["interruptRenameNext"]>[0] | undefined;
-  // Forgot password (Task 4): the checked keys the shell holds under their choices (32 hex characters, launch-scoped: every lock epoch and the five minutes drop
+  // Forgot password: the checked keys the shell holds under their choices (32 hex characters, launch-scoped: every lock epoch and the five minutes drop
   // them), what the vault's details were as checked, the holds a test can put on the two steps, and how the next finish is cut short.
   const recoveryHeld = new Map<string, { vault: FakeVault; key: string; headerChanged: boolean }>();
   let recoveriesMade = 0;
@@ -1326,7 +1326,7 @@ export function installFakeShell(
   let dismissPicker = false;
   let existing: FakeVault | undefined;
   let listDamaged = false;
-  // The vault list's identity and high-water mark (Task 9): an ID is never given twice within a list, and a row from another list is `not_found`.
+  // The vault list's identity and high-water mark: an ID is never given twice within a list, and a row from another list is `not_found`.
   let listId = 4242;
   let lastId = Math.max(0, ...vaults.map((v) => v.id));
   const nextVaultId = (): number => {
@@ -1364,7 +1364,7 @@ export function installFakeShell(
   // The save a cloud question parked: its session and generation, to go on with it (`save_readable_confirm`), and the folder
   // of a `.env` file (null for the recovery key's PDF).
   const pendingPdfs = new Map<string, { session: number; generation: number; envFolder: string | null; copy?: { id: string; file_id: string }; exported?: boolean }>();
-  // The exports the shell wrote (Plan 4D Task 2): what each said it held and left out. A closed dialog, a refusal or a cloud question not yet answered is not here.
+  // The exports the shell wrote: what each said it held and left out. A closed dialog, a refusal or a cloud question not yet answered is not here.
   const exportsWritten: FakeExport[] = [];
   /**
    * The CSV is "written": the summary (counts and titles) is worked out from the vault's live items, and the answer carries it beside the folder and the handle
@@ -1413,7 +1413,7 @@ export function installFakeShell(
   let dismissFile = false;
   let pickedFile: { name: string; length: number } | undefined;
   let heldFiles: (() => void)[] | undefined;
-  // Many files (Task 10): the choices the shell holds (one per pick session, kept by Pick more and Remove), the next picks, and how a batch ends.
+  // Many files: the choices the shell holds (one per pick session, kept by Pick more and Remove), the next picks, and how a batch ends.
   const choices = new Map<string, { session: number; generation: number; files: PickedEntry[] }>();
   const nextPicks: PickedEntry[][] = [];
   const batches = new Map<number, Batch>();
@@ -1421,7 +1421,7 @@ export function installFakeShell(
   let freeSpace: number | null = null;
   let unreadable: string[] = [];
   let batchEnd: { count: number; refusal: object } | undefined;
-  // Save all files (Task 11): the plans the shell holds from the picker to the start (and the cloud question's parked folder), the saves taken for a
+  // Save all files: the plans the shell holds from the picker to the start (and the cloud question's parked folder), the saves taken for a
   // job, the summary handles, and what the next save is told to meet.
   const parkedSaves = new Map<string, { session: number; generation: number; folder: string }>();
   const savePlans = new Map<string, SaveRun>();
@@ -1435,7 +1435,7 @@ export function installFakeShell(
   let explorerFails = false;
   let helpCount = 0;
   let helpFails = false;
-  // Test a backup (Task 4): the backups the shell holds paths of, by choice (the password each was made with is the shell's own), the next pick, what a test
+  // Test a backup: the backups the shell holds paths of, by choice (the password each was made with is the shell's own), the next pick, what a test
   // finds, a damage to find once, the holds a test can put on the picker and on the test, and the backup the last `backup_vault` wrote.
   const testHeld = new Map<string, { name: string; size: number; password: string }>();
   let nextBackupPick: { name: string; size: number } | undefined;
@@ -1445,7 +1445,7 @@ export function installFakeShell(
   let heldTests: (() => void)[] | undefined;
   let heldStarts: (() => void)[] | undefined;
   let lastBackup: { name: string; choice: string } | undefined;
-  // Open a backup read-only (Task 7): the backups the shell holds paths of for it, by choice (their own kind, so a test's choice and an open's never answer for
+  // Open a backup read-only: the backups the shell holds paths of for it, by choice (their own kind, so a test's choice and an open's never answer for
   // each other), what the next opened backups hold, the sessions made on backups (by the file's name), what was copied out, and the hold on the open.
   const openHeld = new Map<string, { name: string; size: number; password: string }>();
   let backupItems: FakeItem[] | undefined;
@@ -1453,7 +1453,7 @@ export function installFakeShell(
   const copiedOut: FakeShell["copiedOut"] = [];
   let heldOpens: (() => void)[] | undefined;
   let heldCopies: (() => void)[] | undefined;
-  // Restore a backup (Task 5): the picks the shell holds by choice (with what a check found, once it has), the finished copies waiting for their swap,
+  // Restore a backup: the picks the shell holds by choice (with what a check found, once it has), the finished copies waiting for their swap,
   // the questions parked for their answer, what the next checks find, and the holds and refusals a test can put on each step.
   interface RestoreHeld {
     name: string;
@@ -1467,7 +1467,7 @@ export function installFakeShell(
   const restoreAsked = new Map<string, string>();
   const restoreDiscarded: number[] = [];
   const restoreNames: (string | null)[] = [];
-  // Older copies (Task 8): what the shell lists, the IDs of the newest listing (each listing replaces them all), the folders deleted, the copies another session
+  // Older copies: what the shell lists, the IDs of the newest listing (each listing replaces them all), the folders deleted, the copies another session
   // is pretended to have open, and the sessions this page opened on a copy.
   let olderHeld: FakeOlderCopy[] = [];
   const olderListed = new Map<number, FakeOlderCopy>();

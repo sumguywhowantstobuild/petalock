@@ -23,7 +23,7 @@ test("setup_panel_shows_the_app_mark_and_the_engraved_logo", () => {
   expect(logo.split("|")).toHaveLength(26);
   const { container } = render(<Frame say="A line.">steps</Frame>);
   const picture = container.querySelector(".field svg.rose");
-  // 21a's dark side shows Petalock's engraved logo (Plan 5 Task 9b), as the lock screen does...
+  // 21a's dark side shows Petalock's engraved logo, as the lock screen does...
   expect(picture?.getAttribute("class")).toBe("rose");
   expect(picture?.getAttribute("aria-hidden")).toBe("true");
   expect(drawn(container.querySelector(".field"))).toBe(logo);
@@ -35,7 +35,7 @@ test("setup_panel_shows_the_app_mark_and_the_engraved_logo", () => {
 
 test("lock_and_setup_screens_show_the_engraved_logo", () => {
   // Every full-screen step draws the one picture: the frame takes no vault's look any more (a new vault's place showed its
-  // shape here before Task 9b; its small mark shows it once the vault is made).
+  // shape here before the logo took its place; its small mark shows it once the vault is made).
   const logo = engraving();
   const { container } = render(<Frame say="A line.">steps</Frame>);
   expect(drawn(container.querySelector(".field"))).toBe(logo);

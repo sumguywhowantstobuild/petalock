@@ -1,4 +1,4 @@
-// Plan 5, Task 2: the release guard (scripts/release-guard.mjs). The release workflow runs it from `main` before anything
+// The release guard (scripts/release-guard.mjs). The release workflow runs it from `main` before anything
 // is signed or drafted. These are its tests: real git repositories in a temporary folder for the tag and `main` checks, and
 // a fake GitHub (a `fetch` that answers the REST calls the guard makes, with the field names the live API sent for this
 // repository's own runs, jobs, tags and releases) for the CI results and the draft release. Every value is made up.
@@ -624,7 +624,7 @@ test("the_ci_job_reader_sees_a_job_declaration_with_a_trailing_comment", () => {
 
 test("the_ci_job_reader_sees_every_job_id_form_and_refuses_a_line_it_does_not_understand", () => {
   // Quoted ids, ids with an underscore or capitals, a space before the colon and quoted keys are all jobs GitHub runs; a reader
-  // that skipped one would leave it out of the list a release is checked against (CI speed plan, Task 2 re-check, R2-3).
+  // that skipped one would leave it out of the list a release is checked against.
   const jobs = (...lines) => ["name: CI", "", "jobs:", ...lines, ""].join("\n");
   const forms = jobs(
     "  plain:", "    name: Plain", "",

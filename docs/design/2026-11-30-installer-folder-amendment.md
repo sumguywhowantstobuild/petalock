@@ -1,9 +1,8 @@
 # Amendment: Setup installs only into its standard folder
 
-**Date:** 2026-11-30 · **Amends:** the installer design approved in Plan 5 Task 9e (option D, "Plain terms": the Options
-panel's folder field and Browse, the routes that send a person back to Options to choose another folder, and "`/D`, the
-remembered folder, the per-user default and Task 1's folder guards are kept") · **Decided by:** Ariel ("Go as
-recommended", option C, 2026-11-30) · **Plan:** Plan 5, Task 13f · **Where this and the installer design differ, this
+**Status:** Accepted, 2026-11-30 · **Amends:** the installer's screen design, named "Plain terms", which is not in this
+repository (the Options panel's folder field and Browse, the routes that send a person back to Options to choose another folder, and its line that `/D`, the remembered
+folder, the per-user default and the folder guards are kept) · **Where this and the installer design differ, this
 amendment wins.**
 
 ## Why
@@ -14,7 +13,7 @@ lets every signed-in account modify it, so another account could replace `petalo
 shortcut, "start with Windows" and the next upgrade would run that program as the person who installed Petalock: the
 program that asks for their master password.
 
-Locking the chosen folder to its owner was tried (Task 13f's first build) and is not enough. Its independent review
+Locking the chosen folder to its owner was tried first and is not enough. An independent review
 showed that a locked folder inside a parent another account controls can still be renamed away and replaced at the same
 address; that checking and locking by name leaves a window for a rename or a junction; that drives without permissions
 (exFAT, FAT32) ignore the lock; and that re-locking an existing folder can change the permissions of files linked from
@@ -54,7 +53,7 @@ registered in another folder (below); what that copy's own uninstaller and its s
 2. **One destination.** The standard folder is `Programs\Petalock` inside the installing account's Local AppData as
    Windows reports it (NSIS `$LOCALAPPDATA`). Every route Setup takes uses that path: the pages, `/S` and `/P`, a new
    install, an update, a repair, remove-first and "Uninstall Petalock instead". `/D` naming another folder is refused;
-   `/D` naming the standard folder (compared without regard to letter case and trailing backslashes, after Task 1's
+   `/D` naming the standard folder (compared without regard to letter case and trailing backslashes, after the
    spelling checks) is accepted and changes nothing.
 3. **The remembered folder** is the current user's uninstall entry's `InstallLocation`. Setup reads it once, early, before
    choosing between a new install and maintenance, whatever `/D` says, and the old-uninstaller step uses that same checked
@@ -63,12 +62,12 @@ registered in another folder (below); what that copy's own uninstaller and its s
    and the words say a copy of Petalock is registered in another folder and must be removed before this one can be
    installed, without naming the path. An entry that cannot be read or parsed, or has no usable location, is refused with
    the damaged-entry words (Build notes). No entry, with an empty or missing standard folder, is a new install.
-4. **Task 1's folder guards stay** for the standard folder (no link or junction on it, not Petalock's state or identifier
+4. **The folder guards stay** for the standard folder (no link or junction on it, not Petalock's state or identifier
    folders, not inside a vault, provably empty for a new install, the recorded installation for maintenance), and Setup
    also refuses when the standard folder's volume does not keep permissions (`FILE_PERSISTENT_ACLS` not set, or not
    determinable). As today, a guard that cannot resolve a folder it must compare (a redirected Roaming AppData on a
    network path, for one) refuses. Nothing Setup does changes the permissions of any folder or file.
-5. **Refusals take the routes Task 1's folder refusals take today,** checked before any version decision or change
+5. **Refusals take the routes folder refusals take today,** checked before any version decision or change
    (nothing of Petalock's files, registry entries, shortcuts or start-with-Windows entry, and no WebView2 step; Setup's own
    temporary page files aside): `/S` and `/P` end with exit code 2 and a fixed, path-free console line when a console is
    attached; with pages, a fixed refusal with Close. The checks are repeated before each section that changes anything; a
@@ -81,12 +80,12 @@ registered in another folder (below); what that copy's own uninstaller and its s
    drive the standard folder is on); after an incomplete rollback, the approved words without "choose another folder
    under Options". The failure page's Copy details stays.
 
-## Build notes (from the design review's re-check; the build settles these, its review checks them)
+## Build notes (settled in the build)
 
 - **Inputs.** How Setup tells an explicit `/D` from its own default is defined in the build and tested; `InstallLocation`
   is accepted as HEAD writes it (quoted) and an opening quote without a closing one is invalid; no uninstall key, a key
   without `InstallLocation`, and a value that cannot be read are told apart; a record naming the standard folder whose
-  folder or uninstaller is missing is handled as Task 1 handles it today. Every write, run and clean-up uses the computed
+  folder or uninstaller is missing is handled as Setup handles it today. Every write, run and clean-up uses the computed
   standard path, never a value read back.
 - **Volume.** The permissions check and the free-space check use the volume the standard folder is really on (through its
   nearest existing parent when it does not exist yet), not the drive letter spelled in the path.
@@ -103,13 +102,13 @@ registered in another folder (below); what that copy's own uninstaller and its s
   own making.
 - **Recovery words.** An occupied standard folder (files, no entry) and an incomplete rollback say, without a path, what
   the person can do: close Petalock and any window showing that folder, remove Petalock from Installed apps if it is
-  listed, then run Setup again; the words are shown to Ariel with the build.
+  listed, then run Setup again.
 - **Remove-first blocked by added files** focuses the remove-first box, so the in-place update stays one key away.
 
 ## What does not change
 
 What Setup installs and removes, the upgrade and uninstall order, the pages' look and every word not named above, the
-per-user install (no administrator prompt), and the standalone uninstaller: started from Installed apps it keeps Task 1's
+per-user install (no administrator prompt), and the standalone uninstaller: started from Installed apps it keeps its
 recorded-folder rule and its own refusal words (Setup's new reasons are not compiled into it).
 
 ## How it is checked
@@ -127,5 +126,5 @@ recorded-folder rule and its own refusal words (Setup's new reasons are not comp
   Authenticated Users or another account; the standalone uninstaller's refusal words unchanged. Made-up folders use paths
   owned by the run and are removed by it. The volume refusal and the interactive pages are pinned by source tests (the
   hosted runner cannot provide a FAT volume or click pages).
-- **Task 13 Step 6's two-account walk** confirms another account cannot change, rename or replace the installed files or
+- **A walk with two Windows accounts** confirms another account cannot change, rename or replace the installed files or
   their folder.

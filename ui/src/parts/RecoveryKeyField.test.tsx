@@ -1,4 +1,4 @@
-// The box a recovery key alone is typed into (Plan 4C Task 13c, forgot password's 28a): several lines, the words shown and wrapping, so 24 words can be
+// The box a recovery key alone is typed into (forgot password's 28a): several lines, the words shown and wrapping, so 24 words can be
 // read back against the written copy, and never kept, filled in or corrected by the browser or the on-screen keyboard. It holds no text of its own.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, type SyntheticEvent } from "react";
@@ -84,7 +84,7 @@ test("a_read_only_box_is_read_and_not_typed_in", () => {
 });
 
 test("a_key_in_the_box_is_never_copied_or_cut_natively", () => {
-  // A native copy or cut would put the key in Windows' clipboard history with no timer or clearing (4C end review, astra6-1), so it is stopped, as for
+  // A native copy or cut would put the key in Windows' clipboard history with no timer or clearing, so it is stopped, as for
   // every other secret on the page (`useValueGuard`), while the key can be typed and while it is read-only; a paste still goes in.
   const { unmount } = render(<Probe />);
   const field = box();

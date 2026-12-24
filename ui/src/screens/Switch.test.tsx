@@ -1,4 +1,4 @@
-// Plan 4C Task 6's screens: every vault of the list is a row of the vault menu and a button of the vault strip, a locked one opens its own unlock step (with Back)
+// Tests of these screens: every vault of the list is a row of the vault menu and a button of the vault strip, a locked one opens its own unlock step (with Back)
 // while the others stay open, an open one is switched to, forms stay with their vault, and Copy to a vault can unlock a vault. Every case runs through the real App
 // against the pretend shell, as a person reaches it. Typed passwords are made up (`MU-`), and a test of a wipe looks for them in the fields, the page and the store.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -42,14 +42,14 @@ const NEW = "MU-new passphrase 2026";
 const TYPED = "MU-typed in the step";
 const ASK16 = "Your new password was saved, but the vault locked before Petalock could say so. Unlock with the new one.";
 const ASK9_HEADING = "Opened from the backup copy of this vault's details";
-// The banner's body, under its heading (4C Task 13b).
+// The banner's body, under its heading.
 const ASK9 = "If you changed this vault's password recently, it may need your previous password. Change the password again now that it's open.";
 const BACKUP = "My vault 2026-10-02";
 const OLDER = "My vault.before-restore";
 const NOWHERE = "Unlock a vault first, so there's somewhere to copy this to.";
 const LABEL = "Password or recovery key from when it was made";
 
-/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line, 4C Task 13b), so either way finds it. */
+/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line), so either way finds it. */
 function rowName(name: string | RegExp): string | RegExp | ((read: string) => boolean) {
   if (typeof name !== "string") return name;
   return (read) => read === name || read === `${name}Unlocked`;
@@ -71,7 +71,7 @@ function sent(cmd: string): Record<string, unknown>[] {
   return invoke.mock.calls.filter(([name]) => name === cmd).map(([, args]) => args as Record<string, unknown>);
 }
 
-/** A row of the vault list as the shell gave it (Task 9): the list's identity and the vault's ID. */
+/** A row of the vault list as the shell gave it: the list's identity and the vault's ID. */
 function ref(id: number): { list: number; id: number } {
   return { list: shell.listIdentity(), id };
 }
@@ -245,7 +245,7 @@ test("a_locked_vault_is_a_row_that_opens_its_unlock_step", async () => {
   expect(screen.queryByRole("radio")).toBeNull();
   expect(screen.getByRole("button", { name: "Forgot password?" })).toBeTruthy();
   expect(document.querySelector(".app")?.classList.contains(`v-${vaultLook(1, false).accent}`)).toBe(true);
-  // Its heading starts with Home's small mark in Home's colour (Plan 5 Task 9b), as on the lock screen.
+  // Its heading starts with Home's small mark in Home's colour, as on the lock screen.
   const headingMark = screen.getByRole("heading", { level: 1, name: "Unlock Home" }).querySelector("svg.vmini");
   const homeMark = render(<VaultMark points={vaultLook(1, false).points} />);
   const expectedMark = homeMark.container.querySelector("path")?.getAttribute("d");
@@ -702,7 +702,7 @@ test("rows_for_read_only_older_copies_and_sessions_not_on_the_list_offer_switch_
   let menu = await openVaultMenu();
   expect(rowsOf(menu).map((row) => row.textContent)).toEqual(["My vaultUnlocked", "HomeLocked", "My vaultOlder copy", `${BACKUP}Backup`]);
   expect(rowsOf(menu).map((row) => row.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "true"]);
-  // The menu's own actions are New vault and Add existing vault folder (Task 7), which belong to no session, and Lock for the session on screen.
+  // The menu's own actions are New vault and Add existing vault folder, which belong to no session, and Lock for the session on screen.
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["New vault", "Add existing vault folder", `Lock ${BACKUP}`]);
   // The older copy's row switches to it, and its menu has the same two actions and its own Lock.
   fireEvent.click(rowsOf(menu)[2] as HTMLElement);
@@ -733,7 +733,7 @@ test("an_unavailable_vault_stays_a_row_marked_so", async () => {
   const menu = await openVaultMenu();
   const rows = rowsOf(menu);
   expect(rows.map((row) => row.textContent)).toEqual(["My vaultUnlocked", "HomeNot available"]);
-  // Choosing it opens its own box (Task 9: Try again, Remove from list) and closes the menu; it opens no unlock step, and nothing is sent.
+  // Choosing it opens its own box (Try again, Remove from list) and closes the menu; it opens no unlock step, and nothing is sent.
   expect(rows[1]?.getAttribute("aria-disabled")).toBeNull();
   fireEvent.click(rows[1] as HTMLElement);
   await screen.findByRole("dialog", { name: "Home is unavailable" });
@@ -790,7 +790,7 @@ test("vault_strip_two_named_alike_tells_them_apart", async () => {
   expect(first).toBe(markOf(5));
   expect(second).toBe(markOf(6));
   expect(first).not.toBe(second);
-  // The vault menu's rows say the same place (4C end review, astra6-4): two vaults with one status would otherwise read alike, the mark being a picture.
+  // The vault menu's rows say the same place: two vaults with one status would otherwise read alike, the mark being a picture.
   const menu = await openVaultMenu();
   expect(rowsOf(menu).map((row) => row.textContent)).toEqual(["My vault, 1 of 2Unlocked", "My vault, 2 of 2Locked"]);
   // Each row is its own vault's: the second opens the second vault's unlock step.

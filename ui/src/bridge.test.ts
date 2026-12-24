@@ -79,7 +79,7 @@ test("call_many_keeps_only_current_elements", async () => {
   });
 });
 
-// Fix round 2: the search's real shape, `{ hits, busy }`, with a vault that locks between the call and its answer.
+// The search's real shape, `{ hits, busy }`, with a vault that locks between the call and its answer.
 test("search_hit_from_a_vault_locked_meanwhile_is_dropped", async () => {
   await bridge.onLocked();
   const [, locked] = listen.mock.calls[0] as [string, (event: { payload: unknown }) => void];
@@ -122,7 +122,7 @@ test("open_unwraps_outcome", async () => {
   await expect(bridge.open("recover_vault")).resolves.toBe("Dismissed");
 });
 
-// Task 7: Open a backup is two steps. The picker is `open_backup_pick`; `open_backup_read_only` takes the held choice, the one box's credential and a request,
+// Open a backup is two steps. The picker is `open_backup_pick`; `open_backup_read_only` takes the held choice, the one box's credential and a request,
 // and answers the new session in `Done`, never a closed picker.
 test("open_backup_read_only_takes_a_choice_a_credential_and_a_request_and_answers_the_session", async () => {
   const args = { choice: "a".repeat(32), credential: { password_or_key: "typed" }, request: 3 };
@@ -135,7 +135,7 @@ test("open_backup_read_only_takes_a_choice_a_credential_and_a_request_and_answer
   await expect(bridge.call("list_items")).rejects.toBeInstanceOf(bridge.StaleAnswer);
 });
 
-// Plan 4C Task 11: the restore check is a job, so `restore_check` takes the page's `request` beside the choice and the one box's credential.
+// The restore check is a job, so `restore_check` takes the page's `request` beside the choice and the one box's credential.
 test("restore_check_takes_a_choice_a_credential_and_a_request", async () => {
   const api = await import("./api");
   const answer = { name: "Family", made: null, folder_shown: "Petalock Vaults", usual: true, replaces_existing: false };
@@ -164,7 +164,7 @@ test("on_locked_makes_older_answers_stale", async () => {
   await expect(bridge.open("unlock_vault")).rejects.toBeInstanceOf(bridge.StaleAnswer);
 });
 
-// Fix round 1: a lock event that arrives after the session was unlocked again must not clear the screens.
+// A lock event that arrives after the session was unlocked again must not clear the screens.
 test("late_lock_event_for_older_generation_is_ignored", async () => {
   const cleared = vi.fn();
   await bridge.onLocked(cleared);
@@ -200,12 +200,12 @@ test("on_capture_hands_over_each_event_as_it_came", async () => {
   expect(seen).toHaveBeenCalledExactlyOnceWith(made);
 });
 
-// Task 2's three events, as the frozen connection names them: each is handed over as it came, and holds counts and ids only.
+// The two job events and the lock epoch's, as the shell names them: each is handed over as it came, and holds counts and ids only.
 test.each([
   ["onJobStarted", "petalock://job-started", { request: 4, operation: 9, scope: { type: "session", session: 3, generation: 7 }, kind: "import" }],
   ["onProgress", "petalock://progress", { operation: 9, scope: { type: "launch", epoch: 2 }, kind: "test", done: 5, total: 10, finished: false }],
   ["onLockEpoch", "petalock://lock-epoch", { epoch: 3, reason: "windows_locked" }],
-  // Task 12: the shell asks before closing or quitting while a job runs; kinds, flags and the question's number only (Plan 4C Task 12).
+  // The shell asks before closing or quitting while a job runs; kinds, flags and the question's number only.
   ["onCloseAsked", "petalock://close-asked", { reason: "close", running: ["import", "backup"], past_swap: false, restore_waiting: false, question: 1 }],
   ["onCloseAsked", "petalock://close-asked", { reason: "quit", running: [], past_swap: false, restore_waiting: true, question: 2 }],
 ] as const)("%s_hands_over_each_event_as_it_came", async (name, channel, payload) => {

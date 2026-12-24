@@ -153,7 +153,7 @@ test("a_vault_state_refusal_has_words_of_its_own", () => {
 });
 
 test("word_and_count_refusals_have_words", () => {
-  // Task 6b's two refusals, exactly as the shell sends them (the contract's JSON), said with their numbers.
+  // The two refusals of a typed recovery key, exactly as the shell sends them, said with their numbers.
   const word = messageFor({ code: "core", kind: "recovery_key_word", position: 7 });
   expect(word.title).toBe("Word 7 isn't a recovery key word.");
   expect(word.body).toBe("Check it against the key you saved.");
@@ -196,7 +196,7 @@ test("a_key_that_does_not_open_a_vault_names_the_vault_the_page_gives", () => {
 });
 
 test("a_recovery_choice_that_expired_asks_for_the_key_again", () => {
-  // The page's own refusal of the shell's `choice_expired` from `recover_finish` (the words are the session's: the design gives none).
+  // The page's own refusal of the shell's `choice_expired` from `recover_finish` (the design gives no words for it).
   expect(messageFor({ code: "page", kind: "recovery_choice_expired" })).toEqual({
     title: "Type the recovery key again.",
     body: "It waited too long, or the vault changed since it was checked. Nothing was changed.",
@@ -269,7 +269,7 @@ test("a_folder_without_a_name_has_words_and_the_trash_refusals_stay_plain", () =
 });
 
 test("the_env_refusals_have_words_of_their_own", () => {
-  // Task 17's five labels, exactly as the shell sends them (the connection's table), each with its own title and body.
+  // The five `.env` labels, exactly as the shell sends them, each with its own title and body.
   const words: [object, string, string][] = [
     [{ code: "too_large", what: "env text" }, "That's too much to paste at once.", "A pasted .env can be up to 1 MB."],
     [{ code: "too_large", what: "env keys" }, "That's too many keys to paste at once.", "A pasted .env can hold up to 500 keys."],
@@ -288,14 +288,14 @@ test("the_env_refusals_have_words_of_their_own", () => {
 });
 
 test("a_save_with_no_value_has_words_of_its_own", () => {
-  // Task 18: a copy that was empty or too big, saved with nothing typed in its place (the connection's new label).
+  // A copy that was empty or too big, saved with nothing typed in its place.
   expect(messageFor({ code: "invalid_input", what: "capture value" })).toEqual({ title: "Paste or type the value first.", body: "" });
   expect(KNOWN_WHATS).toContain("capture value");
   expect([...KNOWN_WHATS]).toEqual([...KNOWN_WHATS].sort());
 });
 
 test("the_settings_refusals_have_words_of_their_own", () => {
-  // Task 20's four labels, exactly as the shell sends them (the connection's table), each with its own words.
+  // The four settings labels, exactly as the shell sends them, each with its own words.
   const words: [object, string, string][] = [
     [
       { code: "invalid_input", what: "shortcut" },
@@ -326,7 +326,7 @@ test("the_settings_refusals_have_words_of_their_own", () => {
 });
 
 test("a_damaged_stored_file_has_the_designs_words_and_no_backup_button_text", () => {
-  // Task 19, 10d: a stored file that does not decrypt, and one whose stored copy is gone, as the engine sends them. Any other damaged
+  // 10d: a stored file that does not decrypt, and one whose stored copy is gone, as the engine sends them. Any other damaged
   // thing keeps the general message.
   for (const what of ["file", "file missing"]) {
     expect(KNOWN_WHATS).toContain(what);
@@ -383,7 +383,7 @@ test("no_message_contains_raw_error_text", () => {
   expect(messageFor({ code: "core", kind: "wrong_password" }).numbers).toBeUndefined();
 });
 
-// Plan 4B Task 3: the four reasons a backup is refused before anything is written, each with the design's words (the vault's name is
+// The four reasons a backup is refused before anything is written, each with the design's words (the vault's name is
 // the screen's own, in its heading). Nothing here is the shell's text: only which one it was.
 test("the_four_backup_refusals_have_the_designs_words", () => {
   const said = (what: string) => messageText(messageFor({ code: "invalid_input", what }));
@@ -398,8 +398,8 @@ test("the_four_backup_refusals_have_the_designs_words", () => {
   }
 });
 
-// Plan 4C Task 8: Rename is refused as a backup is, with the same four reasons in words that end "then rename it" (the backup words end "then back up"), and a
-// name the engine won't keep. The words are the session's, for Ariel to change.
+// Rename is refused as a backup is, with the same four reasons in words that end "then rename it" (the backup words end "then back up"), and a
+// name the engine won't keep. The words are not from the design.
 test("the_rename_refusals_have_words_of_their_own", () => {
   const said = (error: object) => messageText(messageFor(error));
   expect(said({ code: "core", kind: "invalid_input", what: "vault name" })).toBe("That name is too long. A vault name can have up to 200 characters.");

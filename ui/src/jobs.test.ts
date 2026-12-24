@@ -1,5 +1,5 @@
-// The page's job store (Task 2): which operation belongs to which request, progress that is kept or dropped by its scope, and what a lock
-// takes away. Events are sent by hand through the mocked `listen`, in the shapes of the frozen connection.
+// The page's job store: which operation belongs to which request, progress that is kept or dropped by its scope, and what a lock
+// takes away. Events are sent by hand through the mocked `listen`, in the shapes the shell sends.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));

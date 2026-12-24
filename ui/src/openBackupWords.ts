@@ -1,5 +1,5 @@
 // The words of Open a backup (25a to 25d) that are the screens' own. The wrong-password line, a damaged backup's sentence and the expired choice's words are Test a
-// backup's (`testBackupWords.ts`, `messages.ts`), said again here and never copied. The sentences marked † in the plan were not drawn: they are the page's own, said
+// backup's (`testBackupWords.ts`, `messages.ts`), said again here and never copied. The sentences marked † below were not drawn: they are the page's own, said
 // in the words the screens around them use.
 import type { SessionData } from "./store";
 

@@ -1,4 +1,4 @@
-// Task 18's screens: a copied key saved with the shortcut (8a to 8e), and the paste panel's tick box that clears the clipboard. The
+// Tests of these screens: a copied key saved with the shortcut (8a to 8e), and the paste panel's tick box that clears the clipboard. The
 // shell reads the clipboard and keeps the text in a slot; the page hears only a state and an id (`petalock://capture`) and asks for
 // the value only on Reveal. These tests hold the page to that: most of them also look for the copied value in everything the page
 // shows or keeps.
@@ -512,7 +512,7 @@ test("empty_box_says_so", async () => {
 });
 
 test("the_typed_value_is_one_line_and_a_paste_or_drop_with_a_line_break_inside_is_stopped_in_words", async () => {
-  // The save box's Value box stays a one-line box (Task 10a changes the new-key and edit-key forms only): such a paste is stopped before the
+  // The save box's Value box stays a one-line box (only the new-key and edit-key forms take line breaks): such a paste is stopped before the
   // box can join the lines, and the words say so; the next change clears them. A break only at the start or end is left to the box.
   await startUnlocked();
   await press("empty");
@@ -1236,7 +1236,7 @@ test("the_folder_list_is_the_vaults_folders_and_no_folder", async () => {
   expect(options.map((one) => one.textContent)).toEqual(["No folder", "Agency support agent", "Lineproof"]);
 });
 
-// ---- The fix round: the review's five findings, and Esc on the lock screen's save step ----
+// ---- Faults found and fixed, and Esc on the lock screen's save step ----
 
 /** Lets what is on its way settle: answers that were held and released, and the effects they cause. */
 async function settle() {
@@ -1454,7 +1454,7 @@ test("escape_on_the_plain_lock_screen_does_nothing", async () => {
   expect(screen.getByRole("heading", { level: 1, name: "Unlock My vault" })).toBeTruthy();
 });
 
-// ---- Plan 4C Task 10: the box's vault choice ----
+// ---- The box's vault choice ----
 
 /** A folder only the second vault has, so a save into it can only have gone to that vault. */
 const HOME_ONLY = itemId(0xf3);
@@ -2190,7 +2190,7 @@ test("unlocking_on_the_lock_screen_makes_that_vault_the_choice", async () => {
 });
 
 test("a_vault_unlocked_on_the_save_step_that_opens_read_only_keeps_the_box_on_it_and_says_why", async () => {
-  // Task 10b's R2 (end-of-plan fix round): the save step's Unlock and continue is the person's pick for the copy. It used to wipe the choice, so a vault that
+  // The save step's Unlock and continue is the person's pick for the copy. It used to wipe the choice, so a vault that
   // opened read-only sent the box to the first vault that could take a key (Home's password), not the one the person picked.
   await start({ vaults: [{ id: 7, name: "My vault", items: withKey(), readOnly: true }, homeVault()] });
   await press({ text: COPIED });
@@ -2289,7 +2289,7 @@ test("a_save_the_shell_refuses_as_not_handed_over_says_so_hands_over_again_and_k
   });
   shell.refuseNext("capture_save", CAPTURE_VAULT);
   fireEvent.click(saveButton(panel));
-  // The words for Ariel's call; nothing was written, the copy waits, and the hand-over is sent again for the box's choice.
+  // The words are not from the design. Nothing was written, the copy waits, and the hand-over is sent again for the box's choice.
   expect((await within(panel).findByRole("alert")).textContent).toBe("That vault wasn't ready for the save. Press Save again.");
   expect(stored().some((item) => item.title === "AGAIN_KEY")).toBe(false);
   expect(shell.captureSlot()).not.toBeNull();
@@ -2370,9 +2370,9 @@ test("save_box_vault_choice_has_no_axe_violations", async () => {
   await expectNoAxe(document.body);
 });
 
-// ---- Plan 4C Task 10, fix round ----
+// ---- The box's vault choice: faults found and fixed ----
 
-// ---- Plan 4C Task 10b: the box never changes the vault by itself ----
+// ---- The box never changes the vault by itself ----
 
 /** The Vault list's box in the page, found through the DOM so a hidden (modal) page is not missed. */
 function boxDom(): HTMLElement {
@@ -2698,7 +2698,7 @@ test("an_in_box_unlock_that_opens_waiting_on_a_step_keeps_the_box_on_that_vault_
   }
 });
 
-// ---- Plan 4C Task 10b, fix round ----
+// ---- The box keeps its vault: faults found and fixed ----
 
 test("a_replacement_list_that_reuses_an_id_and_a_name_does_not_redirect_the_choice", async () => {
   const panel = await boxOverOneOpen();
@@ -2837,7 +2837,7 @@ test("a_password_typed_before_its_vault_becomes_unavailable_is_gone_when_the_vau
 });
 
 test("a_value_typed_before_its_vault_waits_on_a_step_is_gone_when_the_step_is_done", async () => {
-  // Task 10b's R4 (end-of-plan fix round): a block takes the Value box away, and what was typed in it goes too, so it can't come back on screen unseen. Archive,
+  // A block takes the Value box away, and what was typed in it goes too, so it can't come back on screen unseen. Archive,
   // behind, opens Ask 3 (a refused rename's See the change), which it waits on until it is answered.
   await openAll([{ id: 7, name: "My vault", items: withKey() }, { id: 9, name: "Archive", items: sampleItems() }], ["Archive"], "My vault");
   await press("empty");

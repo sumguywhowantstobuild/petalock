@@ -99,7 +99,7 @@ export interface CleanupView {
 }
 
 /**
- * What an unlock found, and so which of the app's questions to ask (Task 8): `header_mac_mismatch` is Ask 3 (answered with
+ * What an unlock found, and so which of the app's questions to ask: `header_mac_mismatch` is Ask 3 (answered with
  * `acceptHeader` or `lockVault`), `used_backup_header` Ask 9, `cloud` Ask 10, `cleanup.skipped_damaged` Ask 4 and
  * `cleanup.orphans_quarantined` Ask 5. An already-unlocked vault answers all of them as false, 0 and null.
  */
@@ -854,7 +854,7 @@ export function searchAll(query: string): Promise<SearchResults<SearchHit[]>> {
   return callMany<SearchHit[]>("search_all", { query });
 }
 
-// ---- Stored files (Task 19): open, save a copy, replace, attach and add, one file at a time ----
+// ---- Stored files: open, save a copy, replace, attach and add, one file at a time ----
 //
 // Every one of these is a long operation in the shell: Rust opens the Windows picker or save dialog inside the command, so the page
 // sends ids and never a path, and the shell says it is working with `petalock://busy` (`onBusy`). A lock while one runs makes its answer
@@ -903,7 +903,7 @@ export function attachFile(vault: SessionRef, id: string, request: number): Prom
   return call<Outcome<string>>("attach_file", { session: vault.session, generation: vault.generation, id, request });
 }
 
-// ---- Many files in (Task 10): one picker, the picked list held in Rust, then one job for the batch ----
+// ---- Many files in: one picker, the picked list held in Rust, then one job for the batch ----
 //
 // The page holds names and sizes for display, and a choice (a token). The paths stay in Rust; the page can send back the choice and an
 // index, never a path.
@@ -961,7 +961,7 @@ export function addFiles(vault: SessionRef, choice: string, into: AddInto, reque
   return call<Outcome<AddFilesView>>("add_files", { session: vault.session, generation: vault.generation, choice, into, request });
 }
 
-// ---- Save all of a folder's files (Task 11): two steps, then a summary whose handle is held in Rust ----
+// ---- Save all of a folder's files: two steps, then a summary whose handle is held in Rust ----
 //
 // `saveAllFiles` opens the Windows folder picker (titled with the number of files), runs the checks and answers a plan; `saveAllStart` runs the job
 // and answers how it ended. The destination is held in Rust under the plan's choice: the page sends the folder's id and a token, never a path, and
@@ -1400,7 +1400,7 @@ export function openUrl(vault: SessionRef, id: string, index: number): Promise<T
 }
 
 /**
- * Help (task 36): asks the shell to open the guide in the default browser. It takes nothing and sends nothing: the address is the shell's
+ * Help: asks the shell to open the guide in the default browser. It takes nothing and sends nothing: the address is the shell's
  * own, so the page never holds, builds or sends one. Refused with the shell's usual `io` refusal when the browser can't be started.
  */
 export function openHelp(): Promise<null> {

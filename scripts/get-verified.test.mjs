@@ -1,4 +1,4 @@
-// Plan 5, Task 13n: the scan job's tool downloads try again when GitHub's download fails ("Error 618 jwt:expired" twice on
+// The scan job's tool downloads try again when GitHub's download fails ("Error 618 jwt:expired" twice on
 // 2026-12-01, before any scan ran), and every copy is still checked against its pinned SHA-256 before anything uses it.
 // `scripts/get-verified.ps1` is run here against a local server that fails on purpose. PowerShell 7 is used where it is
 // installed (as on the CI runner), Windows PowerShell 5.1 otherwise; with neither, the test fails, since the scan job
