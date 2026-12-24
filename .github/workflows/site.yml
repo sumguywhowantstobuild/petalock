@@ -70,7 +70,7 @@ concurrency:
 jobs:
   build:
     name: Verify, build and test the site
-    # The runner and the browser setup are the ones CI's end-to-end job runs the same tests on.
+    # The runner and the browser setup are the ones CI's site job runs the same tests on.
     runs-on: windows-2025-vs2026
     timeout-minutes: 30
     permissions:

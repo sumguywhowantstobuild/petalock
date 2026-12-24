@@ -221,11 +221,8 @@ page says where the vaults stayed. To remove Petalock's records too, or to delet
 
 ## Where each requirement stands today
 
-The Rust core, the desktop shell, the daily-use screens, the backup, restore, files and
-long-job screens and the vault and password screens (change password, forgot password, a new recovery key,
-several vaults open, a new vault, rename, remove and add back) exist, and so do the last screens (export, emptying
-the trash, Help, and the notice when Petalock can't start). If you
-lose both the password and the recovery key, nothing opens the vault, or a backup made since you last changed them.
+The Rust core, the desktop shell and this version's screens are built. If you lose both the password and the recovery
+key, nothing opens the vault, or a backup made since you last changed them.
 
 | Requirement | State |
 |---|---|
@@ -234,7 +231,7 @@ lose both the password and the recovery key, nothing opens the vault, or a backu
 | R3 Guessing cost | Built: settings enforced and bounded, calibrated at creation |
 | R4 No plaintext written except on request | Built: plaintext is written only for "Save a copy" and "Save all files" (all of a folder's files, none replacing an existing file), to a place you choose, and for "Open", into a folder only you can reach. A crash can leave a hidden partial copy until the next launch (see "Honest limits"). Backup, restore and copying an item between vaults never write plaintext. The recovery key's PDF and a folder's keys saved as a `.env` file are written like "Save a copy", through the same journaled writer (see "Printing the recovery key"); an export (a CSV in Bitwarden's layout, after the current password is checked in the same call) is written the same way. Printing the recovery key straight to a printer goes through Windows' print spooler, which may keep the job on disk (see "Copies the operating system makes") |
 | R5 No secrets in logs and errors | Built in the core and the shell: errors reaching the page carry fixed text and numbers only. There is no logging. Debug builds print each Windows signal's name, a removed drive's letter mask, and two fixed lines (that Windows signals stopped, and that the window could not be asked for capture protection); every build prints one fixed line, "Petalock: the first-close note could not be saved", to standard error when that save fails (a release build has no console to show it). Nothing else is printed, and none of these lines holds a secret, a name or a path. When Petalock can't start, its notice has the same fixed words for every cause, and Petalock never shows the cause (with any path or name in it); WebView2's own error box, outside Petalock, may name its data folder before that notice |
-| R6 Locking stops access | Built in the shell (see "Locking" below). The page's half (clearing what it shows) is built with the daily-use screens: the bridge drops stale answers, and the page's store drops a vault's list, open item, shown values, typed text, the rows read from a pasted `.env` (its text goes to Rust at once and never stays in the page) and the save box when the vault it would save to locks, or every vault does (a lock of another vault leaves it) |
+| R6 Locking stops access | Built in the shell (see "Locking" below). The page's half (clearing what it shows) is built: the bridge drops stale answers, and the page's store drops a vault's list, open item, shown values, typed text, the rows read from a pasted `.env` (its text goes to Rust at once and never stays in the page) and the save box when the vault it would save to locks, or every vault does (a lock of another vault leaves it) |
 | R7 Documented limits | This file |
 
 ## How the app is locked down
@@ -558,9 +555,10 @@ in the code with a `shortcut:` comment.
   new computer ("Move to a new computer") keeps the settings calibrated on the PC that made it, and the old computer's
   copies of it stay as readable as any old backup (see "Old copies of the vault").
 - **A USB hard drive that reports as fixed is accepted** (the checks use what Windows reports). Unplugging it locks its
-  vault as unavailable. This path has been tested with simulated signals; the check with a real drive is on the
-  pre-release list. A different disk mounted under the same drive letter is not told apart at recovery, which checks that
-  the parent folder is present, not that it is the same disk. *Accepted:* rare, and recovery's checks on names and folders still hold.
+  vault as unavailable. This path has been tested with simulated signals, but not with a real drive (none was
+  available). A different disk mounted under the same drive letter is not told apart at recovery, which checks that the
+  parent folder is present, not that it is the same disk. *Accepted:* rare, and recovery's checks on names and folders
+  still hold.
 - **Windows' lock signals are tested on one PC, and Modern Standby is not tested.** That PC has S3 sleep only. Most
   current laptops use Modern Standby instead, and on such a laptop nothing about sleep is tested: not whether sleep
   alone tells Petalock to lock, and not whether the idle timer keeps counting during standby. Until something does lock
@@ -593,9 +591,10 @@ in the code with a `shortcut:` comment.
   capture", saved in `settings.json`, applied to the open window at once). Each time the window shows, Petalock asks
   Windows to leave it out of screenshots, recordings, screen sharing and Recall (`WDA_EXCLUDEFROMCAPTURE`), before it
   shows. Tested on 2026-11-06 (when the app was still called Lockbox): screenshots and Snipping Tool leave Lockbox out, and Magnifier still shows it in Full
-  screen, Docked and Lens, judged by eye, since a screenshot of Magnifier loses Lockbox too. Not tested yet: Quick Assist
-  and remote desktop (pre-release list). If asking fails, the window still shows. Microsoft says there's no guarantee, and
-  a camera can always get round it. With it off, the recovery key screens say that a screenshot would be a readable copy.
+  screen, Docked and Lens, judged by eye, since a screenshot of Magnifier loses Lockbox too. Not tested: Quick Assist
+  (it needs a second PC) and remote desktop (the test PC runs Windows Home, which can't host it), so either may show the
+  window. If asking fails, the window still shows. Microsoft says there's no guarantee, and a camera can always get
+  round it. With it off, the recovery key screens say that a screenshot would be a readable copy.
   It covers Petalock's main window only. Windows' own Save box, which Petalock opens for "Save a copy" and the other
   saves, is Windows' window, not Petalock's: a capture can see the file name Petalock suggests there (an item's or a
   file's name), and its Open and folder pickers show your own files and folders. The tray menu and the notice shown
@@ -652,9 +651,12 @@ memory of the running program (malware, a debugger, a crash dump) is already pas
   engine cannot be started with the setting, or is too old to have it, no window is built and Petalock can't start,
   rather than run with the sending on. A test checks that the setting is on; that WebView2 then sends nothing is
   Microsoft's documented behaviour, and we have not watched the network to confirm it. Petalock does not clear the
-  local reports, and an uninstall keeps that folder unless you tick its box. Whether this version's WebView2 writes
-  them there is checked by hand before each release is published (the release record's hands-on list), and a report
-  holding what was typed stops that release, unless the owner accepts it in writing in that release's record.
+  local reports, and an uninstall keeps that folder unless you tick its box. Whether WebView2 writes them there was
+  checked by hand on 0.1.1 (2026-12-03), by crashing the page with a made-up password typed: a report was written there,
+  and the password was not found in it (not repeated on 0.1.2, which changes none of Petalock's code that it tests). Another
+  crash could still leave what was typed in a report. Before a release is published, its record repeats the check, says
+  why it was not repeated, or gives the owner's written exception; a report holding what was typed stops that release,
+  unless the owner accepts it in writing in that release's record.
   *Accepted for now:* a crash is rare, the folder is reachable by your Windows user and the PC's administrators (and
   any backup software you run), and full-disk encryption covers a stolen disk.
 - **Windows' own crash reports of Petalock.** The setting above covers WebView2 only. If Petalock's own program crashes
@@ -931,8 +933,8 @@ Petalock defends.
 - A stored file's name is kept as text; a name that is not valid Unicode (very rare on Windows) is stored with
   replacement characters. *Accepted:* the name is only a label shown to you, and an export goes to the name you choose.
 - An item can point at a collection whose file is damaged or missing; the link is kept, so it reattaches if the
-  collection is restored from a backup, and the interface is meant to show such items under "no collection". *Accepted:*
-  refusing to restore the item would trap it in the trash behind a file that may never be repaired.
+  collection is restored from a backup, and the interface shows such items as in no folder. *Accepted:* refusing to
+  restore the item would trap it in the trash behind a file that may never be repaired.
 - Search does not fold accents: "e" does not find "é". *Accepted:* a convenience gap, not a security one; the interface
   may add it.
 - Neither the core nor the interface caps a vault password's length; a very long password only costs time and memory.
@@ -951,15 +953,11 @@ Petalock defends.
 
 These are described in the spec but do not exist, so nothing here should be relied on yet: automatic updates and an
 update notice, and code signing (both Phase 2). The installer, upgrading by installing over the old version, and
-uninstalling are built ("Downloading, installing and uninstalling" above). The screens are built (export, emptying the trash and the list of items in the trash
-for 30 days or more, the list of leftover files with no item that uses them and Delete them all, which asks first and
-sends no file name or path, Help and the guide, the notice when Petalock can't start, and end-to-end tests on the running app,
-besides first-time setup and the recovery key, unlock, the list, search and signing in, adding and editing logins, keys and notes,
-folders and the trash, `.env` in and out, the save shortcut, stored files, settings, and backing up, testing and
-restoring a backup, older copies, opening a backup read-only, moving a vault to a new computer, adding many files,
-Save all files, changing the password, forgot password with the recovery key, a new recovery key, unlocking a second vault from inside the window and switching, a new vault, renaming a vault, removing a vault from the list and adding it back, and progress and a stop for long jobs), and the page clears what it shows at
-a lock; the shell's other commands exist with no button yet. Unlocking a vault can still write to it (header repair and
-cleanup); to look at a vault or a backup without writing, open it read-only.
+uninstalling are built ("Downloading, installing and uninstalling" above), and so are this version's screens. The list
+of leftover files that no item uses has Delete them all, which asks first and sends no file name or path. Four of the
+shell's commands are used by no screen: `list_sessions`, `add_file`, `attach_file` and `restore_notice`. Unlocking a
+vault can still write to it (header repair and cleanup); to look at a vault or a backup without writing, open it
+read-only.
 
 ### Limits that come with the screens
 
@@ -1000,17 +998,22 @@ These come with the screens, which are built ([user interface design](docs/desig
 
 ## How this is checked
 
-Every push runs formatting, lint, the test suite (the engine on Windows and Linux, the desktop app on Windows, the UI's
-tests and build; the three slow checks that are run on purpose are left out) and a security scan (gitleaks for secrets, semgrep for risky code, osv-scanner for vulnerable
-dependencies). A separate job drives the real release app on Windows end to end (setup, unlock, saving a copied key,
-backup and restore, signing in to a site) and checks that a normal launch opens no debugging port and that the shipped
-app grants only its listed commands. Another job builds the installer from the same commit and runs its smoke checks on
-those exact bytes on a clean runner: the standard folder (a new install, a repair, `/D` naming it), a `/D` that names another
-folder, an uninstall entry that names another folder or is damaged, each state of the standard folder that is refused, who
-may write what setup installed, a list of everything setup wrote, an upgrade between two versions and a downgrade, the
-uninstall with and without the app-data box, junctions, held and read-only copies, and Petalock running during each. The site's tests check the landing page's, the download page's and the guide's words,
-links and headers, that a page loads nothing from another site, and that no page starts a download by itself. A release is built only by the release workflow,
-from a protected tag on `main`, after every one of those jobs passed on that commit ([RELEASING.md](RELEASING.md)).
+Every push to `main` and every pull request runs formatting, lint, the test suite (the engine on Windows and Linux, the
+desktop app on Windows, the UI's tests and build; the three slow checks that are run on purpose are left out) and a
+security scan (gitleaks for secrets, semgrep for risky code, osv-scanner for vulnerable dependencies). A pull request
+to `main` that changes only files on the skip list in `scripts/ci-plan.mjs` (docs, the site with its scripts, upload
+tools and workflow, the release workflow, and a few top-level documents) skips the Rust checks and the two jobs
+described next; the push to `main` after its merge runs them. A separate job drives the real release app on Windows end
+to end (setup, unlock, saving a copied key, backup and restore, signing in to a site) and checks that a normal launch
+opens no debugging port and that the shipped app grants only its listed commands. Another job builds the installer from
+the same commit and runs its smoke checks on those exact bytes on a clean runner: the standard folder (a new install, a
+repair, `/D` naming it), a `/D` that names another folder, an uninstall entry that names another folder or is damaged,
+each state of the standard folder that is refused, who may write what setup installed, a list of everything setup wrote,
+an upgrade between two versions and a downgrade, the uninstall with and without the app-data box, junctions, held and
+read-only copies, and Petalock running during each. The site's tests check the landing page's, the download page's and
+the guide's words, links and headers, that a page loads nothing from another site, and that no page starts a download by
+itself. A release is built only by the release workflow, from a protected tag on `main`, after every one of those jobs
+passed on that commit ([RELEASING.md](RELEASING.md)).
 Per the spec, a release only counts as "reviewed" when a written walk-through of this file against the code is signed
 off first. That walk-through is done for each release candidate, against its exact commit, and kept in its record in
 [docs/releases/](docs/releases/), which reaches `main` once that candidate is published (so this file, at the commit

@@ -313,9 +313,9 @@ may use either.
   before you try. If a release is
   withdrawn, this page goes back to the last good one and the withdrawn release’s notes say why.
 - Deleting a vault on purpose: Petalock can't delete a vault for you yet. First note the vault's exact folder (in
-  Petalock, choose Show in File Explorer). If you might want the vault back, make sure you have a tested backup you can
-  restore. Then remove it from the list in Petalock, then delete that folder in File Explorer. / Link: Step by step in
-  the guide. (Reordered 2026-11-27 to match the guide; the tested backup restored in the
+  Petalock, choose Show (the vault's name) in Explorer). If you might want the vault back, make sure you have a tested
+  backup you can restore. Then remove it from the list in Petalock, then delete that folder in File Explorer. / Link:
+  Step by step in the guide. (Reordered 2026-11-27 to match the guide; the tested backup restored in the
   corrections.)
 
 **What you need:** Windows 11, 64-bit. Windows 10 (64-bit) should work but hasn't been tested. / Setup needs the
@@ -356,11 +356,11 @@ vaults. In File Explorer, delete the folder named Petalock. If the deleted folde
 select that entry only and delete it permanently; if Windows says it will delete permanently and you didn't expect
 that, cancel.
 
-**Guide: Delete a vault:** First note the vault's exact folder (in Petalock, choose Show in File Explorer). If you
-might want the vault back, make sure you have a tested backup you can restore. Then remove the vault from Petalock's
-list, then delete that folder in File Explorer. It usually goes to the Recycle Bin; a very large folder or some drives
-delete it for good, so if Windows says it will delete it permanently and you didn't expect that, cancel. If the deleted
-folder appears in the Recycle Bin, you can select that entry only and delete it permanently. (Changed
+**Guide: Delete a vault:** First note the vault's exact folder (in Petalock, choose Show (the vault's name) in
+Explorer). If you might want the vault back, make sure you have a tested backup you can restore. Then remove the vault
+from Petalock's list, then delete that folder in File Explorer. It usually goes to the Recycle Bin; a very large folder
+or some drives delete it for good, so if Windows says it will delete it permanently and you didn't expect that, cancel.
+If the deleted folder appears in the Recycle Bin, you can select that entry only and delete it permanently. (Changed
 2026-11-27: the folder is noted before the list entry goes, the Recycle Bin is not promised, and the bin is
 never "emptied", which would delete unrelated files.)
 

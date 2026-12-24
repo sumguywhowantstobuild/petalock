@@ -54,12 +54,15 @@ gh run view <run id> --json jobs --jq '.jobs[] | "\(.name): \(.conclusion)"'
 
 | Job | Result |
 |---|---|
+| CI plan | |
 | Rust: format, lint, test (windows) | |
 | Rust: format, lint, test (linux) | |
 | UI: lint, test, build | |
 | Security scan | |
+| Site: in a real browser (windows) | |
 | End-to-end: the real app (windows) | |
 | Installer / Installer: build and smoke test (windows) | |
+| CI gate | |
 
 - [ ] Every job `success` on the latest attempt.
 - [ ] Any failure that passed on a re-run is written here as "failed once, passed on re-run, cause unknown" (or its
@@ -76,6 +79,7 @@ still acceptable on this commit.
 |---|---|---|---|---|---|
 | osv-scanner | | `osv-scanner.toml` | | | |
 | osv-scanner (UI) | | `ui/osv-scanner.toml` | | | |
+| osv-scanner (end-to-end tests) | | `e2e/osv-scanner.toml` | | | |
 | gitleaks | | `.gitleaksignore` | | n/a | |
 | semgrep | | a `nosemgrep` comment in the file | | n/a | |
 
@@ -84,7 +88,8 @@ git grep -n "nosemgrep" <commit>
 git show <commit>:.gitleaksignore
 ```
 
-- [ ] Every entry in `osv-scanner.toml` and `ui/osv-scanner.toml` is in the table, and none has expired.
+- [ ] Every entry in the three `osv-scanner.toml` files (the root's, `ui/` and `e2e/`) is in the table, and none has
+  expired.
 - [ ] Every `nosemgrep` comment and `.gitleaksignore` line is in the table, or the table says "unchanged since
   `<previous record>`" and the commit range shows no new one.
 - [ ] Nothing found by the scan is unaccepted.
@@ -228,11 +233,12 @@ gh attestation verify "<folder>\Petalock_<version>_x64-setup.exe" --repo sumguyw
 - [ ] Live checks on the landing page (`/`), the download page (`/download/`), the guide and a missing page (status 404,
   and the removed `/download/start/` gets it too, with its links home and to the download page): the headers exactly as
   in `site/_headers`, no cookie, no script, every page resource (style sheet, fonts, icons, screenshots) from the site's
-  own address on all four pages, and no page requests another site by itself (the installer is fetched from GitHub only
-  when someone presses the download page's button), `http://` sends to `https://`, `/download` (no slash) reaches the
-  download page, the three icon files answer 200 (`/favicon.ico`, `/icon.svg`, `/apple-touch-icon.png`, with their own
-  types), the landing page's Download button links `/download/`, the download page's fingerprint equals the SHA-256 of
-  the file downloaded through its button, and its links reach this release, the releases list and `SECURITY.md`.
+  own address on all four pages (the landing page's video and its cover too), and no page requests another site by
+  itself (the installer is fetched from GitHub only when someone presses the download page's button), `http://` sends to
+  `https://`, `/download` (no slash) reaches the download page, the three icon files answer 200 (`/favicon.ico`,
+  `/icon.svg`, `/apple-touch-icon.png`, with their own types), the landing page's Download button links `/download/`,
+  the download page's fingerprint equals the SHA-256 of the file downloaded through its button, and its links reach this
+  release, the releases list and `SECURITY.md`.
 - [ ] The landing page's Download button tried by hand on the live site, once each in Edge, Chrome and Firefox on Windows:
   it opens the download page, whose "Check the file matches" link goes to step 2, and whose Download button gives the
   file (a prompt the browser shows, such as where to save or keep or discard, is noted apart from a failure); the tab
