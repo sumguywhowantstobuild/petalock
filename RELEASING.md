@@ -178,8 +178,8 @@ WebView2's crash reports, in that account, with no tools beyond Windows and Edge
    beside the file list, after reading the file list for anything else that looks like a crash report (search any such
    file the same way).
 
-- **Pass mark:** each check's result written in the record's section 6 hands-on rows; any check that can't be run has
-  the owner's written exception there. For the crash reports, the row holds what the window showed after `Page.crash`,
+- **Pass mark:** each check's result written in the record's section 6 hands-on rows, or carried forward from an earlier
+  record under the template's rule for that; any check that can't be run has the owner's written exception there. For the crash reports, the row holds what the window showed after `Page.crash`,
   the file list, and each report's search result. A report that holds the password stops the release (the way back
   below), unless the owner writes an accepted exception in that row.
 - **Way back:** a finding is fixed in a reviewed pull request and becomes the next candidate (step 1). The draft is

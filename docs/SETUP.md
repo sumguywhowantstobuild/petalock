@@ -70,7 +70,7 @@ terminals opened before the install need restarting to see `cargo`.
 - `rust-toolchain.toml` pins Rust 1.99.1 (minimal profile, plus rustfmt and clippy); `cargo` in the repo picks it up
   automatically.
 - Before every commit run `node scripts/check.mjs`: the checks CI runs, the security scan included, except the end-to-end
-  tests, the installer and the site in a real browser.
+  tests, the installer, the site in a real browser and the Rust checks on Linux.
   [CONTRIBUTING.md](../CONTRIBUTING.md) lists the checks one by one, in the order they have to run, and the shorter run.
   `Cargo.lock` and `ui/package-lock.json` are committed so builds are repeatable.
 - `.github/workflows/ci.yml` runs the same checks. It installs the pinned toolchain with

@@ -134,7 +134,7 @@ undone; the vault it replaces is kept as a `.before-restore` folder), opens a ba
 read-only, and copies single items out of it.
 
 The desktop shell puts all of that behind a locked-down bridge: every command needs an explicit permission and is
-checked in Rust, the screens never see encryption keys or file contents, and they cannot hand Rust a file path. It locks vaults after 5 minutes idle (you can
+checked in Rust, the screens never see a vault's or a file's encryption keys, or file contents, and they cannot hand Rust a file path. It locks vaults after 5 minutes idle (you can
 change this), when Windows locks or sleeps, when the app closes, and when a vault's drive goes away. It clears copied
 passwords from the clipboard after 30 seconds and keeps them out of Windows clipboard history. It saves and opens
 decrypted files only after checking them in full, and deletes leftovers at the next launch. It refuses unsupported
@@ -172,7 +172,7 @@ cargo test -p petalock-core --locked --features test-internals   # every engine 
 To run the app, use `cargo tauri dev` from `crates/petalock-desktop` (the Tauri command-line tool is
 in [docs/SETUP.md](docs/SETUP.md#desktop-app-tauri)).
 
-The same checks that CI runs on every push to `main` and on pull requests (one that changes only files on the skip list in `scripts/ci-plan.mjs`, such as docs and the site, skips the Rust, installer and end-to-end jobs), all in one command that runs them side by side where it can:
+The checks that CI runs on every push to `main` and on pull requests (one that changes only files on the skip list in `scripts/ci-plan.mjs`, such as docs and the site, skips the Rust, installer and end-to-end jobs), except the end-to-end tests, the installer, the site in a real browser and the Rust checks on Linux, all in one command that runs them side by side where it can:
 
 ```
 node scripts/check.mjs       # add --no-scan to leave out the security scan
@@ -193,7 +193,7 @@ npm --prefix ui test
 cargo test -p petalock-desktop --locked --features custom-protocol --test ipc   # after the UI build, which it embeds
 cargo build -p petalock-desktop --release --locked --features custom-protocol   # the app as shipped
 node --test "scripts/*.test.mjs"   # the scripts' own tests
-node scripts/shipped-page-check.mjs   # the shipped page holds no code from the build tools whose advisories the scan accepts
+node scripts/shipped-page-check.mjs   # the shipped page holds no code from the build tools whose advisories the scan once accepted
 node scripts/scan.mjs        # security scan; needs gitleaks, semgrep and osv-scanner, see docs/SETUP.md
 ```
 
@@ -202,7 +202,7 @@ Three checks are slow, so they only run when asked (always in release mode, the 
 ```
 # 5 000 items: unlock and search must stay fast
 cargo test --release --locked -p petalock-core --test search -- --ignored --nocapture
-# a file of 4 GiB + 1 byte goes in and out unchanged while memory stays flat
+# a file of 4 GiB + 1 byte goes in and out unchanged while memory stays flat; a 3 GiB one can be stopped part way
 cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test large_file -- --ignored --nocapture
 # the same file goes through backup, test, restore and export, and comes out unchanged
 cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test backup_large -- --ignored --nocapture
@@ -212,7 +212,8 @@ The two engine checks carry `--config profile.release.debug-assertions=true` bec
 `test-internals` feature in a release build, so no build that ships can hold the test-only code. The setting keeps the
 optimised build and turns debug assertions on for it.
 
-The large-file check writes about 12 GiB of temporary files and can take minutes. The backup check needs about 9 GiB
+The large-file check is two tests that run at the same time unless you add `--test-threads=1`: allow about 20 GiB of
+free disk space and some minutes. The backup check needs about 9 GiB
 of free disk space at its peak (it deletes what it no longer needs as it goes) and took about a minute on a fast SSD.
 Their memory limits are only checked on Windows.
 
@@ -255,7 +256,7 @@ Where each condition stands for the code on `main` today:
 
 | # | Condition | Today |
 |---|---|---|
-| 1 | All tests pass in CI, the security tests included | Every push to `main` runs them, and every pull request that changes more than the skip list in `scripts/ci-plan.mjs` (docs, the site and a few top-level documents). For a release, its record names the CI run on its exact commit and every job's result. |
+| 1 | All tests pass in CI, the security tests included | Every push to `main` runs them, and every pull request that changes more than the skip list in `scripts/ci-plan.mjs` (such as docs and the site). For a release, its record names the CI run on its exact commit and every job's result. |
 | 2 | The security scan (gitleaks, semgrep, osv-scanner) is clean, or each finding is triaged in writing | Every pull request and every push to `main` runs it. Each accepted finding is written down with its reason, and each accepted advisory in a dependency with an expiry date too, in the `osv-scanner.toml` beside its lockfile (the repo root, `ui/` and `e2e/`); a release's record lists each one's disposition. |
 | 3 | Every change merged through a pull request, with a Greptile review (an automated code reviewer) and the owner's approval | `main` takes changes only through pull requests with the required checks green. For a release, its record lists each pull request since the last record, with its review and approval, and any exception. |
 | 4 | A written walk-through of `SECURITY.md` against the code, checking R1 to R7, signed off before each release | Done for each release candidate, against its exact commit, in its record: for 0.1.1 at `dbb7d00`, signed 2026-12-02, and 0.1.2 at `c6707c2`, signed 2026-12-03 (each record, section 6). |

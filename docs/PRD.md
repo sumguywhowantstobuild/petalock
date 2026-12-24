@@ -108,7 +108,7 @@ stay.
 - **Asking first:** a warning before a file with an unencrypted result goes to a cloud-synced folder (an export, a saved
   `.env`, a recovery key PDF, all of a folder's files), and a question before closing or quitting during a long job.
 - **Help:** a Help link, a short "what to do first" on an empty vault, and a short guide on Petalock's website covering
-  getting started, moving in, backups and what Petalock doesn't protect against.
+  installing, first steps, the recovery key, backups and what Petalock doesn't protect against.
 - **For everyone:** every screen works fully by keyboard and with a screen reader, in Windows high contrast, and in a
   small laptop's window (1093×534).
 
@@ -187,8 +187,8 @@ set while building the core engine, not in the spec.
 | Typos in the recovery key | A word whose first four letters match no word in the list is always caught (a slip after the fourth letter still reads as the intended word), and a wrong but listed word about 255 times in 256, before any unlock attempt | Spec 5.2 | Tests in the core's recovery module (at least 250 in 256) |
 | Auto-lock and clipboard defaults | Lock after 5 minutes idle; clear the clipboard after 30 seconds | [Screens](#screens) (Settings) | `settings_bounds_table` (the defaults and their limits), `locks_after_idle_setting` and `clears_after_delay_when_still_ours` |
 | Backups of any size | An archive over 4 GiB backs up and restores (ZIP64 is the zip format for archives that big) | Spec 9 | `backup_restore_over_4_gib` (run on purpose): a 4 GiB + 1 byte file through backup, test, restore and export; the other backup and restore tests are in the core |
-| Every screen, for everyone | Works by keyboard alone and with a screen reader; no automated accessibility failures; usable in Windows high contrast; nothing cut off in a 1093×534 window | [Scope](#scope) (For everyone) | Automated accessibility checks on every screen in CI; a written walk-through with NVDA (a free screen reader) and in high contrast before each release |
-| Sign-in in few clicks | From an unlocked vault: search, pick the login, copy username, copy password, in six keys or clicks or fewer | The task steps in the [user interface design](design/2026-11-05-user-interface-design.md) | End-to-end test on the real app |
+| Every screen, for everyone | Works by keyboard alone and with a screen reader; no automated accessibility failures; usable in Windows high contrast; nothing cut off in a 1093×534 window | [Scope](#scope) (For everyone) | Automated accessibility checks on every screen in CI; a written walk-through with NVDA (a free screen reader) and in high contrast before each release (skipped for 0.1.1 and 0.1.2, with the owner's written exception) |
+| Sign-in in few clicks | From an unlocked vault: search, pick the login, copy username, copy password, in six keys or clicks or fewer | The task steps in the [user interface design](design/2026-11-05-user-interface-design.md) | End-to-end test on the real app, from picking the login on (it doesn't search) |
 | "Reviewed" release | All five review conditions hold, and each of R1–R7 is walked through against `SECURITY.md` before a release | [Spec 1](design/2026-10-07-lockbox-design.md#what-reviewed-means-for-lockbox) | Written sign-off by the owner before each release |
 | v1 done | Every v1 feature works on Windows and the five review conditions hold | Spec 1 | All of the above |
 
@@ -205,7 +205,7 @@ reviews cite them by number:
 | Screen | Contents |
 |---|---|
 | First run | Create a first vault, or "I already have a vault or a backup". Name and password, then the recovery key: print it or save it as a PDF, then pick three of its words to continue. Then an empty vault with "what to do first". |
-| Lock screen | Known vaults (from the registry and `vault.json` names); pick one, enter its password. Vaults unlock independently. "Forgot password?", "Restore a backup" and "Add existing vault folder". |
+| Lock screen | Known vaults (from the registry and `vault.json` names); pick one, enter its password. Vaults unlock independently. "Forgot password?", "Restore a backup", "Open a backup" and "Add existing vault folder". |
 | Main window | A side menu that closes to icons (vault strip from two vaults, search, All items, folders, Generator, Trash, Settings, Lock all) · item list (show one kind, sort) with one Add button always in the same place · item details in a side panel (copy/reveal, attached files: Open / Save a copy / Replace file) · a folder's `.env` in and out · leftover files (the spec's orphaned files) when any are found. Read-only vaults labelled. |
 | Save box | Opened by the shortcut, in the main window: the copied value hidden, the vault, the name, the folder, Save. A pasted `.env` shows one row per key. |
 | Search | Ctrl+K or Ctrl+F. Across unlocked vaults; actions: copy password, copy username, copy key, open site, open a file, new item, lock all. |
