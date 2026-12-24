@@ -1,4 +1,4 @@
-// Plan 4B Task 6's screens: Ask 6 (a restore that was undone), Ask 7 (a restore waiting for a drive), the two states with no drawn screen (a rename that
+// Tests of these screens: Ask 6 (a restore that was undone), Ask 7 (a restore waiting for a drive), the two states with no drawn screen (a rename that
 // failed, a journal that can't be read) and Ask 8 (a vault whose details are both damaged). Every case runs through the real App against the pretend shell.
 // The notice names its vault and its folder as text; no command takes a path back, and the page keeps none.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -329,7 +329,7 @@ test("both_headers_unreadable_shows_ask_8", async () => {
       "Both copies of its details are damaged, so no password can open it. A backup can bring it back, in a new folder beside this one, and the damaged folder is left alone.",
     ),
   ).toBeTruthy();
-  // Back, then Show in Explorer and Remove from this list (Task 9), as quiet links.
+  // Back, then Show in Explorer and Remove from this list, as quiet links.
   expect(buttons()).toEqual(["Restore a backup", "Back", "Show A vault that can't be read in Explorer", "Remove A vault that can't be read from this list"]);
   // No password can open it, so there is no box.
   expect(screen.queryByLabelText(/^Password for /)).toBeNull();

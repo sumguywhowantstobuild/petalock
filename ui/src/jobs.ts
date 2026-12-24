@@ -1,4 +1,4 @@
-// The page's job store (Plan 4B Task 2). A long job (a file added or saved, and the backups later tasks add) is started by a command that took
+// The page's job store. A long job (a file added or saved, a backup made, tested, opened or restored) is started by a command that took
 // a `request` number the page chose; the shell tells the page which operation that became with `petalock://job-started` (the operation never
 // comes in an answer, since an answer arrives after the job has ended and its Cancel would have nothing to stop), and then sends
 // `petalock://progress`. This store ties them together by `request`, never by kind or session, so two jobs at once each get their own Cancel.
@@ -159,7 +159,7 @@ export function useLockEpoch(): number {
 
 /**
  * Starts listening (once). Each listener is separate: one that cannot be set up costs only what it carries (no bar), never the job itself,
- * which the screens still show as 4A's "working" words from `petalock://busy`.
+ * which the screens still show as plain "working" words from `petalock://busy`.
  */
 export function startJobs(): Promise<void> {
   started ??= (async () => {

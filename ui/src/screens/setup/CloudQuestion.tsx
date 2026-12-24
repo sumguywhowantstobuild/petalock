@@ -9,7 +9,7 @@ import { Frame, SAY_FIRST } from "./Frame";
  * Continue anyway sits beside Cancel; Choose another has its own line under the sentence that offers it. The question takes
  * the place of the screen whose button was pressed, so focus goes to the safe answer (Choose another, or Cancel where no
  * folder can be picked), which the sentence describes so a screen reader reads both: an extra Enter never says yes to the
- * cloud folder (stage 7's S1).
+ * cloud folder.
  */
 export function CloudQuestion({
   busy,

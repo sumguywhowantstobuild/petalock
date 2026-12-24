@@ -1,7 +1,7 @@
 // The words of Export to a readable file (34a to 34c), said once here for the form, the question and the end. The design gives the gist ("Warning, password,
 // where it goes. A vault folder is refused; a cloud folder warns that the file would be uploaded unprotected, then pick another or continue. Afterwards it says
-// to delete the file and [empty the whole bin]. Stored files aren't included."; Task 13k narrowed the bin advice to that one file, so the bracket stands
-// in for the design's own words); the refusals and the cloud question use the existing words (`messages.ts`, `FileActions.tsx`). The rest are the drawn screens', and where the design gives none they are the session's, to be changed by Ariel.
+// to delete the file and [empty the whole bin]. Stored files aren't included."; the bin advice now names that one file only, so the bracket stands
+// in for the design's own words); the refusals and the cloud question use the existing words (`messages.ts`, `FileActions.tsx`). The rest are the drawn screens', and where the design gives none they are this file's own.
 
 /** 34a: what goes in the file and what stays out, as the drawn screen has it with the design's "Stored files aren't included". */
 export function exportContents(vaultName: string): string {
@@ -11,7 +11,7 @@ export function exportContents(vaultName: string): string {
 /** 34a: the warning before the password. */
 export const EXPORT_WARNING = "Anyone who gets this file can read everything in it.";
 
-/** 34c: the file isn't protected: delete it, then delete only it from the Recycle Bin (Task 13k: the bin itself is never emptied). */
+/** 34c: the file isn't protected: delete it, then delete only it from the Recycle Bin (the bin itself is never emptied). */
 export const EXPORT_DELETE_IT = "This file isn't protected. Delete it once you're done with it, then delete it from the Recycle Bin too.";
 
 /** 34c: one sentence for the items whose values another app may change, above their titles. */
@@ -27,7 +27,7 @@ export function exportSavedIn(folder: string): string {
   return `Saved in ${folder}.`;
 }
 
-/** 34c: items the vault couldn't read, which therefore aren't in the file (said only when there are some, so a partial file is never taken for the whole). The words are the session's. */
+/** 34c: items the vault couldn't read, which therefore aren't in the file (said only when there are some, so a partial file is never taken for the whole). The words are not from the design. */
 export function exportUnreadable(count: number): string {
   return count === 1 ? "1 item couldn't be read and isn't in the file." : `${String(count)} items couldn't be read and aren't in the file.`;
 }

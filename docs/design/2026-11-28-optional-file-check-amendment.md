@@ -1,9 +1,9 @@
 # Amendment: the file check becomes optional
 
-**Date:** 2026-11-28 · **Amends:** [the download page design](2026-11-26-download-page-design.md), its "The words"
+**Status:** Accepted, 2026-11-28 · **Amends:** [the download page design](2026-11-26-download-page-design.md), its "The words"
 (the opening, steps 2 and 3, "Not offered yet", the guide's Install, Check the file and The warnings, and the guide
-table's "The warnings" row) · **Decided by:** Ariel ("Ok, as recommended", option A, 2026-11-28) · **Plan:** Plan 5,
-Task 12b · **Where this and the design differ, this amendment wins.**
+table's "The warnings" row) ·
+**Where this and the design differ, this amendment wins.**
 
 ## Why
 
@@ -46,12 +46,12 @@ README, SECURITY.md): **petalock.arielmaningas.com** and **Petalock's GitHub rel
   printed True in the check. The failed-check sentence comes first: if any check run on that file failed (the fingerprint
   printed False, or GitHub's build record reported anything else), don't run it: delete it. Then, "Otherwise", the
   condition, then the action. A reader who stops at the first sentence that applies never reaches "Run anyway" for a file
-  that failed a check (review finding 1, 2026-11-28).
+  that failed a check.
 - The Markdown documents (README, SECURITY.md) name the official GitHub place with its full address, as a link,
   "[Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases)", never as "this
-  repository", because a fork keeps a document's words and "this repository" would then mean the fork (review finding 2).
+  repository", because a fork keeps a document's words and "this repository" would then mean the fork.
 - GitHub's build record is the separate check of which workflow built the file. It doesn't say which version the file
-  is, so on its own it doesn't allow Run anyway; the fingerprint for the version does (review finding 3).
+  is, so on its own it doesn't allow Run anyway; the fingerprint for the version does.
 - The stop rules are on all five surfaces, in bold, before any Run anyway.
 - True means the file matches the fingerprint published for that version. GitHub's build record is the separate check of
   which workflow built it.
@@ -61,8 +61,8 @@ README, SECURITY.md): **petalock.arielmaningas.com** and **Petalock's GitHub rel
 The layout stays: three numbered cards, the check still second (download, check, open), the approved look unchanged.
 Step 3's paragraphs are reordered so the stop rule comes right after the opening line. The opening's link now points at
 step 3 (`#open`) and asks which warnings mean stop. Unchanged: the PowerShell lines, the two-line alternative, the False
-stop line, the folded fingerprint, GitHub's build record in the guide, Smart App Control, the plan's decision 1 (the
-maker, that it is unsigned and the expected warning come before the button).
+stop line, the folded fingerprint, GitHub's build record in the guide, Smart App Control, and the rule
+that the maker, that it is unsigned and the expected warning come before the button.
 
 ## The new words
 
@@ -147,15 +147,15 @@ The design's "How to read this list" applies. Only these blocks change; each old
   releases, or it printed True in the check above, choose More info, then Run anyway, for that screen only.
 - Smart App Control: unchanged, last.
 
-**Guide: Going back** (review finding 5; the rest of the section is unchanged)
+**Guide: Going back** (the rest of the section is unchanged)
 - Old: Older versions stay on the releases list. Each release lists its own installer and its own fingerprint (the
   .sha256 file on its page). Check the exact file you will open against that release's fingerprint, not against this
   page's: ...
-- New (second fix, Codex re-check): Older versions stay on the releases list. Each release lists its own installer and its
+- New: Older versions stay on the releases list. Each release lists its own installer and its
   own fingerprint. Checking an older version you downloaded from Petalock’s GitHub releases is optional. A copy from
   anywhere else must match that release’s own fingerprint (the .sha256 file on its page) before you open it, never a
-  checksum that came with the copy; compare the exact file you will open with it, not with this page’s: ... (The first
-  fix round's "If you check an older version, check the exact file ..." made the check sound optional for the readers the
+  checksum that came with the copy; compare the exact file you will open with it, not with this page’s: ... (An
+  earlier wording, "If you check an older version, check the exact file ...", made the check sound optional for the readers the
   third-party-copy paragraph sends here; this wording replaces it.) In `docs/GUIDE.md` the end reads "not with the
   download page's: its PowerShell line is for its own version only."
 
@@ -222,23 +222,22 @@ True in the check, More info then Run anyway; Smart App Control.
   [Petalock's releases on GitHub](https://github.com/sumguywhowantstobuild/petalock/releases), or its fingerprint printed
   `True` against the fingerprint published for its version, choose More info, then Run anyway, for that screen only.
   (GitHub's build record stays a separate check of which workflow built the file; on its own it no longer allows Run
-  anyway. Review finding 3: it doesn't say which version the file is. In the build record paragraph, after "If it reports
+  anyway: it doesn't say which version the file is. In the build record paragraph, after "If it reports
   anything else or fails, delete the file.", SECURITY.md adds: It shows which workflow built the file, not which version
   the file is, so it is a separate check: on its own it does not clear a file for the SmartScreen step in the next section.)
 - Old: A fake copy would bring the same two warnings, which is why the check matters.
 - New: A fake copy can show the same two warnings, so get Petalock only from those two places.
 
-The design's "Changes from the drawings" gets one line: **The file check is optional** (amendment 2026-11-28, option A):
+The design's "Changes from the drawings" gets one line: **The file check is optional** (amendment 2026-11-28):
 the opening's link, step 2's title and first line, step 3's order and conditions and the guide's warnings follow
 [the amendment](2026-11-28-optional-file-check-amendment.md), which wins over the drawings and the original word list.
 "The words" also gets a first line, "Amended 2026-11-28: the file check is optional; where the blocks below and
-[the amendment](2026-11-28-optional-file-check-amendment.md) differ, the amendment wins.", and the Context's decision
-list a line after the plan's decision 1: "The check after download is optional (Ariel, 2026-11-28, option A; the
-amendment)".
+[the amendment](2026-11-28-optional-file-check-amendment.md) differ, the amendment wins.", and the Context
+a line: "The check after download is optional (2026-11-28; the amendment)".
 
 ## Testing
 
-- Task 6's word-for-word lists take the new words, page and guide.
+- The tests' word-for-word lists take the new words, page and guide.
 - The safety-instructions test checks the new order on screen (stop rule, then the browser notice, then SmartScreen) in
   both themes and sizes, on the download page and the guide.
 - A new check, without a browser, reads the built pages (download and guide, both states, and 404), `docs/GUIDE.md`,
@@ -251,7 +250,7 @@ amendment)".
   ("Otherwise, if the file came from") and "If any check you ran on this file failed, don't run it: delete it.", which
   must come before the words "choose More info, then Run anyway". It is shown to fail on today's text before the words
   change.
-- Fix round (Codex review, 2026-11-28): the gates also include "this repository's releases", "check its fingerprint (the
+- The gates also include "this repository's releases", "check its fingerprint (the
   next section), then open it" (the old guide Install line), "Check the exact file you will open" (the old Going back),
   "failed, don't: delete it" (the old order) and "or a check above passed for it" (a build record alone). The Markdown
   documents must hold their approved optional-check sentences (the guide's Install and Check the file, the README's and
@@ -262,4 +261,4 @@ amendment)".
   one of them. The old rule that nothing may link to `#check` is dropped: the opening's link label and destination and the
   two step ids are kept.
 - `every_link_resolves` covers the opening's link to `#open`; `#check` and `#check-the-file` stay.
-- Task 12's pictures are taken again for the opening, the three cards and the guide's two sections.
+- The pictures are taken again for the opening, the three cards and the guide's two sections.

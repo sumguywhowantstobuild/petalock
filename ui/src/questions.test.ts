@@ -1,5 +1,5 @@
 // Every row of the design's "The app's questions" table is in the app word for word: its message and its buttons. The
-// rows built in 4A to 4C keep their own screen tests, which drive the words through the production screen; this test
+// rows built first keep their own screen tests, which drive the words through the production screen; this test
 // catches a row that was never built, or whose words drifted. The design is read, not copied here, so a change to the
 // design's words fails this test until the app follows.
 import { expect, test } from "vitest";
@@ -55,7 +55,7 @@ const AS_SHOWN: Record<string, { design: string; shown: string }> = {
 const SPLIT_AT_COMMAS = new Set(["Items can't be read (Ask 4)"]);
 
 /**
- * Where the built buttons stand in for the design's, each with why (the session's call, in 4D Task 7's notes for Ariel).
+ * Where the built buttons stand in for the design's, each with why.
  */
 const BUTTONS_AS_BUILT: Record<string, string[]> = {
   // Copy to a vault's form (25c) says it with an Unlock button for each locked vault and Cancel, which does OK's job: no dead end
@@ -66,8 +66,8 @@ const BUTTONS_AS_BUILT: Record<string, string[]> = {
 const IN_THE_SHELL = new Set(["Can't start (Ask 14)"]);
 
 /**
- * Rows not built, each waiting on Ariel's call, with why. The check still runs on them and fails once one is built, so
- * this list can't outlive the gap. None waits now: Ask 5, the last, was built as drawn (4D Task 11b).
+ * Rows not built, each waiting on a decision, with why. The check still runs on them and fails once one is built, so
+ * this list can't outlive the gap. None waits now: Ask 5, the last, was built as drawn.
  */
 const WAITING_ON_ARIEL: Record<string, string> = {};
 

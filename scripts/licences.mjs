@@ -1,4 +1,4 @@
-// Builds THIRD-PARTY-NOTICES.txt, the file of open-source licence texts the installer ships (Plan 5, Task 3).
+// Builds THIRD-PARTY-NOTICES.txt, the file of open-source licence texts the installer ships.
 //
 //   node scripts/licences.mjs --cargo-about <cargo-about.exe> --out target/notices/THIRD-PARTY-NOTICES.txt [--config about.toml]
 //
@@ -30,12 +30,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /**
- * The licences the plan accepts, in the order a choice is made when a library offers one ("MIT OR Apache-2.0" is taken under
+ * The licences accepted, in the order a choice is made when a library offers one ("MIT OR Apache-2.0" is taken under
  * MIT). OFL-1.1 is for the fonts only. about.toml carries the same list less OFL-1.1, and a test compares the two.
  */
 export const ACCEPTED = Object.freeze(["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "MPL-2.0", "OFL-1.1"]);
 
-/** The two libraries allowed under BSL-1.0, the Boost licence, which the plan's list did not name (about.toml says why). */
+/** The two libraries allowed under BSL-1.0, the Boost licence, as exceptions to the list (about.toml says why). */
 export const CRATE_EXCEPTIONS = Object.freeze({ "clipboard-win": "BSL-1.0", "error-code": "BSL-1.0" });
 
 /** The bundled fonts' packages: the only packages allowed under OFL-1.1. */
@@ -572,7 +572,7 @@ function run(command, args, cwd) {
 /**
  * The libraries cargo itself says are linked into the app, from `cargo tree` over the normal dependencies for the Windows
  * target with the release feature, leaving out the procedural macros and what only they use (they run in the compiler and
- * are not in the program): `[{ name, version, dir, notices, texts }]`. The plan names `cargo metadata` for this; its graph
+ * are not in the program): `[{ name, version, dir, notices, texts }]`. `cargo metadata` does not choose them (it only gives each one's folder): its graph
  * holds libraries the program never links (it joins the dev-dependencies' features in, and it lists what only the
  * macros use), so it can't say what ships. The workspace's own crates are not in the list. This list is the notices' scope:
  * the file carries these libraries and no others (cargo-about covers the compiler-only crates too; they are left out), and

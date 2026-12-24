@@ -1,4 +1,4 @@
-// Task 14's screens: Move (12a), Move to trash with Undo (13a), the Trash view (13b, 13c), Restore and Delete for good (13d), and
+// Tests of these screens: Move (12a), Move to trash with Undo (13a), the Trash view (13b, 13c), Restore and Delete for good (13d), and
 // folders: a new one (14a), the folder's menu (14b), Rename (14c) and Delete (14d). A move is an edit with a new folder, a
 // rename is an edit of the folder with a new title, a new folder is `new_item` of kind folder: every one is a command the shell
 // already has. Nothing here ever removes anything by time.
@@ -445,7 +445,7 @@ test("undo_can_be_reached_and_used_by_keyboard", async () => {
 });
 
 test("ctrl_z_undoes_the_trash_while_its_message_shows", async () => {
-  // Task 21's keyboard pass: Undo sits after the whole list in the Tab order, so in a long list its time could run out
+  // Found while using the keyboard alone: Undo sits after the whole list in the Tab order, so in a long list its time could run out
   // before the keyboard reaches it. Ctrl+Z does what Undo does, from anywhere, while the message is up.
   await unlocked();
   const panel = await openItem("Bot admin console");
@@ -484,7 +484,7 @@ test("ctrl_z_undoes_the_trash_while_its_message_shows", async () => {
 });
 
 test("ctrl_z_held_or_pressed_twice_restores_once", async () => {
-  // From the review: the message stays up until the restore is answered, so a held key (repeats) or a second press meanwhile
+  // The message stays up until the restore is answered, so a held key (repeats) or a second press meanwhile
   // must not send a second restore for an item already on its way back. Undo pressed after Ctrl+Z neither.
   await unlocked();
   const panel = await openItem("Bot admin console");
@@ -712,7 +712,7 @@ function trashTitles(): string[] {
 }
 
 test("the_trash_can_be_filtered_by_word_and_kind_and_sorted_as_drawn", async () => {
-  // Found at stage 7: the Trash had no Filter, kind or sort, so a long Trash could not be narrowed (drawn with them in 13b).
+  // Found on the real window: the Trash had no Filter, kind or sort, so a long Trash could not be narrowed (drawn with them in 13b).
   // A folder deleted long ago, so by kind (folders first) and by when deleted (it goes last) give different orders.
   await unlocked({ extra: [{ id: itemId(46), kind: "collection", title: "Archive", trashed: true, trashedAt: "2026-08-01T09:00:00Z" }] });
   await openTrash();
@@ -752,7 +752,7 @@ test("the_trash_can_be_filtered_by_word_and_kind_and_sorted_as_drawn", async () 
 });
 
 test("move_to_trash_and_the_trash_answers_are_full_width_rows_of_a_card_as_drawn", async () => {
-  // Found at stage 7: Move to trash was a small pill at the left, and the Trash's Restore and Delete for good two pills.
+  // Found on the real window: Move to trash was a small pill at the left, and the Trash's Restore and Delete for good two pills.
   // Drawn (2b, 13b): a card whose rows fill its width, Move to trash in red with its note centred under it, and in the
   // Trash, Restore in the accent above Delete for good in red.
   await unlocked();
@@ -1629,7 +1629,7 @@ test("a_new_folder_box_is_cancelled_by_escape_or_by_leaving_it_empty", async () 
     fireEvent.change(box, { target: { value: typed } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(within(nav).queryByRole("textbox"), JSON.stringify(typed)).toBeNull();
-    // Focus goes back to New folder, as Escape gives it, not to the top of the page (Task 21's keyboard pass).
+    // Focus goes back to New folder, as Escape gives it, not to the top of the page.
     await waitFor(() => {
       expect(document.activeElement, JSON.stringify(typed)).toBe(within(nav).getByRole("button", { name: "New folder" }));
     });
@@ -2112,7 +2112,7 @@ test("every_new_part_passes_the_accessibility_check", async () => {
 
 test("no_style_element_or_inline_style_is_made_by_the_new_parts", async () => {
   const { container } = await unlocked();
-  // The list's toolbar has the kind and sort lists (Task 15), each with the library's own hidden input inside it, set by script.
+  // The list's toolbar has the kind and sort lists, each with the library's own hidden input inside it, set by script.
   const ownStyles = () => [...container.querySelectorAll("[style]")].filter((element) => element.closest(".tb .sortw") === null);
   expect(ownStyles()).toEqual([]);
   await openTrash();
@@ -2125,7 +2125,7 @@ test("no_style_element_or_inline_style_is_made_by_the_new_parts", async () => {
   expect(document.querySelectorAll("style")).toHaveLength(0);
 });
 
-// ---- The fix round: a write that fails partway, an older list answer, a cancelled dialog, and Undo's focus ----
+// ---- A write that fails partway, an older list answer, a cancelled dialog, and Undo's focus ----
 
 const IO_WORDS = "Petalock couldn't reach that folder or file.";
 

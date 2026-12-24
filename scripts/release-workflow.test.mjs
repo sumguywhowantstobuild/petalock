@@ -1,4 +1,4 @@
-// Plan 5, Task 2: the release workflow (.github/workflows/release.yml), read as text. There is no YAML library in the
+// The release workflow (.github/workflows/release.yml), read as text. There is no YAML library in the
 // repository, so the files are read the way installer-smoke.test.mjs reads them: by indentation, one job and one step at
 // a time. Each check is a function of the workflow's text, run on the real file (it must pass) and on copies with one
 // thing changed (it must fail), so a check that has gone blind shows up here. The checks that need GitHub itself (a
@@ -409,7 +409,7 @@ const replaceOnce = (from, to) => (text) => {
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The tests, named as the plan names them.
+// The tests, by name.
 
 test("release_runs_only_from_mains_workflow", () => {
   const text = read(RELEASE);
@@ -452,7 +452,7 @@ function discoveredWorkflows() {
 
 test("every_action_is_pinned_by_sha", () => {
   const found = discoveredWorkflows();
-  // The files this plan's tasks rely on are among those found (a missing one would be a vacuous pass).
+  // The files these tests rely on are among those found (a missing one would be a vacuous pass).
   for (const name of ["build-installer.yml", "ci.yml", "release.yml"]) assert.ok(name in found, `${name} was found`);
   checkPinned(found);
   // A workflow added later is checked too: pinned, it passes without any edit here; unpinned, it fails.
@@ -533,7 +533,7 @@ test("draft_is_verified_after_upload_or_deleted: the workflow deletes a draft th
   });
 });
 
-// Finding 8: the privileged jobs wait for a person's approval, so what they download must outlive the wait as long as the
+// The privileged jobs wait for a person's approval, so what they download must outlive the wait as long as the
 // tested installer does.
 function uploadsOf(text) {
   const out = [];
@@ -566,13 +566,13 @@ test("approval_does_not_outlive_the_artifacts_it_needs", () => {
     assert.notEqual(bad, release, label);
     assert.throws(() => checkRetention(bad, build), undefined, label);
   }
-  // The installer's upload step, found by its artifact name (Task 4 put steps after it, so not by what follows it).
+  // The installer's upload step, found by its artifact name (other steps come after it, so not by what follows it).
   const shorter = build.replace(/(name: petalock-installer\n(?: +.*\n)*? +)retention-days: 7/, "$1retention-days: 3");
   assert.notEqual(shorter, build, "the mutation found the installer's upload step");
   assert.throws(() => checkRetention(release, shorter), undefined, "the installer's own window changing makes the release's differ");
 });
 
-// Finding 10: the version inside the installer is read from the installer's own Windows metadata, in `inspect`, and a step
+// The version inside the installer is read from the installer's own Windows metadata, in `inspect`, and a step
 // that does not run (or whose failure is let through) must not leave the gate looking present.
 function checkEmbeddedVersionGate(text) {
   assert.ok(!/continue-on-error/.test(text), "no step lets a failure pass");

@@ -3,7 +3,7 @@
 //!
 //! The test runtime (`MockRuntime`) ignores the window's webview settings, and has no WebView2 environment to give the
 //! real window (`window::main_window` makes one), so these tests build a window of the same label and page. Navigation, downloads and dropped files
-//! were checked by hand on a release build (the hands-on probes of Plan 4A's first tasks, since removed). A popup's
+//! were checked by hand on a release build (with probes that have since been removed). A popup's
 //! outcome is the only thing observable: wry refuses new windows even without Tauri's handler. Autofill and the
 //! in-private profile cannot be observed from the page; they are covered only by review of `window::main_window`.
 
@@ -100,7 +100,7 @@ fn granted_command_runs_in_main_window() {
     assert_eq!(answer, Ok(json!({ "version": env!("CARGO_PKG_VERSION") })));
 }
 
-/// Each listed command passes the ACL and reaches its handler (fix round 1: `add_existing_vault_confirm` was added).
+/// Each listed command passes the ACL and reaches its handler (`add_existing_vault_confirm` included).
 /// This test app keeps no shell state, so a command that needs it stops at Tauri's "state not managed" answer:
 /// past the ACL, inside the handler. The generator needs none: its own request check refuses the empty body.
 #[test]
@@ -118,7 +118,7 @@ fn every_listed_command_reaches_its_handler() {
     }
 }
 
-/// The hands-on probes of Plan 4A's first tasks are gone from what ships: not in the list of commands, not granted to
+/// The early hands-on probes are gone from what ships: not in the list of commands, not granted to
 /// the window, not in the invoke handler, and no source file of theirs. (The word is built from two pieces so this
 /// file does not match itself.)
 #[test]
@@ -188,7 +188,7 @@ fn list_printers_command_is_listed() {
     assert_refused_by_acl(cmd, invoke(&main, "https://example.com", cmd, body()));
 }
 
-/// `open_help` (Help, task 36) is listed, granted to the main window and reaches its handler from it; another window and a
+/// `open_help` (Help) is listed, granted to the main window and reaches its handler from it; another window and a
 /// remote origin are refused by the ACL, before the handler. It takes no session and no input (the address it opens is the
 /// shell's own), so the stale-generation, foreign-ID and read-only refusals do not apply to it (its own tests, with the
 /// launcher, are in `commands::guide`).
@@ -276,7 +276,7 @@ fn rename_vault_is_granted_to_the_main_window_only() {
     assert_refused_by_acl(cmd, invoke(&main, "https://example.com", cmd, body()));
 }
 
-/// `show_vault_in_explorer` and `forget_vault` (Plan 4C, Task 9) are listed, granted to the main window and reach their
+/// `show_vault_in_explorer` and `forget_vault` are listed, granted to the main window and reach their
 /// handler from it; another window and a remote origin are refused by the ACL, before the handler. Each takes a row of the
 /// vault list (`{ vault: { list, id } }`), never a path; the refusals of a stale row or of a listed path that is not a
 /// folder are tested in `commands::vaults`.
@@ -314,7 +314,7 @@ fn show_and_remove_vault_commands_are_granted_to_the_main_window_only() {
     assert_eq!(checked, commands.len());
 }
 
-/// The commands that write a readable file or print the recovery key (Task 7) are listed, granted to the main window and
+/// The commands that write a readable file or print the recovery key are listed, granted to the main window and
 /// reach their handler from it; another window and a remote origin are refused by the ACL, before the handler. The page
 /// sends no path and no key to any of them: their bodies are a session and a generation (and a printer's name, for
 /// Print), or a token (checked in `commands::readable`'s own tests).
@@ -355,7 +355,7 @@ fn readable_file_commands_are_granted_to_the_main_window_only() {
     }
 }
 
-/// The export commands (Plan 4D, Task 2) are listed, granted to the main window and reach their handler from it; another
+/// The export commands are listed, granted to the main window and reach their handler from it; another
 /// window and a remote origin are refused by the ACL, before the handler. `export_csv` takes a session, a generation and the
 /// vault's password, `export_repick` a token: neither takes a path (the destination is picked by Rust). Their bodies and the
 /// exact JSON of their answers are checked in `commands::export_tests`, with the stale-generation, foreign-ID and read-only
@@ -396,7 +396,7 @@ fn export_commands_are_granted_to_the_main_window_only() {
     assert_eq!(checked, commands.len());
 }
 
-/// `empty_trash` (Plan 4D, Task 3) is listed, granted to the main window and reaches its handler from it; another window
+/// `empty_trash` is listed, granted to the main window and reaches its handler from it; another window
 /// and a remote origin are refused by the ACL, before the handler. It takes a session and its generation and nothing else:
 /// no item IDs (the trash is read in Rust, at the call). Its body, the exact JSON of its answer and its stale-generation,
 /// foreign-session and read-only refusals are checked in `commands::items`'s own tests.
@@ -430,7 +430,7 @@ fn empty_trash_is_granted_to_the_main_window_only() {
     assert_refused_by_acl(cmd, invoke(&main, "https://example.com", cmd, body()));
 }
 
-/// The five Save all commands (Plan 4B, Task 11) are listed, granted to the main window and reach their handler from it;
+/// The five Save all commands are listed, granted to the main window and reach their handler from it;
 /// another window and a remote origin are refused by the ACL, before the handler. None takes a path: a folder is picked
 /// by Rust, and the summary's folder is opened through a handle (their bodies are checked in `commands::save_all`'s own
 /// tests, with the stale-generation, foreign-ID and read-only refusals).
@@ -473,7 +473,7 @@ fn save_all_commands_are_granted_to_the_main_window_only() {
     }
 }
 
-/// The settings and Start with Windows commands (Task 20) are listed, granted to the main window and reach their handler
+/// The settings and Start with Windows commands are listed, granted to the main window and reach their handler
 /// from it; another window and a remote origin are refused by the ACL, before the handler. None takes a session, a
 /// generation or a path: the settings, or `{ on }`, are all they are sent (their bodies are checked in
 /// `commands::settings`'s own tests, so the stale-generation, foreign-ID and read-only refusals do not apply).
@@ -510,7 +510,7 @@ fn settings_and_startup_commands_are_granted_to_the_main_window_only() {
     }
 }
 
-/// The `.env` commands (Task 17) are listed, granted to the main window and reach their handler from it; another window
+/// The `.env` commands are listed, granted to the main window and reach their handler from it; another window
 /// and a remote origin are refused by the ACL, before the handler. The page sends the pasted text to `env_read` once and
 /// no path to any of them (their bodies are checked in `commands::env`'s own tests).
 #[test]
@@ -546,7 +546,7 @@ fn env_commands_are_granted_to_the_main_window_only() {
     }
 }
 
-/// The save box's commands (Task 18) are listed, granted to the main window and reach their handler from it; another window
+/// The save box's commands are listed, granted to the main window and reach their handler from it; another window
 /// and a remote origin are refused by the ACL, before the handler. None of them sends a value to Rust except a typed one
 /// to `capture_save`, and none returns one except `capture_reveal` (checked in `commands::capture`'s own tests).
 #[test]
@@ -873,7 +873,7 @@ fn test_backup_commands_are_granted_to_the_main_window_only() {
 /// are checked in `commands::backup`'s own tests).
 #[test]
 fn open_backup_commands_are_granted_to_the_main_window_only() {
-    // Built, not written out: the review packer's key scan reads a long hex literal beside "choice" as a secret.
+    // Built, not written out: a secret scan reads a long hex literal beside "choice" as a secret.
     let hex = "0123456789abcdef".repeat(2);
     let copy = json!({
         "from": 1, "from_generation": 1, "id": hex, "to": 2, "to_generation": 1,
@@ -924,7 +924,7 @@ fn open_backup_commands_are_granted_to_the_main_window_only() {
 /// path (their bodies are checked in `commands::backup`'s own tests).
 #[test]
 fn restore_commands_are_granted_to_the_main_window_only() {
-    // Built, not written out: the review packer's key scan reads a long hex literal beside "choice" as a secret.
+    // Built, not written out: a secret scan reads a long hex literal beside "choice" as a secret.
     let hex = "0123456789abcdef".repeat(2);
     let commands = [
         ("restore_pick", json!({ "choice": null, "vault": null })),
@@ -1163,7 +1163,7 @@ fn security_config_is_pinned() {
         json!({ "csp": CSP, "freezePrototype": true }),
         "only the CSP and the frozen prototype: no devCsp, no inline capabilities, no asset protocol"
     );
-    // Plan 5, Task 1: the bundle is on for the NSIS installer only, for the current user (`scripts/installer-smoke.test.mjs`
+    // The bundle is on for the NSIS installer only, for the current user (`scripts/installer-smoke.test.mjs`
     // reads the rest of it).
     assert_eq!(
         config["bundle"],

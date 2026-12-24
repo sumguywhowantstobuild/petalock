@@ -1,4 +1,4 @@
-// Plan 5, Task 9e, the review fix round (Codex, 19 findings; the numbers are the review's). Each test names its finding and
+// Faults found in the installer and fixed, each with a test (the numbers in the test names are only labels). Each test
 // reads the installer's files (or the smoke script, which runs only on the runner), as installer-ui.test.mjs does.
 
 import assert from "node:assert/strict";
@@ -57,7 +57,7 @@ test("fix_5_the_files_row_is_done_only_after_the_files_and_the_uninstaller_were_
   assert.ok(clear > 0 || /ClearErrors\n\s*SetOutPath/.test(install), "errors are cleared before the first write");
   const uninstaller = install.indexOf("WriteUninstaller");
   const done = install.indexOf("!insertmacro PETALOCK_DONE files");
-  // A fresh attempt takes out the files it wrote before the failure page (Greptile on #12), as the refused entry does below.
+  // A fresh attempt takes out the files it wrote before the failure page, as the refused entry does below.
   const guard = install.indexOf('${If} ${Errors}\n    Call PetalockRollBackFreshFiles\n    !insertmacro PETALOCK_FAILED files');
   assert.ok(guard > uninstaller && guard < done, "a file-stage error is routed to the rollback and the failure handler before the row is Done");
   assert.match(check("a_write_that_is_denied_is_a_failure_not_a_receipt"), /Set-Deny/);
@@ -115,7 +115,7 @@ test("fix_11_webview2_is_done_only_for_a_runtime_that_was_found_or_installed", (
 test("fix_12_a_registration_failure_is_told_apart_from_a_file_failure_and_its_advice_works", () => {
   const end = fn(ui(), "PetalockEndShow");
   assert.match(end, /\$\{ElseIf\} \$PetalockFailStep == "entries"/);
-  // (The advice itself was rewritten in the second fix round: see fix2_2.)
+  // (The advice itself is tested in fix2_2.)
   const entriesBranch = end.slice(end.indexOf('$PetalockFailStep == "entries"'));
   assert.match(entriesBranch, /Windows would not take/);
   assert.ok(!/running Setup again replaces them/.test(entriesBranch.slice(0, entriesBranch.indexOf("${Else}"))), "the file-copy advice is not given for a registration failure");
@@ -157,7 +157,7 @@ test("fix_17_layout_follows_the_text_size_the_display_and_gives_the_state_its_ow
   assert.match(setup, /SystemParametersInfoForDpi\(i 0x29/);
   assert.match(setup, /IntOp \$PetalockDpi \$\d \* 8/, "the layout scale comes from the real message font: 12 px is 96");
   const paint = code(ui()).join("\n").match(/!macro PETALOCK_PAINT N Y H\n([\s\S]*?)\n!macroend/)?.[1] ?? "";
-  // (Task 9h: the width a row's words get is what its state word's own column leaves, not a fixed 330; the room is tested in
+  // (the width a row's words get is what its state word's own column leaves, not a fixed 330; the room is tested in
   // installer-render.test.mjs, fault 5.)
   assert.match(paint, /PETALOCK_MOVEU \$PetalockHT\$\{N\} 44 \$\{Y\} \$PetalockTW \$\{H\}/, "a row with a state word keeps clear of its column");
   assert.match(paint, /PETALOCK_MOVEU \$PetalockHT\$\{N\} 44 \$\{Y\} 432 \$\{H\}/, "a row without one may use the width");
@@ -180,7 +180,7 @@ test("fix_24_the_checkbox_says_what_it_removes", () => {
 });
 
 test("fix_19_the_page_check_reads_the_window_and_its_table_has_its_own_name", () => {
-  // Task 13f (amended): Browse is gone, and so is the check that drove it. The check that reads the window for what is not
+  // Browse is gone, and so is the check that drove it. The check that reads the window for what is not
   // there keeps a table of its own: Drive-Wizard has a $seen of its own that a reader run from it would find first.
   const page = check("the_page_offers_no_folder_choice");
   assert.ok(page.length > 300, "the check is there");
@@ -227,7 +227,7 @@ test("fix_22_tab_and_enter_are_sent_through_the_real_dialog", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Task 9e, the second fix round (Codex's re-check: new findings 1, 4 and 6, and the folder picker of runner trial 3).
+// Faults found after the first fixes, and the folder picker's.
 // ---------------------------------------------------------------------------------------------------------------------
 
 const NAME = "(?![A-Za-z0-9_])";
@@ -289,10 +289,10 @@ test("fix2_2_the_registration_advice_deletes_nothing_and_a_fresh_attempt_removes
   const fileStart = end.indexOf("${Else}", end.indexOf("${EndIf}", updated));
   assert.ok(updated > 0 && fileStart > updated, "the entries branch and the file failure's branch are found");
   const branch = end.slice(end.indexOf('$PetalockFailStep == "entries"'), fileStart);
-  // The file failure's own three cases (Greptile on #12): the same rollback, so the same three answers.
+  // The file failure's own three cases: the same rollback, so the same three answers.
   const files = end.slice(fileStart, end.indexOf("!insertmacro PETALOCK_INK $PetalockHSlot1", fileStart));
   assert.match(files, /\$\{If\} \$PetalockRolledBack = 1\n[^\n]*"Setup couldn’t write one of Petalock’s files, so it removed the files it had just copied\. Run Setup again to try once more\."/);
-  // Task 13f (amended): there is no other folder to choose; the words say what the person can do (and name no path).
+  // There is no other folder to choose; the words say what the person can do (and name no path).
   assert.match(files, /\$\{ElseIf\} \$PetalockMode == "fresh"\n[^\n]*"Some copied files remain\. Close Petalock and any window showing its folder, remove Petalock from Installed apps if it is listed, then run Setup again\."/);
   assert.match(files, /\$\{Else\}\n[^\n]*"Setup couldn’t write one of Petalock’s files\. Some files were already copied to its folder; running Setup again replaces them\."/);
   assert.ok(!/\bdelet/i.test(files), "no word of deleting in the file failure's advice");
@@ -322,7 +322,7 @@ test("fix2_2_the_registration_advice_deletes_nothing_and_a_fresh_attempt_removes
   assert.deepEqual(removals.filter((line) => !allowed.some((re) => re.test(line))), [], "only the payload, by name");
   assert.ok(removals.includes('Delete "$INSTDIR\\${MAINBINARYNAME}.exe"') && removals.includes('Delete "$INSTDIR\\uninstall.exe"'));
   assert.ok(!removals.some((line) => /^RMDir "\$INSTDIR"$/.test(line)), "the program folder itself is never removed");
-  // Rolled back only when every file the attempt could have written is gone (review of Task 13c, finding 2): set, then cleared by
+  // Rolled back only when every file the attempt could have written is gone: set, then cleared by
   // any one still there: the program, each resource, each binary, the uninstaller.
   const proved = roll.slice(roll.lastIndexOf("StrCpy $PetalockRolledBack 1"));
   assert.ok(roll.lastIndexOf("StrCpy $PetalockRolledBack 1") > roll.lastIndexOf("RMDir"), "the proof comes after every removal");
@@ -332,7 +332,7 @@ test("fix2_2_the_registration_advice_deletes_nothing_and_a_fresh_attempt_removes
   // NSIS's own Abort ends the section before its failure handling: the rollback runs there too, and nothing else does.
   assert.match(code(template()).join("\n"), /Function \.onInstFailed\n\s*Call PetalockRollBackFreshFiles\nFunctionEnd/);
   // Called three times: twice in the install section, each before its failure is recorded (a quiet run quits there), after its own check: a
-  // file failure (Greptile on #12) and a refused entry; and in .onInstFailed, for NSIS's own Abort (checked below).
+  // file failure and a refused entry; and in .onInstFailed, for NSIS's own Abort (checked below).
   const install = section("Install");
   assert.equal([...code(template()).join("\n").matchAll(/Call PetalockRollBackFreshFiles/g)].length, 3);
   assert.match(install, /\$\{If\} \$\{Errors\}\n\s*Call PetalockRollBackFreshFiles\n\s*!insertmacro PETALOCK_FAILED files/);
@@ -390,7 +390,7 @@ function slotLayoutProblems(uiText, rowsEnd) {
   const end = render.indexOf("GetDlgItem $0 $HWNDPARENT 1\n  ${If} $PetalockNoDown");
   assert.ok(start > 0 && end > start, "the slot's states are found");
   const home = moveLines(render.slice(0, start));
-  // Task 13f (amended): the new-install page has no Options panel, so the slot has the refusals too (dest, elsewhere, damaged,
+  // The new-install page has no Options panel, so the slot has the refusals too (dest, elsewhere, damaged,
   // folder) and the write problem for a new install as well as for an installed one.
   const heads = {
     space: '${If} $PetalockProblem == "space"',
@@ -510,13 +510,13 @@ test("fix2_3_the_added_file_refusal_gives_each_control_its_own_space_and_unticki
 });
 
 test("fix2_4_there_is_no_folder_picker_to_drive_and_the_status_reader_stays", () => {
-  // Task 13f (amended): the page has no Browse, so the driver of the system's folder dialog is gone with the check that used it.
+  // The page has no Browse, so the driver of the system's folder dialog is gone with the check that used it.
   assert.equal(func("Choose-Folder"), "", "no folder dialog is driven any more");
   assert.ok(!/MU-picked-folder|Choose-Folder/.test(smoke()), "nothing of the picker is left in a check");
   assert.match(smoke(), /public static string StatusText\(IntPtr dlg, int id\)/, "the status line is still read by its id");
 });
 
-// Second fix round, Codex re-check finding 5: the finished WebView2 step's status line and announcement say the product AND its result.
+// The finished WebView2 step's status line and announcement say the product AND its result.
 test("fix2_5_the_webview2_completion_carries_its_result_in_the_status_line_and_the_smoke_check_requires_it", () => {
   const done = fn(ui(), "PetalockStepDone");
   const sentence = '    StrCpy $PetalockOutcome "$PetalockA: $PetalockR"';
@@ -543,14 +543,14 @@ test("fix2_5_the_webview2_completion_carries_its_result_in_the_status_line_and_t
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Plan 5 end-of-plan review (installer findings 1, 3 and 6). Each rule is a function that returns the problems it finds, run on
+// Rules of the installer and its uninstaller. Each rule is a function that returns the problems it finds, run on
 // the real file (must find none) and on mutants of it (each must find at least one), so a rule that matched nothing would fail.
 // ---------------------------------------------------------------------------------------------------------------------
 
 const PROGRAM = 'Delete "$INSTDIR\\${MAINBINARYNAME}.exe"';
 const PROGRAM_THERE = '${If} ${FileExists} "$INSTDIR\\${MAINBINARYNAME}.exe"';
 
-/** Finding 1: the program goes first and, still there, stops the uninstall before its uninstaller, its entry or anything else goes. */
+/** The program goes first and, still there, stops the uninstall before its uninstaller, its entry or anything else goes. */
 export function programFirstProblems(text) {
   const problems = [];
   const body = code(text).join("\n").match(/Section Uninstall\n([\s\S]*?)\nSectionEnd/)?.[1];
@@ -672,7 +672,7 @@ test("end_1_the_smoke_check_refuses_the_program_its_delete_and_proves_nothing_we
   assert.match(smoke(), /"a_refused_registration_keeps_everything_but_the_files_this_attempt_wrote",\n\s*# Plan 5 end-of-plan review\.\n\s*"a_program_that_cannot_be_removed_stops_the_uninstall_with_its_entry_kept"\n\)/);
 });
 
-/** Finding 3: the old uninstaller an update runs shows no confirm page and no finish page (Setup shows its own receipt). */
+/** The old uninstaller an update runs shows no confirm page and no finish page (Setup shows its own receipt). */
 export function updateUninstallerPagesProblems(text) {
   const problems = [];
   const lines = code(text).join("\n");
@@ -733,7 +733,7 @@ test("end_6_the_comments_say_what_the_code_does", () => {
 });
 
 /**
- * After the end-of-plan review (CI on #12): the last step's "Done" words stay on screen a moment before the window moves on to
+ * The last step's "Done" words stay on screen a moment before the window moves on to
  * the receipt, so a person sees the install finish, a screen reader can read it out before the page changes, and the smoke
  * check's reading of the status line is not a race. Only when there is a window (never in a silent install), and briefly.
  */
@@ -762,7 +762,7 @@ test("end_hold_the_last_done_stays_on_screen_before_the_receipt", () => {
   assert.ok(finalHoldProblems("").length >= 1, "an empty file is refused, not passed");
 });
 
-// Task 13d (Greptile on #12, second review): .onInstFailed also fires when Setup ends before it copied anything (a refused folder
+// .onInstFailed also fires when Setup ends before it copied anything (a refused folder
 // in a quiet run, a failed WebView2 download), so the cleanup of a fresh attempt must remove nothing until Section Install has
 // passed its own check and is about to make the folder. The flag is set once, there, and the rollback returns before any removal
 // unless it is set (so all three callers are covered).
@@ -775,7 +775,7 @@ export function freshRollbackFlagProblems(text) {
   if (!install) return ["no Section Install"];
   const flag = install.indexOf("StrCpy $PetalockWroteFiles 1");
   if (flag < 0) return ["the flag is not set inside Section Install"];
-  // (Task 13f, amended: the check is the destination rule's macro, which calls the check and returns on a failure.)
+  // (the check is the destination rule's macro, which calls the check and returns on a failure.)
   const preflight = install.match(/!insertmacro PETALOCK_SECTION_CHECK files\n/);
   if (!preflight) return ["Section Install has no check with its failure return"];
   if (flag < preflight.index + preflight[0].length) problems.push("the flag is set before the preflight check has passed");

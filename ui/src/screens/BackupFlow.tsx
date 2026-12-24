@@ -129,7 +129,7 @@ export function BackupPanel({ data }: { data: SessionData }) {
     );
   }
   if (job !== null) {
-    // 22b: the bar is Task 2's progress part, named for the vault, with its Cancel in the panel's foot; the figure is the backup's own size.
+    // 22b: the bar is the shared progress part, named for the vault, with its Cancel in the panel's foot; the figure is the backup's own size.
     return (
       <Panel title="Back up" titleRef={title} onClose={close} onKeyDown={onKeyDown} footer={<JobStop operation={job.operation} />}>
         <JobProgress operation={job.operation} label={`Backing up ${data.name}`} warning={KEEP_OPEN} layout="panel" countsTwice />

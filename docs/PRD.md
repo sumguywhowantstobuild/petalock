@@ -44,8 +44,8 @@ deletion conflicts, partially copied files, or two devices changing the password
 conflict handling, deletion tombstones and an authenticated manifest; the container version (spec 6.1) is the upgrade
 path.
 
-**Who the screens are for.** They are designed for strangers who download Petalock, not only for Ariel (Ariel,
-2026-11-04). Downloads come in v1, as an unsigned preview at petalock.arielmaningas.com (Ariel, 2026-11-24): the page
+**Who the screens are for.** They are designed for strangers who download Petalock, not only for its maker
+(2026-11-04). Downloads come in v1, as an unsigned preview at petalock.arielmaningas.com (2026-11-24): the page
 and the guide say plainly that the installer is unsigned and the code not independently audited. Signing the installer
 and automatic updates stay in Phase 2. Until then, a new version is installed by hand over the old one, and the vaults
 stay.
@@ -176,21 +176,21 @@ Each story is one thing a person can do with a v1 feature. Engineering detail li
 
 ## Success measures
 
-Where the design spec states a number, it is used as written. Numbers marked "Plan 1" were set while building the core
-engine (Plan 1), not in the spec. Plan 3 is the desktop shell, and Plan 4 the UI, in four parts: 4A daily use, 4B files
-and long jobs, 4C vaults and passwords, 4D the rest (see the [README](../README.md#what-exists-today)).
+Where the design spec states a number, it is used as written. Numbers marked "Stage 1" were set while building the core
+engine (stage 1), not in the spec. Stage 2 is backup and restore, stage 3 the desktop shell, and stage 4 the UI (see the
+[README](../README.md#what-exists-today)).
 
 | Measure | Target | Where it comes from | How it is checked |
 |---|---|---|---|
-| Opening a big vault | 5 000 items: unlock under 3 s (not counting the roughly 1 s password check), search under 50 ms, release build | Plan 1 | `five_thousand_items_fast` (run on purpose, see the [README](../README.md#build-and-test)) (the engine's own unlock and search). Measured on the real screens in the release build (4A Task 21, 2026-11-11, a vault of 5 000 made-up items), which add the bridge and drawing to the engine's times: unlock to the list drawn 1.1 to 1.2 s with the password check; search, from typing to the result drawn, 26 to 60 ms; a filter keystroke or a change of kind 10 to 60 ms; clearing the filter or sorting by name, which draw every row again, about 250 ms |
-| Big files | A file of 4 GiB + 1 byte goes in and comes out with the same SHA-256 (a fingerprint of its contents), and memory stays flat (peak under 200 MB) | [Scope](#scope) (256 GiB limit) and spec 9 (a multi-GB local test before release); the 4 GiB size and 200 MB limit are from Plan 1 | `large_file_round_trip_4_gib` and `backup_restore_over_4_gib` (both run on purpose) |
+| Opening a big vault | 5 000 items: unlock under 3 s (not counting the roughly 1 s password check), search under 50 ms, release build | Stage 1 | `five_thousand_items_fast` (run on purpose, see the [README](../README.md#build-and-test)) (the engine's own unlock and search). Measured on the real screens in the release build (2026-11-11, a vault of 5 000 made-up items), which add the bridge and drawing to the engine's times: unlock to the list drawn 1.1 to 1.2 s with the password check; search, from typing to the result drawn, 26 to 60 ms; a filter keystroke or a change of kind 10 to 60 ms; clearing the filter or sorting by name, which draw every row again, about 250 ms |
+| Big files | A file of 4 GiB + 1 byte goes in and comes out with the same SHA-256 (a fingerprint of its contents), and memory stays flat (peak under 200 MB) | [Scope](#scope) (256 GiB limit) and spec 9 (a multi-GB local test before release); the 4 GiB size and 200 MB limit are from stage 1 | `large_file_round_trip_4_gib` and `backup_restore_over_4_gib` (both run on purpose) |
 | Cost of guessing a password | Each guess costs one Argon2id run (a deliberately slow password-to-key step) of at least 64 MiB, 3 iterations, parallelism 4, calibrated to about 1 s | Spec R3 and 5.2 | Unit tests on the settings and their bounds |
 | Typos in the recovery key | A word whose first four letters match no word in the list is always caught (a slip after the fourth letter still reads as the intended word), and a wrong but listed word about 255 times in 256, before any unlock attempt | Spec 5.2 | Tests in the core's recovery module (at least 250 in 256) |
-| Auto-lock and clipboard defaults | Lock after 5 minutes idle; clear the clipboard after 30 seconds | [Screens](#screens) (Settings) | `settings_bounds_table` (the defaults and their limits), `locks_after_idle_setting` and `clears_after_delay_when_still_ours` (Plan 3) |
-| Backups of any size | An archive over 4 GiB backs up and restores (ZIP64 is the zip format for archives that big) | Spec 9 | `backup_restore_over_4_gib` (run on purpose): a 4 GiB + 1 byte file through backup, test, restore and export; the other backup and restore tests are in the core (Plan 2) |
+| Auto-lock and clipboard defaults | Lock after 5 minutes idle; clear the clipboard after 30 seconds | [Screens](#screens) (Settings) | `settings_bounds_table` (the defaults and their limits), `locks_after_idle_setting` and `clears_after_delay_when_still_ours` (stage 3) |
+| Backups of any size | An archive over 4 GiB backs up and restores (ZIP64 is the zip format for archives that big) | Spec 9 | `backup_restore_over_4_gib` (run on purpose): a 4 GiB + 1 byte file through backup, test, restore and export; the other backup and restore tests are in the core (stage 2) |
 | Every screen, for everyone | Works by keyboard alone and with a screen reader; no automated accessibility failures; usable in Windows high contrast; nothing cut off in a 1093×534 window | [Scope](#scope) (For everyone) | Automated accessibility checks on every screen in CI; a written walk-through with NVDA (a free screen reader) and in high contrast before each release |
-| Sign-in in few clicks | From an unlocked vault: search, pick the login, copy username, copy password, in six keys or clicks or fewer | Task steps, Plan 4 design | End-to-end test on the real app |
-| "Reviewed" release | All five review conditions hold, and each of R1–R7 is walked through against `SECURITY.md` before a release | [Spec 1](design/2026-10-07-lockbox-design.md#what-reviewed-means-for-lockbox) | Written sign-off by Ariel before each release |
+| Sign-in in few clicks | From an unlocked vault: search, pick the login, copy username, copy password, in six keys or clicks or fewer | The task steps in the [user interface design](design/2026-11-05-user-interface-design.md) | End-to-end test on the real app |
+| "Reviewed" release | All five review conditions hold, and each of R1–R7 is walked through against `SECURITY.md` before a release | [Spec 1](design/2026-10-07-lockbox-design.md#what-reviewed-means-for-lockbox) | Written sign-off by the owner before each release |
 | v1 done | Every v1 feature works on Windows and the five review conditions hold | Spec 1 | All of the above |
 
 ## Security and review requirements
@@ -214,8 +214,8 @@ reviews cite them by number:
 | Settings | Auto-lock idle time (default 5 min), clipboard clear delay (default 30 s), save shortcut, theme, Start with Windows, screen capture, app version. Under each vault's name: backup, test a backup, open a backup, older copies, change password, new recovery key, export. |
 | Backup / restore | Back up a vault; restore it (spec 6.8); open a backup read-only (spec 6.9). Restore runs in full-screen steps, since it starts from places with no main window. |
 | Forgot password | Enter recovery key → set a new password → offered a fresh backup. |
-| Moments the app has to ask | Each with its own message and buttons: see the [Plan 4 design](design/2026-11-05-user-interface-design.md). |
+| Moments the app has to ask | Each with its own message and buttons: see the [user interface design](design/2026-11-05-user-interface-design.md). |
 
-**Visual design** (colours, type, polish) is in the [Plan 4 design](design/2026-11-05-user-interface-design.md), decided
+**Visual design** (colours, type, polish) is in the [user interface design](design/2026-11-05-user-interface-design.md), decided
 through clickable mockups approved before screens are built. The lock screen says "Your items stay encrypted until you
 enter the password."

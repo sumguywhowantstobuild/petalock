@@ -347,8 +347,8 @@ test("ask5_banner_closes_with_no_delete", async () => {
 test("ask9_later_closes_it", async () => {
   const { container } = start([vault({ usedBackupHeader: true })]);
   await unlockIt();
-  // The design's words in full, now that the screen the last sentence sends the person to exists (4C Task 3), and its two buttons in the design's order. As drawn
-  // (Ask 9), the first sentence is the banner's heading and the rest is under it (4C Task 13b).
+  // The design's words in full, now that the screen the last sentence sends the person to exists, and its two buttons in the design's order. As drawn
+  // (Ask 9), the first sentence is the banner's heading and the rest is under it.
   const heading = await screen.findByRole("heading", { level: 2, name: "Opened from the backup copy of this vault's details" });
   const words = "If you changed this vault's password recently, it may need your previous password. Change the password again now that it's open.";
   expect(screen.getByText(words)).toBeTruthy();
@@ -365,7 +365,7 @@ test("ask9_later_closes_it", async () => {
 });
 
 test("the_vault_windows_banners_are_the_lists_width", () => {
-  // Ask 9 was drawn as wide as the list under it (4C Task 13b); every banner over the list is, so they line up with each other and the list. The lock screen's
+  // Ask 9 was drawn as wide as the list under it; every banner over the list is, so they line up with each other and the list. The lock screen's
   // banners keep their column.
   const sheet = readBeside(import.meta.url, "../styles/components.css").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((one) => (one[1] ?? "").split(",").some((part) => part.trim() === ".lscroll > .asks"));
@@ -399,7 +399,7 @@ test("ask10_names_the_provider", async () => {
 });
 
 test("ask10_shows_its_vaults_folder_in_explorer", async () => {
-  // The design's table: "Keep it there, Show in Explorer", now that 4C built Show in Explorer (4C Task 13b). It asks the shell to open this vault's folder, by its
+  // The design's table: "Keep it there, Show in Explorer". It asks the shell to open this vault's folder, by its
   // place on the list (the page never has a path); the banner stays, since the folder is still synced.
   start([vault({ cloud: "OneDrive" })]);
   await unlockIt();
@@ -493,7 +493,7 @@ test("ask16_says_the_change_was_saved", async () => {
 
 test("unavailable_vault_says_so", async () => {
   const { container } = start([{ id: 7, name: null, available: false }]);
-  // 30b: the row says it (Task 9), not a red sentence for the whole screen: its words, and the row's own Try again and Remove from list.
+  // 30b: the row says it, not a red sentence for the whole screen: its words, and the row's own Try again and Remove from list.
   expect(await screen.findByText("Unavailable: its folder or drive isn't there")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   // Nothing to unlock; the ways on are Try again and Remove from list on its row, then the lock screen's Restore a backup (a backup can bring the vault back), Add existing

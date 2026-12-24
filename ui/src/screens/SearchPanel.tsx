@@ -143,7 +143,7 @@ export function SearchPanel() {
         ? `${listOf(busy)} is busy, so its results are missing for now.`
         : `${listOf(busy)} are busy, so their results are missing for now.`;
   // Every open vault busy: nothing was searched, so "Nothing for …" would say the item doesn't exist when it is only out of reach
-  // for now (stage 7, 4c). The busy line says it alone.
+  // for now (4c). The busy line says it alone.
   const searchedNone = busy.length > 0 && sessions.every((entry) => (search?.busy ?? []).includes(entry.session));
   const problem = search === null || search.error === null ? null : messageFor(search.error);
 

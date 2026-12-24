@@ -10,7 +10,7 @@ export const SAY_KEY = "This key is the only way back in if you forget your pass
 
 /**
  * The frame of the first-use and recovery key screens: the lock screen's two sides, with Petalock's engraved logo on the
- * dark one (Plan 5 Task 9b, as on the lock screen; a new vault's shape is not previewed here, its small mark shows it once
+ * dark one (as on the lock screen; a new vault's shape is not previewed here, its small mark shows it once
  * the vault is made), the app's small mark beside its name as on the lock screen, and the steps on the other side. The
  * steps are the screen's `children`.
  */

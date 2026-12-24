@@ -346,7 +346,7 @@ test("restore_a_backup_starts_the_restore_for_this_vault", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "Leftover files" })).toBeTruthy();
 });
 
-// ---- The fix round: what is deleted is what was shown, nothing while an item can't be read, and a list that fails says so ----
+// ---- What is deleted is what was shown, nothing while an item can't be read, and a list that fails says so ----
 
 const IO = { code: "core", kind: "io" };
 

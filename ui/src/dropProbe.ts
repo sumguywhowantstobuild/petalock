@@ -1,4 +1,4 @@
-// Hands-on probe for the window's drop protection (spec §4.2). It listens for drops before the drop guard does
+// A by-hand probe for the window's drop protection (spec §4.2). It listens for drops before the drop guard does
 // (installed first, capture phase on `window`), so it sees any drop event that carries files, whether or not the
 // guard cancels it afterwards. A file dragged in from Explorer must never be seen here.
 import { useSyncExternalStore } from "react";

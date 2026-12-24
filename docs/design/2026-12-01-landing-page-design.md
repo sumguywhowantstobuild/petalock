@@ -1,4 +1,7 @@
-# Landing page (Plan 5): design
+# Landing page: design
+
+**Date:** 2026-12-01 · **Author:** Ariel Maningas · **Status:** Accepted, 2026-12-01. Amended 2026-12-03
+([the video](#the-video) in the opening; [the start page removed, the tab icon](#2026-12-03-the-start-page-removed-the-tab-icon))
 
 ## Context
 
@@ -6,15 +9,15 @@ Until now petalock.arielmaningas.com has had only the download page: the preview
 for someone who has already decided to try Petalock. Nothing tells a first-time visitor what Petalock is or why they would
 want it. This adds a front page at `/` and moves the download page, unchanged in substance, to `/download/`.
 
-The page speaks to two visitors at once (Ariel, 2026-12-01: "Both"):
+The page speaks to two visitors at once:
 
 - **Someone who might use Petalock** should leave knowing what it is, what it keeps safe, and where the honest limits are,
   then go on to the download page.
-- **Someone judging Ariel's work** (a client, an employer) should see real decisions with their costs, proof they can
+- **Someone judging the maker's work** (a client, an employer) should see real decisions with their costs, proof they can
   check (the security notes, the tests), and a page that is itself well made: fast, readable, no script, nothing loaded
   from another site.
 
-Who made it: Ariel's name and a link to the GitHub profile, nothing more (Ariel: "Name and GitHub link").
+Who made it: the maker's name and a link to the GitHub profile, nothing more.
 
 Research before the round (16 sites: KeePassXC, Bitwarden, 1Password, Proton Pass, Cryptomator, VeraCrypt, Standard
 Notes, Obsidian, Espanso, Mullvad, Tailscale, and one-person projects Pika, LocalSend, Maccy, Objective-See LuLu,
@@ -35,7 +38,7 @@ light and dark (drawn files: [Drawings](#drawings)).
 | **C · Window first** | **The app is the opening (drawn in a large faint engraving that the window hides; see The look); a tour of three real screens; the limits up front in a blue "fine print" panel.** | **Shows the real product most; the limits are impossible to miss. Its opening differs from the download page's.** |
 | D · Questions | A short opening, then answers to what a careful visitor asks, with an index that stays in view, like the guide. | Easiest to skim; least visual. |
 
-**Ariel picked C** (2026-12-01). Recommended because it shows the product most, which serves users, and puts the honest
+**We chose C** (2026-12-01), because it shows the product most, which serves users, and puts the honest
 limits where an evaluator notices them.
 
 Two changes from the drawing as first shown, made before this document (**my call**, to match what was agreed): the first
@@ -43,15 +46,15 @@ tour step was about keys but showed a login, so it is now about logins; and the 
 (auto-lock, separate vaults, the recovery key, `.env` files) had dropped out, so they return as a row of four, "Made for
 every day", under the tour. The board was redrawn with both.
 
-**Then C's sections were redrawn** (2026-12-01). With the design approved, Ariel asked for different directions ("too
-plain, I think") and freed the look from the blue-and-cream family. Round 2 drew four richer directions: E Holographic
+**Then C's sections were redrawn** (2026-12-01). They looked too plain, so the look was
+freed from the blue-and-cream family. A second round drew four richer directions: E Holographic
 foil (dark, an iridescent rosette), F Banknote (mint security paper, a guilloché frame and seal), G Stencil poster (a huge
-line-filled wordmark, teal and pink) and H Petal wallpaper (the mark as plum and lilac wallpaper). Ariel then kept C's
-opening ("I like the hero section but from there, it's kind of bland") and asked for the sections below it to change.
-Round 3 drew three treatments under C's opening: C1 Bento (a mosaic of tiles), C2 Engraved plates (framed screens with a
+line-filled wordmark, teal and pink) and H Petal wallpaper (the mark as plum and lilac wallpaper). We kept C's
+opening and changed the sections below it.
+A third round drew three treatments under C's opening: C1 Bento (a mosaic of tiles), C2 Engraved plates (framed screens with a
 round magnifier, seals, a certificate) and **C3 Bands in depth** (full-width cream, blue and navy bands; each screen
-leaning back with a close-up of its detail in front). **Ariel picked C3** ("C3"). Recommended was C2, for carrying the
-opening's engraved idea down the page; C3 has the most depth and movement. The opening is C's as approved.
+leaning back with a close-up of its detail in front). **We chose C3**, because it has the most depth
+and movement; C2 would have carried the opening's engraved idea down the page. The opening stays C's.
 
 ## The look
 
@@ -63,9 +66,9 @@ Geist Mono from the site's own files, the engraved three-petal picture, the same
   side by side, and a meta line. Below them **the stage**: the video "A day of client work" in the browser's own player
   (`<video controls preload="none">`, 16:9, its cover a frame of the video, see "The video"), up to 1024 px wide inside
   1120 px with 48 px sides, rounded only at the top (14 px), its foot meeting the end of the blue, so the window seems to
-  rise out of the opening. (Before Task 13x the stage showed the app screenshot `vault.png`; that picture is now the
+  rise out of the opening. (Before the video, the stage showed the app screenshot `vault.png`; that picture is now the
   README's alone.) No band under the opening: the window's foot is the edge. **No engraving in the opening**
-  (**my call**, from the re-check): the drawing set a large faint engraving behind the window, but redrawn at 1280, 1536
+  (**my call**): the drawing set a large faint engraving behind the window, but redrawn at 1280, 1536
   and 390 wide it cannot be seen. The window covers its middle, and the mark's two lower petals fall below the end of
   the blue. Making it show would mean putting it behind the headline or turning the logo upside down. So the opening is
   plain blue with the window, as the drawing actually looked when it was picked. The engraved picture stays the
@@ -107,7 +110,7 @@ Geist Mono from the site's own files, the engraved three-petal picture, the same
 ### The top bar, on every page
 
 `Petalock` (the mark and name, linking to `/`), then Download (`/download/`), Guide (`/guide/`), Source code (the
-repository). On a phone today "Source code" is hidden (`.hide-s`); Ariel saw it missing (parked 2026-12-01). From 640 px
+repository). On a phone today "Source code" is hidden (`.hide-s`). From 640 px
 down the bar becomes two rows: the mark and name on the first, the three links on the second (gap 22 px, 15 px type).
 All three links show at every width on all four pages; `.hide-s` is removed. The current page's link is underlined
 (`aria-current="page"`); on the landing page that is the brand link, which is not underlined (the brand is never
@@ -229,7 +232,7 @@ icons, the band and the petal marks are decorative (`aria-hidden`).
 
 ## The start page (`/download/start/`): removed
 
-Task 13j added a short page here that started the download by itself (one `<meta http-equiv="refresh">` to the verified
+A short page here started the download by itself (one `<meta http-equiv="refresh">` to the verified
 installer address, in the release state) with the warnings on screen. It was removed on 2026-12-03: see "2026-12-03:
 the start page removed, the tab icon", below, for why and for what replaced it. Its text, drawn page and tests are in the
 repository's history (the commit before the removal).
@@ -264,8 +267,8 @@ repository's history (the commit before the removal).
   your real passwords in it yet.") is removed from the landing page and from README.md's status line, CHANGELOG.md's
   unreleased entry, SECURITY.md's opening, `docs/GUIDE.md` and `site/guide/index.html`; the facts beside it stay in each
   (unsigned, not independently audited), and each that ends at those two facts gains "No independent audit is
-  planned." (CHANGELOG.md, both guides and SECURITY.md's opening; README.md already says "none is planned"). Why (Ariel, 2026-12-01: "We should encourage them to
-  use it … What's the purpose if we are scaring them off?"): the sentence told every visitor not to use the app, and its
+  planned." (CHANGELOG.md, both guides and SECURITY.md's opening; README.md already says "none is planned"). Why
+  (2026-12-01): the sentence told every visitor not to use the app, and its
   "yet" promised an outside check nobody has planned. The disclosures carry the honesty; the tests, the security
   walk-through before each release and "How it's built" carry the evidence, shown as how it was built, never as an
   audit. The guide's word test (`"Petalock is an early preview: it is unsigned and has not been independently
@@ -286,10 +289,10 @@ repository's history (the commit before the removal).
 ## Build and files
 
 - **Templates:** `site/index.html` becomes the landing page; `site/download/index.html` is the download page;
-  `site/guide/index.html` and `site/404.html` stay. The build's page list grows from three to four (it was five from Task
-  13j to Task 13y, with the start page).
+  `site/guide/index.html` and `site/404.html` stay. The build's page list grows from three to four (it was five
+  while there was a start page).
 - **Screenshots:** the build copies the three named files `{item,files,backup}.png` from the images folder to `img/`
-  in the output (Task 13x: `vault.png` is no longer one of them; no page shows it, and it stays in `docs/images/` for the
+  in the output (`vault.png` is no longer one of them; no page shows it, and it stays in `docs/images/` for the
   README). One source for the README and the site, so the two can't drift (**my call**). The images folder is
   `<site>/../docs/images` (with the default `--site site/`, the repository's `docs/images/`); the build applies to it
   and to each of the three files the same checks it applies to `--site` and its files (a real folder, no link or
@@ -306,7 +309,7 @@ repository's history (the commit before the removal).
   landing page (a `landing` class on its `<body>`), media queries and its footer rule included: the download page already
   uses `.g4` and must not change. The drawing's `style` attributes (crop numbers, spacing) become classes. The site's
   tests check the built pages have no `<style>` element and no `style` attribute.
-- **Headers:** the policy gains one source, `media-src 'self'` (Task 13x), after `img-src 'self'`; nothing else in
+- **Headers:** the policy gains one source, `media-src 'self'`, after `img-src 'self'`; nothing else in
   `_headers` changes. `img-src 'self'` already allows the screenshots and the video's cover.
 - **Contrast themes** (`forced-colors`): the band into blue is not drawn; each band gets a 1 px `CanvasText` top border;
   the screenshots and the video keep a 1 px border and the close-ups 2 px, so they still stand apart from their screen;
@@ -314,7 +317,7 @@ repository's history (the commit before the removal).
 
 ## The video
 
-(Task 13x. This section was "The video, later": the launch video exists now and takes the stage's place.) The video
+The video
 "A day of client work", 45.5 s, 1920×1080, H.264 and AAC, music and a few effects, no voice, 9,245,777 bytes (SHA-256
 `56f8a1287985f12c2cb9c055561ea93f4cef2085e5c474213f9f09b511ecbecb`, which a test pins). Public words say "video".
 
@@ -333,7 +336,7 @@ repository's history (the commit before the removal).
   caption's colour and size, the list left-aligned up to 640 px wide, the summary with the site's focus ring), both inside
   the `<figcaption>`, which stays the figure's last child. No script is needed. The video has music, a few effects and
   on-screen words, and no voice; the list meets WCAG 2.2 1.2.3 (level A). Level AA's 1.2.5 asks for an audio-described
-  version as well: parked for Ariel's decision (another render with a voice; the same information is in the list).
+  version as well: left for a later decision (another render with a voice; the same information is in the list).
   Captions (1.2.2) are not needed: for each sound the picture alone shows what the sound signals at that moment.
 - **The focus ring** of the player is drawn inside the window (the window clips what is outside it), 3 px in the brand
   blue, which stands out on the cover's light frame in both themes (a test measures it against the cover's own edge).
@@ -342,7 +345,7 @@ repository's history (the commit before the removal).
 
 ## Testing
 
-The task that builds this owns the tests, in the site's existing test files:
+The tests are in the site's existing test files:
 
 - **Words:** every line in "The words" checked word for word on the built landing page, in both release states.
 - **Links:** every link on the four pages resolves: internal ones to a file in the built folder (`/download/`,
@@ -361,7 +364,7 @@ The task that builds this owns the tests, in the site's existing test files:
 - **In a real browser** (the site browser test), on all four pages at 1280×800 and 390×844, light and dark: no
   sideways scroll, all three top-bar links visible (the phone fix), and the axe check passing with its skipped count
   recorded.
-- **The video** (Task 13x), on the built pages in both states: the policy exactly as written (with `media-src 'self'`,
+- **The video**, on the built pages in both states: the policy exactly as written (with `media-src 'self'`,
   nothing else new); exactly one `<video>` in the build, in the landing page's stage, with an allow-list of its
   attributes (so `src`, `autoplay`, `loop`, `muted` in any spelling each fail), its `poster` and the one `<source>`
   (a direct child of the `<video>`) at their versioned addresses, worked out independently from the source files; no
@@ -405,57 +408,25 @@ The task that builds this owns the tests, in the site's existing test files:
 
 The drawn files are with the project's private design notes, like the download page's: `plan5-landing/build3.mjs` draws
 the pick, `out/c3.html` (light; C's opening from `build.mjs`, which must run first), with C1 and C2 beside it and the
-board `out/round3.html`; `build.mjs` draws round 1 (A to D, board `out/index.html`) and `build2.mjs` round 2 (E to H,
+board `out/round3.html`; `build.mjs` draws the first round (A to D, board `out/index.html`) and `build2.mjs` the second (E to H,
 board `out/round2.html`). Full-page captures are in `plan5-landing/shots/`. No dark drawing of C3 was made: dark mode
 follows the tokens above. Where this document and the drawings differ, this document wins.
 
-## Review
-
-Reviewed before approval by a fresh Opus 5.5 at high (Codex had reached its usage limit), 2026-12-01: 2 high, 5 medium,
-5 low, all fixed in this document (two claims that were false against SECURITY.md, an overstated integrity line, missing
-limits and a link to the full list, "Not done yet" over "none is planned", where the screenshots come from, the stop
-line's contrast on blue, and test and document details). One re-check by a fresh Opus 5.5 at high closed all twelve and
-raised one medium and two low, fixed here: the engraving behind the window could not be seen (dropped, see The look), a
-heading that could be read as covering the recovery key, and two fine-print lines that said less than SECURITY.md.
-After approval Ariel moved the sections below the opening to C3 and dropped the stop line (above); those changes are
-reviewed as a set before re-approval. `out/c3.html` is redrawn without the stop line. That review, by Codex
-(GPT-6.2 Astra at high), 2026-12-01: 2 high, 7 medium, 2 low, all fixed here: the tiles' text unreadable in dark, the
-auto-lock line saying less than SECURITY.md (what idle means, long jobs pausing it), the focus ring lost on the blue
-and navy bands, the audit-plan fact where the sentence goes, a removal test that covers both wordings, the option CSS
-scoped so the download page can't change, the phone close-ups too small to read, a contrast-theme check, files named
-in the old-copy line, the tour's heading level, and exact breakpoints and lazy-loading checks. One re-check (Astra at
-high) closed eight and left three partly open, with one new medium and two low; all fixed here with the reviewer's own
-smallest fixes, without a further round: the audit line matches SECURITY.md's words, the browser checks split into
-all pages and the landing page alone, all seven images are checked to load, both breakpoints are checked on each side,
-and the phone close-ups are judged on the built page. Ariel re-approved the design as it stands, 2026-12-01. Ariel then
-added the start page (one click starts the download, the help on screen while it downloads); its review by Codex
-(Astra at high), 2026-12-01: 1 high, 4 medium, 2 low, all fixed here: the refresh at delay 0 so the accessibility check
-passes, the heading and fallback inside `<main>`, the file-check line naming the official sources again, a test path
-through GitHub's redirect and a by-hand try in Firefox too, the static guard pinned to the one verified address, the
-search-engine and footer lines saying exactly what they do, the guard's five-page details, and the before-release
-title and `aria-current`. One re-check (Astra at high) closed five and left two partly open, with one new medium and
-two low. Fixed here without a further round: "when the browser accepts the download", what happens if GitHub shows an
-error and the guide's line for it, the title and heading tested as written, and a by-hand Narrator and keyboard try.
-Parked, by weighing: a line beside the landing button saying the download starts by itself (the start page opens and
-says so at once; small gain, and it would change the approved opening words), and an HTTPS second origin in the test
-(the local test origins count as secure in the browser, and the by-hand tries on the live site cover real HTTPS;
-certificates in the test cost more than they catch). Ariel approved the start page, 2026-12-01 ("Approve start page").
-
 ## Out of scope
 
-A second video ("The reel"), caption or subtitle files, an audio-described version of the video (parked for Ariel's
+A second video ("The reel"), caption or subtitle files, an audio-described version of the video (left for a later
 decision), a portfolio site at arielmaningas.com, app changes, translations, visitor counts or analytics of any kind,
 forms, a newsletter, testimonials, and any script.
 
 ## 2026-12-03: the start page removed, the tab icon
 
-Ariel's two picks on 2026-12-03 ("Go, A and B"): the tab icon (option A) and the landing button (option B). Plan 5, Task 13y.
+Two changes: the tab icon and the landing button.
 
 **The button and the start page.** The landing page's "Download for Windows" opens `/download/` in both release states,
 where the warnings and the file check are; it never links an installer (`landing_never_links_an_installer` stays). The
 start page (`/download/start/`, above) is removed: its template, its entry in the build's page list (five pages became
 four), its styles, its tests and its words in the documents (RELEASING.md, `docs/releases/TEMPLATE.md`, SECURITY.md, the
-build's header comment). Why (the independent reviewer's advice of 2026-12-03, which Ariel took as his pick B): the
+build's header comment). Why: the
 download page is where the warnings and the file check are, and it keeps its warnings before its own button, while the
 start page began the download before the visitor had read any of them. Nothing on the site now starts a download by itself, so
 the site's pass mark (RELEASING.md, the record's section 9) says that no page requests another site by itself, and the

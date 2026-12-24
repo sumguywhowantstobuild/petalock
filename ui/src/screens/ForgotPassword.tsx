@@ -26,7 +26,7 @@ import { Frame } from "./setup/Frame";
 // app's and not a vault's, so 28e still shows once the vault it opened is on screen under it. The recovery key is typed in one box, shown, and sent once; the
 // shell keeps it, checked, under a choice. The new password is typed twice, sent once with that choice, and the vault opens. What is typed is this screen's own
 // state: the passwords are wiped as they are sent; the key stays in its box until the check answers, and after a refusal (a typo, another vault's key), to be
-// mended (Ariel's call, Plan 4C Task 13c), and goes once it is accepted. Everything typed is wiped on every lock epoch, when the step changes, and when the
+// mended, and goes once it is accepted. Everything typed is wiped on every lock epoch, when the step changes, and when the
 // window loses focus or hides. Every refusal goes through `messageFor`, and the screens never show an error's own text.
 
 /** What the dark side of the frame says on every step. */
@@ -37,7 +37,7 @@ const KEY_LABEL = "Recovery key";
 const KEY_HINT = "The 24 words you saved when this key was made.";
 
 /**
- * 28c: no key is plainly the end, unless a backup opens with details the person still has (the design's meaning; the words are the session's). The names are
+ * 28c: no key is plainly the end, unless a backup opens with details the person still has (the design's meaning, not its words). The names are
  * the vault's own, from the list.
  */
 const NO_KEY_EXCEPTION = "The one exception is a backup that opens with details you still have: its password or recovery key from when it was made.";
@@ -49,7 +49,7 @@ const OLD_COPIES_NEED_OLD_PASSWORD = "Older copies of this vault still open with
 const CHANGED_DESCRIPTION =
   "Its name, or other details kept beside your items, don't match what Petalock last saved. If you edited that file yourself, accept them and go on. If you didn't, say No and check your PC first; restoring a backup you trust is the safer way back.";
 
-/** What the polite place says once the new password is set, and the dark side's line on 28e (the session's words). */
+/** What the polite place says once the new password is set, and the dark side's line on 28e. */
 const SAID_DONE = "Your new password is set.";
 
 /** Which screen the flow is on, as a key: focus goes to its heading when this changes, and what was typed does not outlive it. */

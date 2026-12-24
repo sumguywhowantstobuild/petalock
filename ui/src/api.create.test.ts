@@ -16,7 +16,7 @@ beforeEach(async () => {
 // Built here, not written out as a literal that looks like a secret.
 const PASSWORD = ["made", "up", "create", "password"].join(" ");
 
-// The create commands in the exact shapes the shell sends and reads (Rust: `new_key_view_and_change_password_json_shapes`, frozen in Plan 4C Task 7).
+// The create commands in the exact shapes the shell sends and reads (Rust: `new_key_view_and_change_password_json_shapes`).
 const DONE = {
   session: 12,
   generation: 1,
@@ -60,7 +60,7 @@ test("the_refusals_of_a_create_pass_through_as_the_plain_objects_the_shell_sends
 });
 
 test("a_create_in_a_cloud_folder_asks_first_and_names_the_service", async () => {
-  // The question in the exact shape the shell sends (Rust: `cloud_question_names_the_provider_in_its_json`, Plan 4C Task 13b): the token to say yes with, and the
+  // The question in the exact shape the shell sends (Rust: `cloud_question_names_the_provider_in_its_json`): the token to say yes with, and the
   // service the location check found, a fixed name and never a path.
   const madeUp = "fedcba9876543210".repeat(2);
   const asked = { Confirm: { CloudFolder: { token: madeUp, provider: "OneDrive" } } };

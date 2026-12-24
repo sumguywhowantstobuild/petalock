@@ -59,7 +59,7 @@ test("the_rename_box_has_the_pictures_padding_and_its_buttons_at_the_right", () 
 });
 
 test("the_vault_name_shows_the_up_down_mark_of_its_menu", async () => {
-  // Found at stage 7: the name opened the vault menu with nothing to say it would. Drawn: "My vault ⌃⌄".
+  // Found on the real window: the name opened the vault menu with nothing to say it would. Drawn: "My vault ⌃⌄".
   await unlocked();
   const button = within(side()).getByRole("button", { name: "My vault, vault menu" });
   const mark = button.querySelector("svg.vchev");
@@ -70,7 +70,7 @@ test("the_vault_name_shows_the_up_down_mark_of_its_menu", async () => {
 });
 
 test("generator_and_settings_are_marked_while_their_panel_is_open", async () => {
-  // Found at stage 7: Trash was marked when open, Generator and Settings were not (drawn marked in 16a and 31a).
+  // Found on the real window: Trash was marked when open, Generator and Settings were not (drawn marked in 16a and 31a).
   await unlocked();
   const generator = within(side()).getByRole("button", { name: "Generator" });
   const settings = within(side()).getByRole("button", { name: "Settings" });
@@ -90,7 +90,7 @@ test("generator_and_settings_are_marked_while_their_panel_is_open", async () => 
 });
 
 test("the_side_menu_keeps_one_width_and_settings_marked_looks_picked", () => {
-  // Found at stage 7: a long vault name pushed the side menu about 30px wider (21g). Drawn at one width: a flex part
+  // Found on the real window: a long vault name pushed the side menu about 30px wider (21g). Drawn at one width: a flex part
   // grows to fit its content unless its smallest width is set to nothing, so the long name is cut short instead.
   expect(declarationsFor(".rail")).toMatch(/(^|; |\s)min-width: 0;/);
   // Settings marked: the tint with an edge (not a tint alone), open and closed to icons, where the closed buttons lose

@@ -17,7 +17,7 @@ function declarationsFor(selector: string): string | undefined {
 }
 
 test("password_boxes_show_no_browser_reveal_or_clear_button", () => {
-  // Found at 4C Task 13: WebView2 drew its own eye in a password box once typed in, unlike Petalock's own Show buttons. Every password box
+  // WebView2 drew its own eye in a password box once typed in, unlike Petalock's own Show buttons. Every password box
   // reveals only through Petalock's controls, so the browser's reveal and clear buttons are hidden everywhere.
   for (const selector of ["input::-ms-reveal", "input::-ms-clear"]) {
     expect(declarationsFor(selector)?.replace(/\s+/g, " "), selector).toMatch(/display: none/);
@@ -35,11 +35,11 @@ test("html_body_and_root_are_as_tall_as_the_window", () => {
 });
 
 test("selected_text_takes_the_vault_colour_everywhere", () => {
-  // Found at stage 7: text picked in a dialog (Rename folder) was bright yellow, from a fixed colour on `.app`, while in the
+  // Found on the real window: text picked in a dialog (Rename folder) was bright yellow, from a fixed colour on `.app`, while in the
   // window it took the hover grey, about 7 per cent, which hardly shows. One rule now covers the window and every dialog and
-  // menu, with a token each vault defines, and the two parts that are dark in both modes keep their light words (the review:
-  // dark words on the lock screen's dark side measured about 1.4 to 1). Windows' contrast themes put their own colour over
-  // it (seen at stage 7 with forced colours on: the system's highlight, not the wash). tokens.contrast.test.ts measures it.
+  // menu, with a token each vault defines, and the two parts that are dark in both modes keep their light words
+  // (dark words on the lock screen's dark side measured about 1.4 to 1). Windows' contrast themes put their own colour over
+  // it (seen with forced colours on: the system's highlight, not the wash). tokens.contrast.test.ts measures it.
   const rules: string[] = [];
   for (const sheet of ["base", "components", "high-contrast", "print", "short-window", "tokens"]) {
     const css = readBeside(import.meta.url, `./${sheet}.css`).replace(/\/\*[\s\S]*?\*\//g, "");

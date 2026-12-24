@@ -1,4 +1,4 @@
-// Task 9's screens: locking one vault from the vault menu (5a), Lock all, closing the window (5b, the one-time
+// Tests of these screens: locking one vault from the vault menu (5a), Lock all, closing the window (5b, the one-time
 // explanation) and the lock screen every kind of lock comes back to (5c).
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -34,7 +34,7 @@ beforeEach(() => {
 const MINE: FakeVault = { id: 7, name: "My vault", items: sampleItems() };
 const HOME: FakeVault = { id: 8, name: "Home", items: sampleItems() };
 
-/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line, 4C Task 13b), so either way finds it. */
+/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line), so either way finds it. */
 function rowName(name: string | RegExp): string | RegExp | ((read: string) => boolean) {
   if (typeof name !== "string") return name;
   return (read) => read === name || read === `${name}Unlocked`;
@@ -87,7 +87,7 @@ test("lock_this_vault_from_its_menu", async () => {
   const live = shell.sessionOf(7);
   if (live === undefined) throw new Error("not open");
   const menu = await openVaultMenu();
-  // What the menu lets a person do: make a new vault, add an existing vault's folder (Task 7), lock this vault, and rename it (Task 8). Everything drawn on 5a that a later task builds is not shown.
+  // What the menu lets a person do: make a new vault, add an existing vault's folder, lock this vault, and rename it. What is drawn on 5a but not built yet is not shown.
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
     "New vault",
     "Add existing vault folder",
@@ -96,7 +96,7 @@ test("lock_this_vault_from_its_menu", async () => {
     "Show My vault in Explorer",
     "Remove My vault from this list",
   ]);
-  // Delete a vault waits for a later version (18e); Show in Explorer and Remove from this list are Task 9's, above.
+  // Delete a vault waits for a later version (18e); Show in Explorer and Remove from this list are above.
   for (const later of [/delete/i]) {
     expect(within(menu).queryByText(later), String(later)).toBeNull();
   }
@@ -377,7 +377,7 @@ test("locked_vault_line_on_the_list", async () => {
   await unlocked([
     { ...MINE },
     { ...HOME },
-    // A vault that can't be reached is not named in the line, and is a row of the menu that says so (Task 6).
+    // A vault that can't be reached is not named in the line, and is a row of the menu that says so.
     { id: 9, name: null, available: false },
   ]);
   expect(screen.getByText("Home is locked, so its items aren't listed.")).toBeTruthy();
@@ -412,7 +412,7 @@ test("the_vault_menu_keeps_its_action_in_reach_with_many_vaults", async () => {
   expect(area?.contains(lock)).toBe(false);
   expect(menu.classList.contains("mwide")).toBe(true);
   // jsdom lays nothing out, so the style sheet is read: the menu is never taller than the room the window leaves it (the
-  // positioner's `--available-height`), and the rows are what scroll. The real window is the hands-on's to check.
+  // positioner's `--available-height`), and the rows are what scroll. The real window is checked by hand.
   const css = readBeside(import.meta.url, "../styles/components.css");
   const rule = (selector: string) => {
     const at = css.indexOf(`\n${selector} {`);

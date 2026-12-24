@@ -1,4 +1,4 @@
-// Plan 4B Task 8's screens: the older copies a restore keeps (24f), opened read-only or deleted for good (24g), from Settings. Every case runs through the
+// Tests of these screens: the older copies a restore keeps (24f), opened read-only or deleted for good (24g), from Settings. Every case runs through the
 // real App against the pretend shell. The page holds one listing (the shell replaces every ID at each listing), so each button sends an ID from the newest
 // one; the typed password or recovery key is the box's own state, wiped as it is sent; an older copy's session never carries the live vault's place on the list.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

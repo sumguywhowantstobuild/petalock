@@ -1,4 +1,4 @@
-// The words of Older copies (24f, 24g): the design's where it has them, and the session's own for the rest (the credential step's label and hint, and what a
+// The words of Older copies (24f, 24g): the design's where it has them, and this file's own for the rest (the credential step's label and hint, and what a
 // listing that changed says). `messages.ts` has the refusal for a copy that is still open.
 import { formatBytes, fullDay } from "./format";
 

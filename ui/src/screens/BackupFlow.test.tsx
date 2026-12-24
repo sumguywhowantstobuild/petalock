@@ -1,4 +1,4 @@
-// Plan 4B Task 3's screens: back up a vault (22a to 22d), the refusals that stop one (Ask 2 and the three beside it), and the 30-day
+// Tests of these screens: back up a vault (22a to 22d), the refusals that stop one (Ask 2 and the three beside it), and the 30-day
 // reminder (Ask 1). Every case runs through the lock screen, Settings and the pretend shell, as a person would reach it.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -41,7 +41,7 @@ const PASSWORD_COPIES = "Change this vault's password once more, then back up.";
 const KEY_COPIES = "Make a new recovery key for this vault, then back up.";
 const UNCHECKED = "Lock this vault and open it again, then back up.";
 
-/** What the shell sends for each of the four refusals (the frozen connection's wire strings). */
+/** What the shell sends for each of the four refusals. */
 const REFUSED_CHANGED = { code: "invalid_input", what: "details changed" };
 const REFUSED_PASSWORD = { code: "invalid_input", what: "password copies disagree" };
 const REFUSED_KEY = { code: "invalid_input", what: "recovery key copies disagree" };
@@ -227,7 +227,7 @@ test("finished_backup_shows_what_it_left_out", async () => {
   // Counts, in words, and no name of any item or file.
   expect(within(done).getByText("Left out: 2 damaged items, 1 damaged file and 3 missing files. Items that use a left-out file are saved without it.")).toBeTruthy();
   expect(done.textContent).not.toMatch(/contract-demo|Client contract|Bot admin/);
-  // "Test this backup" (Task 4) is beside Done, and has its own tests in `TestBackup.test.tsx`.
+  // "Test this backup" is beside Done, and has its own tests in `TestBackup.test.tsx`.
   expect(buttonsIn(done)).toEqual(["Close panel", "Test this backup", "Done"]);
   press(done, "Done");
   await waitFor(() => {
@@ -352,7 +352,7 @@ test("each_refusal_shows_its_design_message", async () => {
   // Ask 2, and the three beside it. Each leaves 22a, names the vault, and says what the design says, word for word.
   const cases = [
     { refusal: REFUSED_CHANGED, words: CHANGED, buttons: ["Not now", "See the change"] },
-    // "Change password" is 4C Task 3's screen and "New recovery key" is Task 5's.
+    // "Change password" and "New recovery key" open their own screens.
     { refusal: REFUSED_PASSWORD, words: PASSWORD_COPIES, buttons: ["Not now", "Change password"] },
     { refusal: REFUSED_KEY, words: KEY_COPIES, buttons: ["Not now", "New recovery key"] },
     { refusal: REFUSED_UNCHECKED, words: UNCHECKED, buttons: ["Not now", "Lock this vault"] },

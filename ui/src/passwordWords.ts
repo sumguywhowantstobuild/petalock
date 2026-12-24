@@ -10,7 +10,7 @@ export const BACKUPS_NEED_OLD_DETAILS = "Backups you already made still need the
 /**
  * The limit in spec 5.3, in full: a password change doesn't change the vault key, so an old copy of the vault's details with its old password or recovery
  * key still opens it, and what it opens includes current and future data when its holder gets copies of the newer items and files. The design gives no
- * sentence for it; these are the session's words.
+ * sentence for it; these words are not from the design.
  */
 const WHO_CAN_STILL_READ =
   "Anyone who has an old copy of this vault's details (an earlier copy of its folder, or an old backup) and its old password or recovery key can read your current and future items and files, if they get copies of them.";

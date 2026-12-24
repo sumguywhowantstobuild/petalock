@@ -1,4 +1,4 @@
-// Plan 5, Task 3: the open-source licence texts inside the installer. `scripts/licences.mjs` builds THIRD-PARTY-NOTICES.txt in
+// The open-source licence texts inside the installer. `scripts/licences.mjs` builds THIRD-PARTY-NOTICES.txt in
 // the installer's build (never committed): the full licence text and copyright lines of every Rust library and page package
 // the app ships, the fonts' licences, and the two word lists' notices. These are its tests.
 //
@@ -343,7 +343,7 @@ test("notices_refuse_an_unaccepted_licence: about.toml carries exactly the plan'
     }
   }
   const listOf = (body) => [...(body.join("\n").match(/^accepted\s*=\s*\[([^\]]*)\]/m)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  // The plan's list in the plan's order, less the fonts' licence (no Rust library may use it).
+  // The list in its order, less the fonts' licence (no Rust library may use it).
   assert.deepEqual(listOf(sections.get("")), ACCEPTED.filter((id) => id !== "OFL-1.1"));
   const perCrate = [...sections].filter(([name, body]) => name && !name.includes(".") && listOf(body).length > 0);
   assert.deepEqual(Object.fromEntries(perCrate.map(([name, body]) => [name, listOf(body)])), { "clipboard-win": ["BSL-1.0"], "error-code": ["BSL-1.0"] });
@@ -388,10 +388,10 @@ test("copyright lines are real ones, and the checks are quick on a large hostile
 // The workflow: the tool is pinned, its digest checked before use, and the file is made before the build that bundles it.
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The review's fix round (Codex, 2026-11-26): one test or more for each finding fixed, each written to fail before the fix.
+// Faults found and fixed (2026-11-26): one test or more for each, each written to fail before the fix.
 
 test("fix_2_a_third_library_under_BSL_1_0_still_stops_the_build_with_the_shipping_configuration", () => {
-  // The exceptions are in place (Ariel approved them): the two named crates pass, any other name under BSL-1.0 does not.
+  // The exceptions are in place: the two named crates pass, any other name under BSL-1.0 does not.
   const boost = [file("LICENSE", "Boost Software License - Version 1.0 - August 17th, 2003\n\nMU-text")];
   const allowed = [component("clipboard-win", "5.4.3", ["BSL-1.0"], boost), component("error-code", "3.4.0", ["BSL-1.0"], boost)];
   assert.deepEqual(collectNotices(allowed, "crate").problems, []);

@@ -1,5 +1,5 @@
-// CI speed plan, Tasks 2 and 3: the CI gate (scripts/ci-gate.mjs), the one check a merge will need. It reads every other job's
-// result and fails unless each expected job is there and succeeded. Since Task 3 the heavy jobs (the Rust job, the end-to-end job,
+// The CI gate (scripts/ci-gate.mjs), the one check a merge will need. It reads every other job's
+// result and fails unless each expected job is there and succeeded. The heavy jobs (the Rust job, the end-to-end job,
 // the installer) may be skipped, but only when the plan said "light" (`heavy` is "false") and only on a pull request: the gate reads
 // the event from its own environment, never from what the plan echoes.
 //

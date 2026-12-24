@@ -1,8 +1,8 @@
-// What the site's tests use to load the built pages in a real browser (Plan 5, Task 6): a small static server that
+// What the site's tests use to load the built pages in a real browser: a small static server that
 // answers the way Cloudflare Pages will (the headers from `_headers`, `/guide/` for the guide, `404.html` with status 404),
 // and a minimal client for Edge WebDriver (the W3C protocol over HTTP, no package). It is test equipment: nothing here ships.
 // The server also records each request with its full address, offers every file in byte ranges (the video's player asks for
-// them: a 206, a 416 past the end), and types `.mp4` and `.jpg` (Task 13x) and `.ico` (Task 13y); the client can press a point of the window.
+// them: a 206, a 416 past the end), and types `.mp4` and `.jpg` and `.ico`; the client can press a point of the window.
 //
 //   const server = await serve(dir, { headers });       // headers: parseHeaders(text)'s rules; none means none
 //   const browser = await openBrowser({ driver });      // driver: the full path to msedgedriver.exe
@@ -178,7 +178,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Presses something and watches what the browser reports for `ms` after the press, with every download-start event timed on one
- * clock from the press (Task 13l, review #5). The order is what makes the time honest:
+ * clock from the press. The order is what makes the time honest:
  *   1. `find()` resolves the element first, so a slow lookup is not counted against the download;
  *   2. `read()` once, dropping what the log held before, so an earlier event cannot be taken for this press's;
  *   3. the clock starts when the press is sent, and every reading is stamped on that same clock (`now`, the caller's own, never the
@@ -353,7 +353,7 @@ export function findAxe(root) {
 /**
  * axe-core on the page now loaded, with every rule on (colour contrast included: this is a real browser). Returns
  * `{ violations, incomplete, passes, inapplicable }`: the two first as lists of `{ id, impact, targets }`, the others as counts.
- * "Incomplete" is what axe could not decide (the skipped count the plan asks to record).
+ * "Incomplete" is what axe could not decide (the skipped count the tests write to the log).
  */
 export async function runAxe(browser, axeSource) {
   await browser.run(axeSource);

@@ -1,8 +1,8 @@
-// The question a close or a Quit asks while a job runs (Plan 4B Task 12). The shell sends `petalock://close-asked` and holds everything (nothing is
+// The question a close or a Quit asks while a job runs. The shell sends `petalock://close-asked` and holds everything (nothing is
 // locked, hidden or cancelled) until `close_answer`. The page keeps the one question that is pending, answers it once, and drops it when the shell
 // has: a lock epoch change (Lock all, Windows locking or sleeping, an idle lock) clears the shell's side, so the page's goes with it.
 // Only fixed names of kinds, two flags (a restore past its swap, a restore waiting at 24d) and the question's number pass through here: never a vault, a
-// path or an item. The shell gives each question a number (Plan 4C Task 12) and the page sends it back with the answer, so an answer reaches only the
+// path or an item. The shell gives each question a number and the page sends it back with the answer, so an answer reaches only the
 // question it was given for, and the page knows a repeat of the same question, or an echo of one that has ended, from a new one.
 import { useSyncExternalStore } from "react";
 import * as api from "./api";

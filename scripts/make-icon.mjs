@@ -8,14 +8,14 @@
 // sharp: 16 to 64 pixels take the solid trefoil, 256 the fourteen-line pattern. Windows picks the frame for each place
 // and scaling: 16, 20, 24 and 32 by the clock and in lists at 100 to 200 %, 32, 40, 48 and 64 for the window, the
 // taskbar and Alt+Tab, 256 in Explorer's large views. So the tray, the title bar, the taskbar button and Alt+Tab all
-// show one shape (Ariel's pick on board H, 2026-11-25: the two crossing lines read as six loops on the taskbar button).
+// show one shape (chosen 2026-11-25: the two crossing lines read as six loops on the taskbar button).
 // Two colours, one for each Windows taskbar, which the app picks from Windows' own light or dark setting (`app_icon.rs`):
 // icon.ico in the design's slate blue #5B7BA8 (3.9 to 1 on the light taskbar, #F3F3F3), which is also the program's
 // own icon in Explorer, and icon-dark-taskbar.ico in the light slate blue #BCD0EC (10.4 to 1 on the dark one, #202020;
-// the slate blue there measured 3.8 and looked dull beside other apps' icons, and Ariel picked the brighter of board H's
-// three light blues, 2026-11-25).
+// the slate blue there measured 3.8 and looked dull beside other apps' icons, so this is the brighter of
+// three light blues tried, 2026-11-25).
 //
-// The same small solid trefoil is the public site's tab icon (Plan 5, Task 13y), written to site/ beside the app's files:
+// The same small solid trefoil is the public site's tab icon, written to site/ beside the app's files:
 // icon.svg (the page's own mark path, in slate blue on the path itself, with one rule that lightens it for dark tabs),
 // favicon.ico (the 16, 32 and 48 frames, each drawn at its own size) and apple-touch-icon.png (180 pixels, the mark in white on an
 // opaque slate blue square with a fifth of the square as padding all round: iOS rounds the corners itself and fills

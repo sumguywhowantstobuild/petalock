@@ -3,7 +3,7 @@ import { useValueGuard } from "../useValueGuard";
 
 /**
  * The box a recovery key alone is typed into (forgot password's 28a, as drawn): several lines in the mono face, the words shown as typed and wrapping, so
- * 24 words can be read back against the copy they were written on (Ariel's call, Plan 4C Task 13c). Never kept, filled in or corrected by the browser or the
+ * 24 words can be read back against the copy they were written on. Never kept, filled in or corrected by the browser or the
  * on-screen keyboard (`autoComplete`, `spellCheck`, `autoCorrect` and `autoCapitalize` all off). A box that takes a password or a key stays
  * `CredentialField`, hidden, since a password must not show.
  *

@@ -1,4 +1,4 @@
-// Plan 4C Task 3's screens: change a vault's password (27a, 27b, 27c), Ask 16 for each vault, and the two questions that lead to it (Ask 9, Ask 2).
+// Tests of these screens: change a vault's password (27a, 27b, 27c), Ask 16 for each vault, and the two questions that lead to it (Ask 9, Ask 2).
 // Every case runs through the real App against the pretend shell, as a person would reach it: the lock screen, Settings (or the question), the form.
 // Typed passwords are made up (`MU-`), and a test of a wipe looks for them in the fields, the page and the store.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -39,7 +39,7 @@ const TOO_SHORT = "At least 12 characters.";
 const MISMATCH = "The two new passwords don't match.";
 const ASK16 = "Your new password was saved, but the vault locked before Petalock could say so. Unlock with the new one.";
 const ASK9_HEADING = "Opened from the backup copy of this vault's details";
-// The banner's body, under its heading (4C Task 13b).
+// The banner's body, under its heading.
 const ASK9 = "If you changed this vault's password recently, it may need your previous password. Change the password again now that it's open.";
 
 function vault(id: number, name: string, extra: Partial<FakeVault> = {}): FakeVault {

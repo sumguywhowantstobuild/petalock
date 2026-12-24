@@ -28,7 +28,7 @@ import { finishedWords } from "../restoreWords";
 import { shortcutText } from "../shortcut";
 
 // The app's questions that an unlock, or the launch before it, has to tell (the design's "The app's questions"). Each
-// shows the design's words and only the buttons whose screen exists in 4A: a button that leads to a later plan's screen
+// shows the design's words and only the buttons whose screen exists: a button that leads to a screen not built yet
 // is not drawn, and a sentence that names one waits with it. Words come from fixed text, the vault's own name and a
 // count, never from a refusal's own text: a refusal goes through `messageFor`.
 
@@ -193,7 +193,7 @@ export function VaultBanners({ data }: { data: SessionData }) {
       ) : null}
       {(asks.leftover > 0 || failedList) && open("leftover") && !data.leftoverView ? (
         // The count, and See them (the view lists the files, with the design's note and its two buttons). A read-only copy can neither delete nor restore, so it only says the count.
-        // When the shell refused the list, the refusal is said in words with Try again, so files that wait are never hidden by a failure: the words are the session's, for Ariel to change.
+        // When the shell refused the list, the refusal is said in words with Try again, so files that wait are never hidden by a failure: the words are not from the design.
         <Notice
           text={
             data.leftover.phase === "failed" && !data.readOnly
@@ -417,7 +417,7 @@ export function ShortcutAsk() {
 
 /**
  * Ask 16 for one vault (the vault's registry ID, or `null` for none): the refusal kept for it when it locked after its change landed, said beside its password box, on the lock
- * screen when it is the one chosen and on its own unlock step (Task 6). Only that vault's unlock uses it up; nothing for another vault.
+ * screen when it is the one chosen and on its own unlock step. Only that vault's unlock uses it up; nothing for another vault.
  */
 export function LockNote({ vault }: { vault: number | null }) {
   const note = useLockNote(vault);

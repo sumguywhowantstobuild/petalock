@@ -1,7 +1,7 @@
-// Small windows (4D Task 8, from 4C's audit, V20 and V21). Measured on the release build laid out at 1093 by 534 and 960 by
-// 460 (the hands-on note): a question covered the page's heading, which ends about 103px down, and the new recovery key's
+// Small windows. Measured on the release build laid out at 1093 by 534 and 960 by
+// 460: a question covered the page's heading, which ends about 103px down, and the new recovery key's
 // Continue sat below the fold, because the whole screen scrolled instead of its right side. jsdom lays nothing out, so the
-// rules are read from the style sheet here; the hands-on measures them.
+// rules are read from the style sheet here; the real window is measured by hand.
 import { expect, test } from "vitest";
 import { readBeside } from "../testing/files";
 

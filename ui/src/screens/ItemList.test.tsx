@@ -32,7 +32,7 @@ function rows(container: HTMLElement): HTMLElement[] {
 }
 
 test("every_row_keeps_the_folder_column_when_the_list_shows_folders", () => {
-  // Found at stage 7: on All items a row with no folder left its folder part out, so its username or date slid 60 to 85
+  // Found on the real window: on All items a row with no folder left its folder part out, so its username or date slid 60 to 85
   // pixels right of the rows around it. Every row now has the part, empty where there is no folder.
   const { container } = render(
     <ItemList items={ITEMS} sort="name" openId={null} folderNames={new Map([["f1", "Work"]])} onOpen={() => {}} onCopy={() => {}} />,
@@ -47,7 +47,7 @@ test("every_row_keeps_the_folder_column_when_the_list_shows_folders", () => {
 });
 
 test("a_key_row_shows_hidden_value_dots_and_its_name_in_mono_as_drawn", () => {
-  // Found at stage 7: key rows had an empty middle and their names in the body font; the approved rows (1d, 3a) show
+  // Found on the real window: key rows had an empty middle and their names in the body font; the approved rows (1d, 3a) show
   // "••••••••••" there and the name in mono, so a row says at a glance that it holds a secret.
   const key: ItemSummary = { ...item("k", "OPENAI_API_KEY", null), kind: "key", username: null };
   const login = item("l", "Bot admin console", null);

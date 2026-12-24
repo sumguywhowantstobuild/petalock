@@ -1,7 +1,7 @@
 // The line drawing that tells vaults apart: the small mark beside a vault's name (two closed lines), drawn from one number,
 // its points, the way the approved screens were; the colour and the thickness come from the style sheet, so a contrast
 // theme can change them. (The large picture on the lock and setup screens is Petalock's engraved logo, `Intaglio`, the same
-// for every vault since Plan 5 Task 9b.)
+// for every vault.)
 
 export interface VaultLook {
   accent: "work" | "home" | "old";

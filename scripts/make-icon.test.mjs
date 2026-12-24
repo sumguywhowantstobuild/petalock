@@ -42,7 +42,7 @@ test("icon_files_match_the_script: the committed icons and icon.png are what mak
   assert.equal(run.status, 0, `${run.stderr}run node scripts/make-icon.mjs to remake the icon`);
   // It said so, so it really compared (a script that skipped its work would exit 0 silently).
   assert.match(run.stdout, /icon\.ico, icon\.png and icon-dark-taskbar\.ico match the drawing/);
-  // Task 13y: the site's three icons are checked by the same run, and it said so
+  // The site's three icons are checked by the same run, and it said so
   assert.match(run.stdout, /site\/icon\.svg, site\/favicon\.ico and site\/apple-touch-icon\.png match the drawing/);
 });
 
@@ -95,7 +95,7 @@ test("icon_holds_each_frame_once: each .ico lists every size, smallest first, ea
 });
 
 test("icon_is_the_solid_petals_up_to_64: the tray, title bar, taskbar and Alt+Tab show one shape", () => {
-  // Ariel's pick on board H (2026-11-25): the two crossing lines read as six loops on the taskbar button.
+  // Chosen 2026-11-25: the two crossing lines read as six loops on the taskbar button.
   for (const { size, drawing } of FRAMES) assert.equal(drawing, size <= 64 ? "solid" : "pattern", `the ${String(size)} frame`);
   assert.equal(PNG_FRAME.drawing, "pattern");
 });
@@ -128,7 +128,7 @@ test("icon_frames_are_drawn_in_the_apps_colour: slate blue for a light taskbar, 
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Task 13y: the site's tab icon (site/icon.svg, site/favicon.ico, site/apple-touch-icon.png), made by the same script from the
+// The site's tab icon (site/icon.svg, site/favicon.ico, site/apple-touch-icon.png), made by the same script from the
 // same small solid trefoil. Imported when a test runs, so the tests that do not need it stand on their own.
 
 const maker = () => import("./make-icon.mjs");

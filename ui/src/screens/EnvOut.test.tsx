@@ -1,4 +1,4 @@
-// Task 17's screens, out: the folder's menu, Copy all as .env and Save as .env file (15d to 15f). The text is made and put on the
+// Tests of a `.env` going out: the folder's menu, Copy all as .env and Save as .env file (15d to 15f). The text is made and put on the
 // clipboard, or written to a file, in Rust: the page sends a folder's id and hears whether it worked.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -112,7 +112,7 @@ test("the_folders_menu_has_its_entries_in_order_and_a_divider_before_rename", as
   ]);
   const parts = Array.from(menu.querySelectorAll('[role="menuitem"], [role="separator"]')).map((part) => part.getAttribute("role"));
   expect(parts).toEqual(["menuitem", "menuitem", "menuitem", "separator", "menuitem", "menuitem"]);
-  // This folder holds no stored file, so Save all files (Plan 4B Task 11) has no entry in its menu.
+  // This folder holds no stored file, so Save all files has no entry in its menu.
   expect(within(menu).queryByText(/Save all/i)).toBeNull();
   await expectNoAxe(menu);
 });

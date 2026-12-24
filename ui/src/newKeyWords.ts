@@ -1,5 +1,5 @@
 // The words of a new recovery key for an open vault (29a to 29c), said once here for the form, the key screens and the offer. The design gives only the gist
-// ("the old key stops working here, but old backups still need it"), so these are the session's words, to be changed by Ariel. The limit in spec 5.3 and the
+// ("the old key stops working here, but old backups still need it"), so these words are this file's own. The limit in spec 5.3 and the
 // offer's title are the change-password screens' (`passwordWords.ts`) and are not repeated.
 
 /** 29a: what the new key does to the old one, and to the backups already made. */

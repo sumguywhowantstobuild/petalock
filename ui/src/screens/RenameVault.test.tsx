@@ -1,6 +1,6 @@
-// Plan 4C Task 8's screen: Rename in the open vault's menu (18d). The menu closes and a small box opens in its place, holding the vault's name; Rename saves it, and the new name is
+// Tests of these screens: Rename in the open vault's menu (18d). The menu closes and a small box opens in its place, holding the vault's name; Rename saves it, and the new name is
 // the menu's, the strip's and the lock screen's. Every case runs through the real App against the pretend shell, as a person reaches it. The words under the box are the
-// session's (for Ariel to change), so each test holds them as literals: a refusal shown as raw text, or as other words, fails.
+// screen's own (not from the design), so each test holds them as literals: a refusal shown as raw text, or as other words, fails.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App";
@@ -46,7 +46,7 @@ const THEN_RENAME = {
   recovery: "Make a new recovery key for this vault, then rename it.",
 };
 
-/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line, 4C Task 13b), so either way finds it. */
+/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line), so either way finds it. */
 function rowName(name: string | RegExp): string | RegExp | ((read: string) => boolean) {
   if (typeof name !== "string") return name;
   return (read) => read === name || read === `${name}Unlocked`;
@@ -169,7 +169,7 @@ test("rename_from_the_vault_menu_saves_and_shows_the_new_name_everywhere", async
   await allOpen(list);
   await switchTo("My vault");
 
-  // The menu: Rename right after Lock, named for the vault on screen (Show and Remove follow it, Task 9).
+  // The menu: Rename right after Lock, named for the vault on screen (Show and Remove follow it).
   const menu = await openVaultMenu();
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
     "New vault",
@@ -633,7 +633,7 @@ test("rename_screens_have_no_axe_violations", async () => {
   expect(container.querySelectorAll("style")).toHaveLength(0);
 });
 
-// ---- Plan 4C Task 13b: a refusal that says what to do first offers it, as Ask 2 does ----
+// ---- A refusal that says what to do first offers it, as Ask 2 does ----
 
 test("a_rename_refused_for_one_of_the_backup_reasons_offers_the_way_forward", async () => {
   const cases: { name: string; refuse?: object; header?: boolean; button: string; opens: () => Promise<unknown> }[] = [

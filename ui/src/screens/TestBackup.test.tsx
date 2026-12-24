@@ -1,4 +1,4 @@
-// Plan 4B Task 4's screens: test a backup (23a to 23d), from Settings and from 22c. Every case runs through the lock screen, Settings and the
+// Tests of these screens: test a backup (23a to 23d), from Settings and from 22c. Every case runs through the lock screen, Settings and the
 // pretend shell, as a person would reach it. The picked backup's path is only ever in the shell: the page holds its name and size and the
 // choice it waits under.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";

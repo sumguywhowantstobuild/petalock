@@ -1,13 +1,13 @@
 # Architecture
 
-This describes what is built today: the Rust core, `crates/petalock-core` (Plans 1 and 2: the vault engine, then backup,
-restore and read-only vaults), and the desktop shell, `crates/petalock-desktop` (Plan 3, [below](#the-desktop-shell)).
-The real screens come in Plan 4, in four parts, and all four are built: daily use (4A), files and long jobs (4B), vaults and passwords (4C), and the rest (4D). `ui/` has the bridge to Rust, first-time
+This describes what is built today: the Rust core, `crates/petalock-core` (the vault engine, backup,
+restore and read-only vaults), and the desktop shell, `crates/petalock-desktop` ([below](#the-desktop-shell)).
+The real screens are built too, in four parts: daily use, files and long jobs, vaults and passwords, and the rest. `ui/` has the bridge to Rust, first-time
 setup with the recovery key, the lock screen, and the main window with search, the item panel, the forms, the Trash, folders,
 `.env` in and out, the save shortcut's box and settings ([the UI design](docs/design/2026-11-05-user-interface-design.md)),
-and the backup, restore, older-copy, open-a-backup, move-in, add-files and Save all screens with progress and a Stop, and, from 4C, changing the password, forgot password, a new
-recovery key, a second vault unlocked and switched to in the window, a new vault, rename, remove and add back, and, from
-4D, export to a readable CSV, emptying the trash, Help, the notice shown when Petalock can't start, and end-to-end tests
+and the backup, restore, older-copy, open-a-backup, move-in, add-files and Save all screens with progress and a Stop, changing the password, forgot password, a new
+recovery key, a second vault unlocked and switched to in the window, a new vault, rename, remove and add back,
+export to a readable CSV, emptying the trash, Help, the notice shown when Petalock can't start, and end-to-end tests
 that drive the real app ([below](#export-empty-the-trash-help-and-a-failed-start)). The target design and the
 reasons behind it are in the [design spec](docs/design/2026-10-07-lockbox-design.md); this file cites its sections as
 "spec 5.2" and so on.
@@ -614,7 +614,7 @@ as text (what the drive-missing screen names); the page never sends it back.
 
 ### Export, empty the trash, Help and a failed start
 
-**Export** (`export_csv`, `export_repick`; design task 34, decision B). The page sends the session, its generation and the
+**Export** (`export_csv`, `export_repick`; the UI design's decision B). The page sends the session, its generation and the
 vault's current password, once. The password is checked in the same call by the engine's `check_password` (the same
 rule as changing the password, so a vault opened with its recovery key counts the password set then), and wiped when the
 check returns. A wrong one writes nothing and opens no dialog, and a read-only session is refused before the password is
@@ -629,7 +629,7 @@ folder as text, and Save all's summary handle (`PendingChoice::SavedFolder`) for
 Stored files, earlier passwords and the trash stay out; folder items are not rows, but each row names its live folder
 (a wiped copy of its title).
 
-**Empty the trash** (`empty_trash`; design task 32). The page sends the count its question named, and for the old
+**Empty the trash** (`empty_trash`). The page sends the count its question named, and for the old
 group's "Delete these N permanently" a number of days. The trash is read once, at the call. If the count differs (an item
 trashed or aged since), nothing is deleted and the answer says the trash changed, so the page reads it again and asks
 again. Otherwise each item goes through the engine's `purge_item` (marked, then deleted, so a crash leaves only the
@@ -637,7 +637,7 @@ marked one for cleanup at unlock), each in its own write for the same generation
 since, stays; a lock or a new generation stops the rest; a real error comes back at once. A file another item still
 attaches is kept (the engine's rule). Petalock never empties the trash by itself: `old_trash` only lists.
 
-**Help** (`open_help`; design task 36). The command takes no fields at all. It opens the one fixed `https` address of
+**Help** (`open_help`). The command takes no fields at all. It opens the one fixed `https` address of
 the guide on Petalock's page, `https://petalock.arielmaningas.com/guide/` (`commands/guide.rs`), through the `Launcher` trait, in the person's own browser. Petalock itself makes no
 network call.
 
@@ -776,12 +776,12 @@ deliberately gave rights inside the profile can replace programs the person runs
 The uninstall entry's `InstallLocation` is read **once**, before the case is chosen, whatever `/D` says (`PetalockReadRecord`:
 no entry, the standard folder, another folder, or damaged). The mode and the old uninstaller use that read. An entry naming
 another folder, or a damaged one, is refused with its own words: Setup never runs, deletes or changes a copy registered
-elsewhere. Task 1's folder guard (no link or junction, not Petalock's data or a vault, provably empty for a new install, the
+elsewhere. The folder guard (no link or junction, not Petalock's data or a vault, provably empty for a new install, the
 recorded installation for maintenance) runs on the standard folder. The one rule (`PetalockCheckDestination`) runs in
 `.onInit`, when the page is left, before "Uninstall Petalock instead" and before each section that changes anything; a refusal
 that late is the failure page, which says what was already changed. After remove-first the replacement is a new install: the
 state after the old uninstaller (no entry left, the folder empty or gone) is checked before any file is written, and a failed
-new install takes out the entry it wrote. The standalone uninstaller keeps Task 1's recorded-folder rule and its own words (its
+new install takes out the entry it wrote. The standalone uninstaller keeps its recorded-folder rule and its own words (its
 copy of the shared helpers is built with `!if "${UN}" == "un."`).
 
 ## Where the "why" lives

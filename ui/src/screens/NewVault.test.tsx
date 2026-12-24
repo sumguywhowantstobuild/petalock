@@ -1,4 +1,4 @@
-// Plan 4C Task 7's screens: New vault and Add existing vault folder in the vault menu. New vault is setup's two steps (the form, then the key and its three questions) with
+// Tests of these screens: New vault and Add existing vault folder in the vault menu. New vault is setup's two steps (the form, then the key and its three questions) with
 // Cancel, begun while other vaults stay open; the new session's vault is the one the create answered with, never one found by comparing lists. Every case runs through the
 // real App against the pretend shell, as a person reaches it. Typed passwords are made up (`MU-`), and a test of a wipe looks for them in the fields, the page and the store.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -43,13 +43,13 @@ const FIRST_RUN_NOT_LISTED = "Your new vault is on disk but couldn't be added to
 const LIST_FULL = "Petalock's list of vaults is full. It holds up to 1,000 vaults. Nothing was changed.";
 const LOCKED_BEFORE = "Your new vault was made, but it locked before Petalock could show its recovery key. Unlock it with its password, and Petalock will make a recovery key to write down.";
 const DRIVE = "A vault can't live on a removable, FAT32 or network drive. Choose a folder on this PC.";
-// 18b and 18c's words, as the approved screens have them (design/round8-build/moved_9_18.py).
+// 18b and 18c's words, as the approved screens have them.
 const SAY_NEW_VAULT = "A new vault has its own password and its own recovery key.";
 const NAME_HINT = "The name isn't encrypted, so don't put secrets in it.";
 const CLOUD_WARNING = "A cloud service syncs this folder. Petalock doesn't support vaults in cloud folders. Choose a folder on this PC, or continue anyway.";
 const SECRETS = [PASSWORD, NEW, TYPED, PENDING, "MU-wrong"];
 
-/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line, 4C Task 13b), so either way finds it. */
+/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line), so either way finds it. */
 function rowName(name: string | RegExp): string | RegExp | ((read: string) => boolean) {
   if (typeof name !== "string") return name;
   return (read) => read === name || read === `${name}Unlocked`;
@@ -232,7 +232,7 @@ async function confirmKey(vaultId: number): Promise<void> {
 
 test("new_vault_from_the_menu_runs_setups_two_steps", async () => {
   await unlocked([vault(7, "My vault")]);
-  // The vault menu has both actions, beside Lock and Rename (Task 8).
+  // The vault menu has both actions, beside Lock and Rename.
   const menu = await openVaultMenu();
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
     "New vault",
@@ -439,7 +439,7 @@ test("a_cloud_folder_that_is_confirmed_makes_the_vault_with_the_token", async ()
   expect(foundOnPage([NEW])).toEqual([]);
 });
 
-// The warning replaces the form on the same screen, so the button that was pressed is gone: focus goes to the safe answer, Choose another (stage 7's S1: an extra
+// The warning replaces the form on the same screen, so the button that was pressed is gone: focus goes to the safe answer, Choose another (an extra
 // Enter must not make the vault in a cloud folder), which the warning describes so a screen reader reads both; back to the password box on the way back.
 test("the_cloud_warning_takes_focus_to_choose_another_and_is_read_with_it", async () => {
   await unlocked([vault(7, "My vault")]);
@@ -874,7 +874,7 @@ test("new_vault_screens_have_no_axe_violations", async () => {
 });
 
 test("the_inside_new_vault_form_draws_the_engraved_logo", async () => {
-  // 18b, its cloud warning and the first-use screens all draw Petalock's engraved logo (Plan 5 Task 9b): the new vault's
+  // 18b, its cloud warning and the first-use screens all draw Petalock's engraved logo: the new vault's
   // shape is no longer previewed in the large picture (its small mark shows it once the vault is made).
   const drawn = () => [...document.querySelectorAll(".field svg.rose path")].map((path) => path.getAttribute("d")).join("|");
   const logo = (() => {
@@ -898,7 +898,7 @@ test("the_inside_new_vault_form_draws_the_engraved_logo", async () => {
   expect(drawn()).toBe(logo);
 });
 
-// ---- Plan 4C Task 13b: 18c names the service and says where the folder is ----
+// ---- 18c names the service and says where the folder is ----
 
 test("the_cloud_warning_names_the_service_the_shell_found_and_where_the_folder_is", async () => {
   await unlocked([vault(7, "My vault")]);

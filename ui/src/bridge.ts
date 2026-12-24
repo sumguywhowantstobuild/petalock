@@ -200,7 +200,7 @@ export interface CaptureEvent {
 
 /**
  * What `petalock://busy` says: the long operations now running for a session, by their fixed names (`import`, `save_copy`, `open`, and
- * the ones later plans add), and none when the last has ended. `session` is `null` for one that belongs to no vault. No vault data, so
+ * the ones added later), and none when the last has ended. `session` is `null` for one that belongs to no vault. No vault data, so
  * no generation: the page keeps it in that session's record, which a lock drops.
  */
 export interface BusyEvent {

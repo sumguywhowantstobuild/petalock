@@ -1,4 +1,4 @@
-// Plan 4B Task 7's screens: open a backup read-only (25a), browse it labelled read-only (25b), copy an item out into a vault in use (25c), and the question
+// Tests of these screens: open a backup read-only (25a), browse it labelled read-only (25b), copy an item out into a vault in use (25c), and the question
 // when the backup lacks some of the item's files (25d); the vault menu's rows for every open session; the buttons that lead here. Every case runs through the
 // real App against the pretend shell, as a person reaches it. The picked backup's path is only ever in the shell: the page holds its name and size, and the choice
 // it waits under. The typed password or recovery key is the box's own state, wiped as it is sent and on every lock.
@@ -53,7 +53,7 @@ const NOWHERE = "Unlock a vault first, so there's somewhere to copy this to.";
 const OLDER = "My vault.before-restore";
 const ANY_REQUEST = expect.any(Number) as number;
 
-/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line, 4C Task 13b), so either way finds it. */
+/** A vault's menu row by its name: an open vault's row reads "<name>Unlocked" (its status line), so either way finds it. */
 function rowName(name: string | RegExp): string | RegExp | ((read: string) => boolean) {
   if (typeof name !== "string") return name;
   return (read) => read === name || read === `${name}Unlocked`;
@@ -1075,7 +1075,7 @@ test("nowhere_to_copy_to_says_unlock_a_vault_first", async () => {
   await screen.findByRole("button", { name: BACKUP_MENU });
   const panel = await select("Bot admin console");
   fireEvent.click(within(panel).getByRole("button", { name: "Copy to a vault" }));
-  // The form shows the sentence, the locked vault to unlock (Task 6) and Cancel: no lists, no Copy.
+  // The form shows the sentence, the locked vault to unlock and Cancel: no lists, no Copy.
   expect(within(panel).getByText(NOWHERE)).toBeTruthy();
   expect(within(panel).queryByRole("combobox")).toBeNull();
   expect(within(panel).queryByRole("button", { name: "Copy" })).toBeNull();
@@ -1134,7 +1134,7 @@ test("the_form_follows_a_vault_that_locks_while_it_is_open", async () => {
 });
 
 test("two_vaults_named_alike_are_told_apart_by_their_place_in_copy_to_a_vault", async () => {
-  // Every new vault starts as "My vault", so two alike are likely (4C end review, astra4-13): the Vault list and the Unlock buttons say each one's place on the
+  // Every new vault starts as "My vault", so two alike are likely: the Vault list and the Unlock buttons say each one's place on the
   // list, as the vault strip and the save box do, and the copy goes to the one chosen.
   const twin = (id: number): FakeVault => ({ id, name: "Twin", items: id === 8 ? (home().items ?? []) : sampleItems() });
   await unlocked([twin(7), twin(8)]);
@@ -1200,7 +1200,7 @@ test("vault_menu_lists_open_read_only_sessions", async () => {
   expect(menu.textContent.match(/Unlocked/g)).toHaveLength(1);
   expect(rows.map((row) => row.textContent)).toEqual(["My vaultUnlocked", `${BACKUP}Backup`]);
   expect(rows.map((row) => row.getAttribute("aria-checked"))).toEqual(["false", "true"]);
-  // Lock stays the menu's action for the session on screen, after New vault and Add existing vault folder (Task 7), which belong to no session.
+  // Lock stays the menu's action for the session on screen, after New vault and Add existing vault folder, which belong to no session.
   expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["New vault", "Add existing vault folder", `Lock ${BACKUP}`]);
   await expectNoAxe(menu);
   // Choosing the live vault's row brings it to the front: the window is the vault's, and the menu is shut.
