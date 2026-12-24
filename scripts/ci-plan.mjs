@@ -1,10 +1,10 @@
-// The CI plan (CI speed plan, Task 3): decides whether a pull request to main needs ci.yml's heavy jobs (the Rust job, the
+// The CI plan: decides whether a pull request to main needs ci.yml's heavy jobs (the Rust job, the
 // end-to-end job and the installer) or only the quick ones. `heavy=false` ("light") is said only when every file the pull request
 // changes is on a short list of files no heavy job reads (INERT). Anything else, and anything this script does not understand, is
 // heavy: a missing event, another base, a push, a manual run, a checkout that is not a merge, an empty list of files, a git error,
 // a path of an odd shape. The rule is an allow-list of exact names and three plain folders; there is no pattern to get wrong.
 //
-// What the heavy jobs read was checked by grep (the build report lists each command): crates/, ui/, e2e/, Cargo.*, the toolchain
+// What the heavy jobs read was checked by grep: crates/, ui/, e2e/, Cargo.*, the toolchain
 // files, LICENSE and THIRD-PARTY-NOTICES.md (the installer's licence step reads it), build-installer.yml and ci.yml, and every
 // script but the site's own. `scan` and `ui` read docs/ and the workflows in their tests, so they always run, never by path.
 //
@@ -13,7 +13,7 @@
 // as a deletion there as well as an addition (git's default shows only the new name, which could be inert).
 //
 // Trust: a pull request brings its own copy of this script, so it proves what that pull request's files say; main's push run always
-// uses main's own, and always runs everything (the plan's "Trust assumption").
+// uses main's own, and always runs everything.
 //
 //   EVENT=pull_request BASE=main node scripts/ci-plan.mjs     writes heavy=true|false and event=... to $GITHUB_OUTPUT
 

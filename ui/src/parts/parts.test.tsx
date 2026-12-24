@@ -370,7 +370,7 @@ test("a_panel_is_a_named_region_with_a_close_button", async () => {
 
 test("a_panel_with_no_picture_or_tools_has_its_heading_beside_close", () => {
   // As drawn (6b, 7a, 16a, 31a): a form or a panel with nothing at its top left has its heading on the close button's line,
-  // not on a line of its own under an empty one (found at stage 7: a band about 35 pixels tall). The heading comes before
+  // not on a line of its own under an empty one (found on the real window: a band about 35 pixels tall). The heading comes before
   // Close, so a screen reader meets the panel's name first.
   const { container, unmount } = render(
     <Panel title="New login" subtitle="In Work, My vault." onClose={() => {}}>

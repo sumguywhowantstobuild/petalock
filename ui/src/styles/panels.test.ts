@@ -1,4 +1,4 @@
-// Found at stage 7 (Ariel, 2026-11-13): opening Settings, the Generator or an Add form threw the list about 390px to the
+// Found 2026-11-13: opening Settings, the Generator or an Add form threw the list about 390px to the
 // left and slid it back. Each of them moves focus into the panel as it opens, while the panel still starts off the right
 // edge, and the browser scrolled the clipped window and right side sideways to show the focused control. `overflow: clip`
 // cuts off the same overflow but leaves no box to scroll, so no focus, now or in a later panel, can move the screen.
@@ -21,7 +21,7 @@ function rulesFor(selector: string): string[] {
   return found;
 }
 
-// Found at stage 7 (Ariel, 2026-11-13): at 0.28s the panel read as a snap, since --ease (Vaul's curve, which Vaul runs over
+// Found 2026-11-13: at 0.28s the panel read as a snap, since --ease (Vaul's curve, which Vaul runs over
 // 0.5s) does most of its travel at the start. One --slide time, 0.4s, for the panel and the list that makes room for it,
 // so the two always move together.
 test("the_panel_and_the_list_beside_it_slide_together_over_0.4s", () => {
@@ -38,7 +38,7 @@ test.each([".win", ".stage", ".boxlayer"])("%s_clips_the_sliding_panel_without_b
   for (const rule of rules) expect(rule, `${selector} never goes back to a scrollable overflow`).not.toMatch(/overflow(-x)?: (hidden|auto|scroll)/);
 });
 
-// The save box is the app's, drawn over whichever window is on screen (Plan 4C Task 10). Its panel has the width the window's own panels have, so
+// The save box is the app's, drawn over whichever window is on screen. Its panel has the width the window's own panels have, so
 // `--pw` is on `.app` (which holds both), the 1000px override is on `.app` too, and the layer lets a click through everywhere but the panel.
 test("the_panel_width_is_one_for_the_window_and_the_box_over_it", () => {
   const base = readBeside(import.meta.url, "./base.css").replace(/\/\*[\s\S]*?\*\//g, "");

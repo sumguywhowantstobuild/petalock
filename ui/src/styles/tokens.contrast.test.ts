@@ -1,5 +1,5 @@
 // Measures the colour pairs the screens use, from `tokens.css` itself, in light and dark and for each vault's accent.
-// Text is held to 4.5 to 1 and every part that shows a state to 3 to 1 (the plan's rule: a pair for every part that
+// Text is held to 4.5 to 1 and every part that shows a state to 3 to 1 (a pair for every part that
 // shows a state, translucent colours measured as they look on screen, so each is laid over the surface behind it
 // first). A pair that is not listed here is not measured; a colour added to the screens gets its pair here.
 import { expect, test } from "vitest";
@@ -319,12 +319,12 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
       check("vault button focus ring on the side menu", c("--ink"), rail, 3);
       check("vault menu name words on the card", c("--ink"), card, 4.5);
       check("vault menu state words on the card", c("--ink2"), card, 4.5);
-      // Every vault is a row of that menu (Task 6): the quiet words under its name (Locked, Not available, Backup) on the row at rest, highlighted and pressed, and a
+      // Every vault is a row of that menu: the quiet words under its name (Locked, Not available, Backup) on the row at rest, highlighted and pressed, and a
       // row that can't be used keeps them as readable as any (it is greyed by its cursor and its words, not by fading).
       for (const [state, fill] of [["rest", card], ["highlighted", hoveredRow], ["pressed", pressedRow]] as const) {
         check(`vault menu row's quiet words, ${state}`, c("--ink2"), fill, 4.5);
       }
-      // The vault strip (Task 6): a button's face is the card, hovered or pressed it is the tint over the strip. Its mark, in the vault's colour, is a drawing that has
+      // The vault strip: a button's face is the card, hovered or pressed it is the tint over the strip. Its mark, in the vault's colour, is a drawing that has
       // to show on each; the vault on screen has a ring in the main button's colour against the strip (the part that shows the state, with `aria-current` saying it in
       // words); a locked vault has a small lock, the card's colour on a disc of the text colour, which has to show against the button and against the strip; and the
       // button's focus ring is the vault's colour against the strip.
@@ -396,12 +396,12 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
       check("generator value's focus ring on its card", c("--v"), card, 3);
       // The slider and the two checkboxes are drawn in the vault's colour on that block.
       check("generator slider and checkboxes on their block", c("--v"), genBlock, 3);
-      // The save box (Task 18): the copied value's box is a field on the panel, showing its dots or the value itself; the vault's name
+      // The save box: the copied value's box is a field on the panel, showing its dots or the value itself; the vault's name
       // is a field too; the clear-the-clipboard tick box is drawn in the vault's colour on the panel, with its words and its hint beside it
       // (the hint is the form hint above), and a note of the page's own (what the copy was, or that it changed) is the quiet words.
       check("copied value, hidden dots on its box", c("--ink2"), card, 4.5);
       check("copied value, shown, on its box", c("--ink"), card, 4.5);
-      // A key's value with line breaks (Task 10a), in the key forms: a read-only box with a field's edge on the panel, its dots while hidden, its
+      // A key's value with line breaks, in the key forms: a read-only box with a field's edge on the panel, its dots while hidden, its
       // lines in the ordinary text colour once shown, and the ring that marks the focused box (the box is reached by Tab, and a paste goes to it).
       check("multi-line key value box, edge on the panel", c("--edge"), paper, 3);
       check("multi-line key value box, hidden dots on its box", c("--ink2"), card, 4.5);
@@ -435,7 +435,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
       check("progress bytes words on the card", c("--ink2"), card, 4.5);
       check("progress warning words on the card", c("--ink"), card, 4.5);
 
-      // Many files in (Task 10), in the side panel: the picked list is a card of rows (a name, its size and the button that leaves it out;
+      // Many files in, in the side panel: the picked list is a card of rows (a name, its size and the button that leaves it out;
       // the button's icon is measured with the pasted keys' above), the refusal of 9e is the form's error line on the panel (measured
       // above), and the end's lists and its sentence about the originals are words on the panel. The bar of 9b sits on its own card.
       check("picked file name on its card", c("--ink"), card, 4.5);
@@ -446,7 +446,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
       check("file now going in, on the bar's card", c("--ink"), card, 4.5);
       check("file number going in, on the bar's card", c("--ink2"), card, 4.5);
 
-      // Move, trash and folders (Task 14). Move to trash and the Trash's two answers are rows of a card: Delete for good and Move
+      // Move, trash and folders. Move to trash and the Trash's two answers are rows of a card: Delete for good and Move
       // to trash in the error colour, Restore in the vault's colour, at rest, hovered and pressed (the tints laid over the card).
       // A question's dangerous answer is the filled red button, measured above.
       for (const [state, fill] of [["rest", card], ["hover", over(c("--hov"), card)], ["pressed", over(c("--prs"), card)]] as const) {
@@ -466,7 +466,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
         check(`Move menu check mark, ${state}`, c("--ink"), fill, 3);
         check(`Move menu folder words, ${state}`, c("--ink"), fill, 4.5);
       }
-      // The vault menu's rows for the open vaults, backups and older copies (Task 7): the name, the quiet line under a read-only one ("Backup", "Older copy") and the
+      // The vault menu's rows for the open vaults, backups and older copies: the name, the quiet line under a read-only one ("Backup", "Older copy") and the
       // check mark on the one on screen, which is also said in words to a screen reader ("checked"), on the menu's card at rest, highlighted and pressed.
       for (const [state, fill] of [["rest", card], ["highlighted", hoveredRow], ["pressed", pressedRow]] as const) {
         check(`vault menu open row words, ${state}`, c("--ink"), fill, 4.5);
@@ -479,7 +479,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
       check("new folder box words on its card", c("--ink"), card, 4.5);
       check("new folder box error edge on the side menu", c("--danger"), rail, 3);
       check("new folder box focus ring on the side menu", c("--v"), rail, 3);
-      // Rename vault (18d, Task 8): a small box on the vault menu's card. Its label, the name box (edge, words, focus ring, and the error edge once the name was refused), the
+      // Rename vault (18d): a small box on the vault menu's card. Its label, the name box (edge, words, focus ring, and the error edge once the name was refused), the
       // refusal line under it, Cancel (the quiet pill over the card, at rest, hovered and pressed) and Rename, which greys while an answer is out (the shade of a disabled button).
       check("rename vault label on the menu's card", c("--ink2"), card, 4.5);
       check("rename vault box edge on the menu's card", c("--edge"), card, 3);
@@ -491,7 +491,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
         check(`rename vault Cancel words, ${state}`, c("--ink"), over([...rgbOf("--sh"), alpha] as Rgba, card), 4.5);
       }
       check("rename vault Rename words, waiting", c("--ink2"), over(c("--line"), card), 4.5);
-      // Remove from list (18g) and the unavailable vault's box (Task 9): small boxes on the vault menu's card. The sentence, the status line (Try again found it still missing, in the
+      // Remove from list (18g) and the unavailable vault's box: small boxes on the vault menu's card. The sentence, the status line (Try again found it still missing, in the
       // quiet words) and the refusal line; Cancel and Remove from list are the quiet pill and Try again and Remove the main pill, each at rest, hovered and pressed (the tints laid
       // over the card), the main pill's fill against the card, and Remove which greys while an answer is out.
       check("remove box sentence on the menu's card", c("--ink"), card, 4.5);
@@ -515,7 +515,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
         check(`unavailable row links words, ${state}`, c("--ink"), fill, 4.5);
       }
 
-      // Show one kind, and sort (Task 15). The two lists in the toolbar are on the list's ground: their words and their
+      // Show one kind, and sort. The two lists in the toolbar are on the list's ground: their words and their
       // arrow pair at rest, hovered or open, and pressed (the tints laid over the ground), and their focus ring.
       for (const [state, fill] of [["rest", ground], ["hover or open", over(c("--hov"), ground)], ["pressed", over(c("--prs"), ground)]] as const) {
         check(`kind and sort list words, ${state}`, c("--ink"), fill, 4.5);
@@ -543,7 +543,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
         check(`Search all vaults words, ${state}`, c("--ink"), over([...rgbOf("--sh"), alpha] as Rgba, card), 4.5);
       }
 
-      // Paste a .env (Task 17, 15a to 15c). The box is a field on the panel (its words, edge and hint are measured above). The
+      // Paste a .env (15a to 15c). The box is a field on the panel (its words, edge and hint are measured above). The
       // rows sit on a card: a key's name, the dots for its hidden value and "Already here" in their own words, and the button
       // that leaves a row out, an icon alone, at rest and hovered (the tint laid over the card).
       check("pasted key name on its card", c("--ink"), card, 4.5);
@@ -564,7 +564,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
       // Cancel (the quiet pill) while a save runs, on a dialog's card: the quiet words over the pill's shade.
       check("quiet pill words, off, on a dialog's card", c("--ink2"), over([...rgbOf("--sh"), 0.07] as Rgba, card), 4.5);
 
-      // Settings (Task 20, 31a and 31b). The rows are on a group's card: a row's words, its hint, a refusal under it and the quiet pill
+      // Settings (31a and 31b). The rows are on a group's card: a row's words, its hint, a refusal under it and the quiet pill
       // (Change, Cancel, laid over the card at rest, hovered and pressed).
       check("settings row words on the card", c("--ink"), card, 4.5);
       check("settings row hint on the card", c("--ink2"), card, 4.5);
@@ -594,7 +594,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
       check("settings switch, knob on the off track", c("--switch-knob"), c("--switch-off"), 3);
       check("settings switch, knob on the on track", c("--switch-knob"), c("--add"), 3);
 
-      // Test a backup (Plan 4B Task 4, 23a to 23d), in the side panel. The box a password or recovery key is typed into (`CredentialField`): what is
+      // Test a backup (23a to 23d), in the side panel. The box a password or recovery key is typed into (`CredentialField`): what is
       // typed, hidden or shown, is words on the box's own card; its edge, at rest, with the pointer on it and in error, is what marks it on the panel
       // (3 to 1; its focus ring is the ordinary one); Show and Hide beside it is the quiet pill (measured on the panel above), and its refusal line
       // ("Wrong password...") is the form's error line on the panel (4.5 to 1, measured above) and says it in words as well as in the edge.
@@ -617,7 +617,7 @@ test("text_and_state_pairs_hold_in_light_and_dark", () => {
       check("test result sentence on the panel", c("--ink2"), paper, 4.5);
       check("damaged backup sentence on the panel", c("--danger"), paper, 4.5);
 
-      // Help (task 36). The empty vault's link lies on the card (`.lempty`), and Settings' row is a button on the group's card: the words at
+      // Help. The empty vault's link lies on the card (`.lempty`), and Settings' row is a button on the group's card: the words at
       // rest, hovered and pressed (the tint laid over the card), and the arrow at the end of the row, which says it goes somewhere else.
       for (const [state, fill] of [["rest", card], ["hover", over(c("--hov"), card)], ["pressed", over(c("--prs"), card)]] as const) {
         check(`empty vault's Help link words, ${state}`, c("--ink"), fill, 4.5);

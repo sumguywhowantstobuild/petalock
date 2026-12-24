@@ -1,12 +1,12 @@
-// Plan 5, Task 1: the installer and its uninstall clean-up. These are the script tests: they read the installer's
+// The installer and its uninstall clean-up. These are the script tests: they read the installer's
 // template, its hooks, the bundle configuration and the two workflow files, and they run `installer-smoke.ps1` in the
 // ways that touch nothing (arguments refused, `-DryRun`, `-SelfTest`). The smoke script's own checks, which install and
 // uninstall the real installer, run only on the GitHub runner inside `build-installer.yml`, never on a person's PC (the
-// script refuses to start anywhere else); every test of the plan's list has its name in both places.
+// script refuses to start anywhere else); every check in NAMED and UPGRADE_NAMED below has its name in both places.
 //
 // The installer is built from `crates/petalock-desktop/windows/installer.nsi`, a copy of Tauri's NSIS template with the
-// changes listed at its top. Hooks alone could not enforce the folder rule before each operation (the report of Task 1
-// gives the lines); `hooks.nsh` holds the logic, the template only calls it.
+// changes listed at its top. Hooks alone could not enforce the folder rule before each operation;
+// `hooks.nsh` holds the logic, the template only calls it.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -24,11 +24,11 @@ const BUILD = ".github/workflows/build-installer.yml";
 const CI = ".github/workflows/ci.yml";
 const SMOKE = "scripts/installer-smoke.ps1";
 
-/** The plan's named tests: each is a check of the smoke script on the runner and a check of the files here. */
+/** The named checks: each is a check of the smoke script on the runner and a check of the files here. */
 export const NAMED = [
   "install_folder_is_programs_petalock_by_default",
   "install_refuses_an_unsafe_folder",
-  // Plan 5, Task 13f (amended 2026-11-30): Setup installs only in its standard folder.
+  // Setup installs only in its standard folder.
   "install_goes_only_to_its_standard_folder",
   "a_registered_copy_elsewhere_or_a_damaged_entry_is_refused",
   "the_standard_folder_gives_no_one_else_write_access",
@@ -41,31 +41,31 @@ export const NAMED = [
   "running_petalock_is_never_ended_and_silent_refuses_first",
   "uninstall_says_where_vaults_stay",
   "installed_copy_has_the_notices_file",
-  // Plan 5, Task 9e: the one screen in Petalock's look (13f: no folder choice on it).
+  // The one screen in Petalock's look (no folder choice on it).
   "quick_install_default_folder_and_receipt",
   "the_page_offers_no_folder_choice",
   "quick_install_folder_from_d",
   "quiet_installs_return_exit_codes_and_launch_nothing",
-  // The review fix round.
+  // Faults found and fixed after the first build.
   "a_write_that_is_denied_is_a_failure_not_a_receipt",
   "interactive_update_mode_offers_no_uninstall_choice",
-  // The second fix round.
+  // Faults found after those fixes.
   "a_completed_step_puts_words_in_the_status_line",
   "a_refused_registration_keeps_everything_but_the_files_this_attempt_wrote",
-  // Plan 5 end-of-plan review.
+  // Faults found before the first release.
   "a_program_that_cannot_be_removed_stops_the_uninstall_with_its_entry_kept",
 ];
 
-/** Plan 5, Task 4: the checks that need two versions of the same code (-Installer the earlier, -Upgrade the later). */
+/** The checks that need two versions of the same code (-Installer the earlier, -Upgrade the later). */
 export const UPGRADE_NAMED = [
   "upgrade_keeps_vaults_list_settings_and_state",
   "candidate_versions_upgrade_in_order",
   "downgrade_behaviour_is_the_specified_one",
   "uninstall_after_upgrade_is_clean",
-  // Plan 5, Task 4b: an upgrade keeps "start with Windows", and the reinstall page installs over by default.
+  // An upgrade keeps "start with Windows", and the reinstall page installs over by default.
   "interactive_upgrade_keeps_start_with_windows",
   "upgrade_page_defaults_to_install_over",
-  // Task 9e review fix round.
+  // Faults found in the one-screen installer.
   "remove_first_with_an_added_file_leaves_the_install_intact",
   "keyboard_tab_order_and_default_buttons_on_the_real_dialog",
 ];
@@ -86,7 +86,7 @@ function between(text, start, end, what) {
 const code = (text) => text.split("\n").map((line) => line.replace(/^\s*[;#].*$/, "").trimEnd()).filter((line) => line.trim() !== "");
 
 const template = () => read(TEMPLATE);
-// Plan 5, Task 9e: hooks.nsh includes setup-ui.nsh (the one screen), so every rule that reads "the hooks" reads both: a delete,
+// hooks.nsh includes setup-ui.nsh (the one screen), so every rule that reads "the hooks" reads both: a delete,
 // a run or a registry write added there is held to the same lists as one in the template.
 const UI = "crates/petalock-desktop/windows/setup-ui.nsh";
 const ui = () => (existsSync(join(ROOT, UI)) ? read(UI) : "");
@@ -138,7 +138,7 @@ export function builtLines(text, mode = "currentUser") {
 export function placementProblems(text, uiText = ui()) {
   const problems = [];
   const onInit = between(text, /^Function \.onInit$/m, /^FunctionEnd$/m, ".onInit");
-  // Plan 5, Task 13f (amended): the folder is settled by one call (the standard folder, whatever /D says), and the shared preflight
+  // The folder is settled by one call (the standard folder, whatever /D says), and the shared preflight
   // of a quiet run comes after it; the sections check with the destination rule first (PETALOCK_SECTION_CHECK).
   const lastFolder = onInit.lastIndexOf("Call PetalockSettleDestination");
   const preflight = onInit.indexOf("Call PetalockPreflight");
@@ -163,13 +163,13 @@ export function placementProblems(text, uiText = ui()) {
   if (unCheck < 0 || unCheck > firstDelete) problems.push("Section Uninstall checks after it began to delete");
   if (clean < 0 || clean < unCheck || clean > firstDelete) problems.push("open\\ is not cleaned first, right after the check");
 
-  // Plan 5, Task 9e: the folder page is the one custom page; it checks the folder (the same guard, `PetalockCheckAll` runs
+  // The folder page is the one custom page; it checks the folder (the same guard, `PetalockCheckAll` runs
   // `PetalockGuardFolder`) when it is left, and stays when it is refused. The old uninstaller an upgrade runs is the first
   // section, and its command is built and checked before it runs.
   const pageLeave = between(uiText, /^Function PetalockMainLeave$/m, /^FunctionEnd$/m, "PetalockMainLeave");
   if (!/^Page custom PetalockMainShow PetalockMainLeave$/m.test(text)) problems.push("the page's leave is not the template's custom page");
   if (!pageLeave.includes("Call PetalockCheckAll")) problems.push("the folder page does not check the folder when it is left");
-  // Task 13f (amended): the page's checks run the destination rule, whose own function runs the guard (and the volume check).
+  // The page's checks run the destination rule, whose own function runs the guard (and the volume check).
   const guardCall = between(uiText, /^Function PetalockCheckAll$/m, /^FunctionEnd$/m, "PetalockCheckAll");
   if (!guardCall.includes("Call PetalockCheckDestination")) problems.push("the page's checks do not run the destination rule");
   const destinationCall = between(uiText, /^Function PetalockCheckDestination$/m, /^FunctionEnd$/m, "PetalockCheckDestination");
@@ -184,7 +184,7 @@ export function placementProblems(text, uiText = ui()) {
   return problems;
 }
 
-// Task 4 review: the installed program must carry the installer's own version (a build folder kept from a candidate build
+// The installed program must carry the installer's own version (a build folder kept from a candidate build
 // could otherwise put another version's program inside the tested installer).
 test("the_installed_program_carries_the_installers_version", () => {
   const check = checkBody("install_folder_is_programs_petalock_by_default");
@@ -197,7 +197,7 @@ test("install_folder_is_programs_petalock_by_default", () => {
   const text = template();
   const config = JSON.parse(read(CONFIG));
   assert.equal(config.productName, "Petalock");
-  // The standard folder is computed once (Task 13f, amended: it is the only destination), and it is never the state folder
+  // The standard folder is computed once (it is the only destination), and it is never the state folder
   // (`%LOCALAPPDATA%\Petalock`); $INSTDIR is assigned from it and from nothing else (installer-folder.test.mjs pins every route).
   const defaults = code(text + "\n" + hooks()).filter((line) => /StrCpy \$PetalockStd "\$LOCALAPPDATA\\/.test(line));
   assert.deepEqual(defaults.map((line) => line.trim()), ['StrCpy $PetalockStd "$LOCALAPPDATA\\Programs\\${PRODUCTNAME}"']);
@@ -212,7 +212,7 @@ test("install_refuses_an_unsafe_folder", () => {
   assert.deepEqual(placementProblems(text), []);
   const guard = hooks();
   const lines = code(guard).join("\n");
-  // Each refusal the plan lists, as the code that makes it.
+  // Each refusal, as the code that makes it.
   assert.match(lines, /\$LOCALAPPDATA\\Petalock/, "the state folder");
   assert.match(lines, /\$APPDATA\\\$\{BUNDLEID\}/, "the Roaming identifier folder");
   assert.match(lines, /\$LOCALAPPDATA\\\$\{BUNDLEID\}/, "the Local identifier folder");
@@ -309,7 +309,7 @@ test("the_app_data_box_removes_exactly_the_identifier_folders", () => {
     ['Push "$APPDATA\\${BUNDLEID}"', "Call un.PetalockRemoveTree", 'Push "$LOCALAPPDATA\\${BUNDLEID}"', "Call un.PetalockRemoveTree"],
   );
   assert.ok(!/RMDir\s+\/r/i.test(block));
-  // The box's text and state come from the template, as the plan says.
+  // The box's text and state come from the template.
   assert.match(template(), /DeleteAppDataCheckboxState/);
 });
 
@@ -384,7 +384,7 @@ test("uninstall_says_where_vaults_stay", () => {
   assert.match(text, /un\.SkipIfPassiveOrUpdate/);
 });
 
-// Plan 5 end-of-plan review, finding 1 (the rule itself, with its mutants, is in installer-fix-round.test.mjs): the uninstall deletes
+// The rule itself, with its mutants, is in installer-fix-round.test.mjs: the uninstall deletes
 // the program first and, if it is still there, stops before its uninstaller or its entry go; the smoke check makes the delete fail.
 test("a_program_that_cannot_be_removed_stops_the_uninstall_with_its_entry_kept", () => {
   const uninstall = code(between(template(), /^Section Uninstall$/m, /^SectionEnd$/m, "Section Uninstall")).map((line) => line.trim());
@@ -429,7 +429,7 @@ test("the template says what it changed, and keeps the rest of Tauri's", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The review fix round (Codex, 2026-11-25): one test or more for each finding fixed, each failing on the files before it.
+// Faults found and fixed (2026-11-25): one test or more for each, each failing on the files before its fix.
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** What the guard in hooks.nsh must do, as problems found in `text` (empty when all hold). Mutants of it must be refused. */
@@ -470,7 +470,7 @@ test("the guard as built holds every rule, and refuses the mutants that drop one
     ["Local\\${BUNDLEID}.instance", "Local\\${BUNDLEID}.other"],
     ["${If} $1 <> 2\n    StrCpy $PetalockR 1", "${If} $1 <> 2\n    StrCpy $PetalockR 0"],
     ['!insertmacro PETALOCK_PLAIN_FILE "${UN}" "uninstall.exe"', ""],
-    // Fix round, finding 1: the notices file setup now writes is guarded like the two files before it.
+    // The notices file setup now writes is guarded like the two files before it.
     ['!insertmacro PETALOCK_PLAIN_FILE "${UN}" "THIRD-PARTY-NOTICES.txt"', ""],
   ];
   for (const [from, to] of mutants) {
@@ -481,7 +481,7 @@ test("the guard as built holds every rule, and refuses the mutants that drop one
   assert.ok(guardProblems(text.replace("Function ${UN}PetalockAttr", "Function ${UN}PetalockAttrX") + '\nSystem::Call "kernel32::GetFileAttributesW(w r0)"').length >= 1);
 });
 
-// Finding 1: no registry value controls which file setup deletes.
+// No registry value controls which file setup deletes.
 test("a_registry_value_never_names_a_file_setup_deletes", () => {
   const both = code(template()).concat(code(hooks()));
   assert.ok(!both.some((line) => /OldMainBinaryName|"MainBinaryName"/.test(line)), "the old-binary migration and its value are gone");
@@ -503,7 +503,7 @@ test("a_registry_value_never_names_a_file_setup_deletes", () => {
   for (const line of bad) assert.ok(!allowed.some((re) => re.test(line)), `${line} must not be allowed`);
 });
 
-// Finding 2: a fresh install needs an empty folder; maintenance is bound to the recorded installation.
+// A fresh install needs an empty folder; maintenance is bound to the recorded installation.
 test("fresh_install_needs_an_empty_folder_and_maintenance_binds_to_the_recorded_install", () => {
   const text = hooks();
   assert.deepEqual(guardProblems(text), []);
@@ -520,7 +520,7 @@ test("fresh_install_needs_an_empty_folder_and_maintenance_binds_to_the_recorded_
   assert.match(guard, /nNumberOfLinks|byte 40|\$1 \+ 40/);
 });
 
-// Finding 4: a failed read is not an absence.
+// A failed read is not an absence.
 test("a_failed_read_is_not_an_absence", () => {
   const text = hooks();
   const attr = between(text, /^Function \$\{UN\}PetalockAttr$/m, /^FunctionEnd$/m, "PetalockAttr");
@@ -540,7 +540,7 @@ test("a_failed_read_is_not_an_absence", () => {
   assert.match(script, /Set-Deny \$nolist 'RD'/);
 });
 
-// Finding 5: names Windows would normalise are refused before anything is compared.
+// Names Windows would normalise are refused before anything is compared.
 test("noncanonical_names_are_refused_before_they_are_compared", () => {
   const guard = code(between(hooks(), /^Function \$\{UN\}PetalockGuardFolder$/m, /^FunctionEnd$/m, "Guard")).join("\n");
   const shape = guard.slice(0, guard.indexOf("PetalockResolve"));
@@ -553,7 +553,7 @@ test("noncanonical_names_are_refused_before_they_are_compared", () => {
   assert.match(script, /the install into \$label made a folder/);
 });
 
-// Finding 6: a running copy is found by the app's instance lock, whatever folder is chosen.
+// A running copy is found by the app's instance lock, whatever folder is chosen.
 test("a_running_copy_is_found_by_the_instance_lock_whatever_the_folder", () => {
   const running = code(between(hooks(), /^Function \$\{UN\}PetalockIsRunning$/m, /^FunctionEnd$/m, "IsRunning")).join("\n");
   const rust = read("crates/petalock-desktop/src/os/win.rs");
@@ -565,12 +565,12 @@ test("a_running_copy_is_found_by_the_instance_lock_whatever_the_folder", () => {
   assert.ok(running.indexOf("OpenMutexW") < running.indexOf("CreateFileW"));
   // Anything but "not found" is running: the answer 2 is the only way on.
   assert.match(running, /\$\{If\} \$1 <> 2\n\s*StrCpy \$PetalockR 1\n\s*Goto running_done/);
-  // The script runs a copy and asks Setup for another folder: refused whatever the reason, nothing made (Task 13f, amended: the folder
+  // The script runs a copy and asks Setup for another folder: refused whatever the reason, nothing made (the folder
   // rule refuses it first; the lock is asked on the standard folder, which the check above shows).
   assert.match(read(SMOKE), /into another folder with Petalock running/);
 });
 
-// Finding 7: open\ is cleaned on every uninstall.
+// The folder open\ is cleaned on every uninstall.
 test("uninstall_cleans_open_copies_with_update_too", () => {
   const clean = code(between(hooks(), /^Function un\.PetalockCleanOpen$/m, /^FunctionEnd$/m, "CleanOpen")).join("\n");
   assert.ok(!/UpdateMode/.test(clean));
@@ -578,7 +578,7 @@ test("uninstall_cleans_open_copies_with_update_too", () => {
   assert.match(read(SMOKE), /'\/S', '\/UPDATE', "_\?=\$DefaultDir"/);
 });
 
-// Finding 9: nothing read from the registry is executed.
+// Nothing read from the registry is executed.
 test("the_old_uninstaller_command_is_built_from_the_verified_folder", () => {
   const leave = code(between(template(), /^Section PetalockRemoveOld$/m, /^SectionEnd$/m, "Section PetalockRemoveOld")).join("\n");
   assert.ok(!/ReadRegStr \$R1/.test(leave), "the command is not read from the registry");
@@ -586,7 +586,7 @@ test("the_old_uninstaller_command_is_built_from_the_verified_folder", () => {
   assert.ok(leave.indexOf("Call PetalockBeforeOldUninstaller") < leave.indexOf("ExecWait '$R1' $0"));
   const before = code(between(hooks(), /^Function PetalockBeforeOldUninstaller$/m, /^FunctionEnd$/m, "BeforeOld")).join("\n");
   assert.match(before, /StrCpy \$R1 '"\$4\\uninstall\.exe"'/);
-  // Task 13f (amended): the folder is the computed standard one, and only when the one read of the entry named it.
+  // The folder is the computed standard one, and only when the one read of the entry named it.
   assert.match(before, /\$\{If\} \$PetalockRecState != "std"/);
   assert.match(before, /StrCpy \$4 \$PetalockStd/);
   assert.ok(!/PetalockRecordedLocation|ReadRegStr/.test(before), "the entry is not read again here");
@@ -596,7 +596,7 @@ test("the_old_uninstaller_command_is_built_from_the_verified_folder", () => {
   assert.match(read(SMOKE), /A command planted in UninstallString|the command planted in UninstallString was run/);
 });
 
-// Finding 10: no machine-wide uninstall is started.
+// No machine-wide uninstall is started.
 test("no_machine_wide_uninstall_is_run", () => {
   const all = code(template()).concat(code(hooks())).join("\n");
   for (const word of ["FindWixInstall", "WixMode", "msiexec", "StrLoc"]) assert.ok(!all.includes(word), `${word} is gone`);
@@ -605,19 +605,19 @@ test("no_machine_wide_uninstall_is_run", () => {
   const exec = all.split("\n").filter((line) => /^\s*ExecWait\b/.test(line)).map((line) => line.trim());
   assert.ok(exec.length >= 3, `found ${exec.length} ExecWait lines`);
   for (const line of exec) assert.ok(/^ExecWait '\$R1' \$0$|^ExecWait '"\$6" \$\{WEBVIEW2INSTALLERARGS\} \/install' \$1$|^ExecWait `"\$R1" \/install appguid=/.test(line), `an unexpected ExecWait: ${line}`);
-  // Plan 5, Task 9e: both places that run the old uninstaller (the update's remove-first section, and the same version's
+  // Both places that run the old uninstaller (the update's remove-first section, and the same version's
   // "Uninstall Petalock instead" link) run the command PetalockBeforeOldUninstaller built, and nothing else.
   assert.equal(exec.filter((line) => line === "ExecWait '$R1' $0").length, 2);
 });
 
-// Finding 11: no second registry key.
+// No second registry key.
 test("setup_writes_reads_and_deletes_no_second_registry_key", () => {
   const all = code(template()).concat(code(hooks())).join("\n");
   for (const word of ["MANUPRODUCTKEY", "MANUKEY", "MUI_LANGDLL_REGISTRY", "MUI_UNGETLANGUAGE", "Installer Language"]) assert.ok(!all.includes(word), `${word} is gone`);
   const regs = all.split("\n").filter((line) => /^\s*(WriteReg\w*|DeleteReg\w*)\b/.test(line));
   assert.ok(regs.length >= 10, `found ${regs.length}`);
   for (const line of regs) assert.ok(/UNINSTKEY|Software\\Microsoft\\Windows\\CurrentVersion\\Run|Software\\Classes/.test(line), `writes or deletes another key: ${line.trim()}`);
-  // Task 13f (amended): the remembered location is read once, by Setup's own reader (the old restore function is gone).
+  // The remembered location is read once, by Setup's own reader (the old restore function is gone).
   assert.ok(!/RestorePreviousInstallLocation/.test(code(template()).join("\n")), "the remembered-folder function is gone");
   const reader = code(between(hooks(), /^Function PetalockReadRecord$/m, /^FunctionEnd$/m, "PetalockReadRecord")).join("\n");
   assert.match(reader, /ReadRegStr \$0 SHCTX "\$\{UNINSTKEY\}" "InstallLocation"/);
@@ -630,7 +630,7 @@ test("setup_writes_reads_and_deletes_no_second_registry_key", () => {
   assert.match(script, /MU-unrelated/);
 });
 
-// Finding 12: the WebView2 installer's path is quoted.
+// The WebView2 installer's path is quoted.
 test("the_webview2_installer_path_is_quoted", () => {
   const lines = code(template());
   const runs = lines.filter((line) => /ExecWait[^\n]*\$6/.test(line));
@@ -638,7 +638,7 @@ test("the_webview2_installer_path_is_quoted", () => {
   for (const line of runs) assert.match(line.trim(), /^ExecWait '"\$6" /);
 });
 
-// Finding 17: the running-app test cannot pass an aborted Retry or a state change after Cancel.
+// The running-app test cannot pass an aborted Retry or a state change after Cancel.
 test("the_running_check_tests_prove_retry_does_the_work_and_cancel_changes_nothing", () => {
   const script = read(SMOKE);
   const body = script.slice(script.indexOf('$Checks["running_petalock_is_never_ended_and_silent_refuses_first"]'), script.indexOf('$Checks["uninstall_says_where_vaults_stay"]'));
@@ -654,7 +654,7 @@ test("the_running_check_tests_prove_retry_does_the_work_and_cancel_changes_nothi
   assert.match(body, /the state after Cancel in the \$kind/);
 });
 
-// Finding 19: the artifact is the file that was hashed and smoke-tested.
+// The artifact is the file that was hashed and smoke-tested.
 test("the_artifact_is_the_exact_file_that_was_tested", () => {
   const text = read(BUILD);
   const step = text.slice(text.indexOf("name: Keep the installer"), text.indexOf("name: Keep the smoke log"));
@@ -662,7 +662,7 @@ test("the_artifact_is_the_exact_file_that_was_tested", () => {
   assert.ok(!/\*-setup\.exe|\*\.exe/.test(step), "no pattern selects the artifact again");
 });
 
-// Finding 20: only a full commit hash is built, and the checkout is checked.
+// Only a full commit hash is built, and the checkout is checked.
 test("only_a_full_commit_hash_is_built_and_the_checkout_is_checked", () => {
   const text = read(BUILD);
   const check = text.indexOf("name: Check the source is a full commit hash");
@@ -702,7 +702,7 @@ test("build_installer_is_one_read_only_reusable_workflow_with_pinned_inputs", ()
 });
 
 /**
- * Session finding S1: what is wrong with how the provisioning step treats a restored `target\.tauri`. A build-cache hit brings
+ * What is wrong with how the provisioning step treats a restored `target\.tauri`. A build-cache hit brings
  * the folder back, and the unpacked NSIS folder is then renamed onto it and fails; worse, the bundler would find inputs nobody
  * checked this run. The step must remove the folder before it downloads anything. Problems found, as sentences.
  */
@@ -734,7 +734,7 @@ test("build_installer_clears_a_restored_bundler_folder_before_it_provisions_the_
 });
 
 /**
- * Task 9g: what is wrong with how the build checks the WebView2 bootstrapper. Microsoft repoints fwlink 2124703 at each new
+ * What is wrong with how the build checks the WebView2 bootstrapper. Microsoft repoints fwlink 2124703 at each new
  * build of the file, so a pinned SHA-256 breaks every build without warning (run 46090576875). The check is Microsoft's
  * Authenticode signature: valid, signed by Microsoft Corporation, on a chain that ends at a Microsoft root; the digest of the
  * file actually checked is logged and re-checked after the build. Problems found, as sentences.
@@ -871,7 +871,7 @@ test("build_installer_pins_the_tool_and_every_packaging_input_and_checks_each_di
 test("build_installer_smoke_tests_the_exact_bytes_it_built_and_keeps_the_log_on_failure", () => {
   const text = read(BUILD);
   const digest = text.indexOf("id: digest");
-  // The first smoke run, on the tested installer (Task 4's run on the candidates comes after the installer is kept).
+  // The first smoke run, on the tested installer (the run on the candidate versions comes after the installer is kept).
   const smoke = text.indexOf("installer-smoke.ps1", text.indexOf("name: Smoke-test the installer"));
   const again = text.indexOf("Check the installer did not change");
   const upload = text.indexOf("name: Keep the installer");
@@ -895,7 +895,7 @@ test("ci_calls_build_installer_on_every_push_alongside_rust", () => {
   const job = between(text, /^ {2}installer:$/m, /^ {2}[a-z0-9-]+:\n|(?![\s\S])/m, "the installer job");
   assert.ok(job.includes("source: ${{ github.sha }}"), "the installer job was read in full, not cut short");
   // Side by side with the Rust job: the installer's result comes in about 25 minutes, not after the 47-minute Rust job. It waits
-  // for the plan alone (CI speed plan, Task 3: the plan decides whether a pull request needs it) and never for the Rust job.
+  // for the plan alone (the CI plan decides whether a pull request needs it) and never for the Rust job.
   const needs = job.split("\n").filter((line) => /^\s*(?:"needs"|'needs'|needs)\s*:/.test(line));
   assert.deepEqual(needs, ["    needs: plan"], "the installer waits for the plan and for nothing else");
   assert.doesNotMatch(job, /needs:.*\brust\b/);
@@ -905,7 +905,7 @@ test("ci_calls_build_installer_on_every_push_alongside_rust", () => {
   for (const key of ["plan:", "rust:", "ui:", "scan:", "e2e:"]) assert.ok(text.includes(`\n  ${key}\n`), `${key} still there`);
 });
 
-// Runner trial 3: a posted BM_CLICK on Finish was dropped. The finished install page's Next press (a BM_CLICK) opens the
+// Seen on the runner: a posted BM_CLICK on Finish was dropped. The finished install page's Next press (a BM_CLICK) opens the
 // Finish page inside its own handling, Finish is the same button, and a button ignores a BM_CLICK while it is still inside
 // one. The wizard's buttons are pressed as NSIS handles them (WM_COMMAND posted to the outer dialog, what Enter sends).
 test("wizard_buttons_are_pressed_as_a_posted_wm_command_to_the_outer_dialog", () => {
@@ -931,7 +931,7 @@ test("wizard_buttons_are_pressed_as_a_posted_wm_command_to_the_outer_dialog", ()
   const skip = wizard.indexOf("if ($innerWnd -eq [IntPtr]::Zero) { continue }");
   assert.ok(skip > 0 && skip < wizard.indexOf("if ($innerWnd -ne $pageWnd)"), "no visible page: skipped before the page state is reset");
   assert.doesNotMatch(wizard, /TotalSeconds -gt 5/);
-  // The main page's other way (Task 9e: "Other choices", then the box "Remove ... before installing ...") is a real click, must
+  // The main page's other way ("Other choices", then the box "Remove ... before installing ...") is a real click, must
   // read as ticked before Install, and must have been made at all; the same version's link is clicked, not read.
   assert.match(wizard, /\[SmokeDlg\]::GetCheck\(\$remove\.Handle\) -eq 1/);
   assert.match(wizard, /did not take/);
@@ -939,15 +939,15 @@ test("wizard_buttons_are_pressed_as_a_posted_wm_command_to_the_outer_dialog", ()
   assert.match(wizard, /\$_\.Text -like 'Uninstall Petalock instead\*'/);
   assert.match(wizard, /\$_\.Text -eq 'Other choices'/);
   assert.match(wizard, /if \(\$UninstallFirst -and -not \$chosen\) \{ throw/);
-  // The last page's box is cleared: "Open Petalock" (this task), and the older boxes.
+  // The last page's box is cleared: "Open Petalock", and the older boxes.
   assert.match(wizard, /\$_\.Text -like 'Open Petalock\*'/);
-  // Runner trial 4: "uninstall first" shows the old uninstaller's own window from a child process: driven too.
+  // Seen on the runner: "uninstall first" shows the old uninstaller's own window from a child process: driven too.
   assert.match(wizard, /@\(\[int\]\$Process\.Id\) \+ @\(Get-ChildIds \(\[int\]\$Process\.Id\)\)/);
   assert.match(text, /\[wmisearcher\]"SELECT ProcessId FROM Win32_Process WHERE ParentProcessId = \$ParentId"/);
   // ...and a clean-up after a failed check ends anything running from a folder under test.
   const reset = between(text, /^function Reset-World/m, /^\}/m, "Reset-World");
   assert.match(reset, /\$path\.StartsWith\(\$Work \+ '\\'/);
-  // Runner trial 5: only the Start menu's own Config value is let through, only as a change; the key is not skipped.
+  // Only the Start menu's own Config value is let through (Windows rewrites it), only as a change; the key is not skipped.
   const places = between(text, /^function Get-PlacesSnapshot/m, /^\}/m, "Get-PlacesSnapshot");
   assert.doesNotMatch(places, /CurrentVersion\\Start'/);
   assert.match(text, /\$startConfig = 'changed: HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Start\|Config'/);
@@ -1075,7 +1075,7 @@ test("the smoke script's dry run lists every test and installs nothing", { skip:
   }
 });
 
-// Plan 5, Task 4: the two-version checks are listed only when -Upgrade is another file, and naming one without it is refused
+// The two-version checks are listed only when -Upgrade is another file, and naming one without it is refused
 // before anything is done (one installer cannot show an upgrade, so such a run could only pass by checking nothing).
 test("the two-version checks need a second installer", { skip: skipNoPowerShell }, () => {
   const dir = mkdtempSync(join(tmpdir(), "smoke-"));
@@ -1106,7 +1106,7 @@ const checkBody = (name) => between(read(SMOKE), new RegExp(`^\\$Checks\\["${nam
 
 test("upgrade_keeps_vaults_list_settings_and_state", () => {
   const check = checkBody("upgrade_keeps_vaults_list_settings_and_state");
-  // Install N, plant Task 1's made-up state and the Run value the app writes (pointing at the installed program), install N+1.
+  // Install N, plant the made-up state and the Run value the app writes (pointing at the installed program), install N+1.
   assert.match(check, /Assert-VersionPair/);
   assert.match(check, /Install-Good \$DefaultDir/);
   assert.match(check, /\$planted = New-StateFixture/);
@@ -1129,7 +1129,7 @@ test("candidate_versions_upgrade_in_order", () => {
   const check = checkBody("candidate_versions_upgrade_in_order");
   // The versions the two files carry are read back and are plain x.y.z, the earlier first; then the registered version
   // before and after, on the silent path and through the window, whose main page must say which version is installed and to
-  // which it updates (Task 9e: the words come from the two versions).
+  // which it updates (the words come from the two versions).
   assert.match(check, /Assert-VersionPair/);
   assert.match(check, /Install-Silent \$Upgrade ''/);
   assert.match(check, /Assert-OneInstallation \$DefaultDir \$FromVersion/);
@@ -1137,7 +1137,7 @@ test("candidate_versions_upgrade_in_order", () => {
   assert.match(check, /Read-MainPage \$Upgrade/);
   assert.match(check, /Petalock \$FromVersion is on this PC\. This updates it to \$ToVersion\./);
   assert.match(check, /\$page\.Exit -ne 0/);
-  // Runner trial 1 (run 45781912591): the first page comes before the progress, so the page is read while Drive-Wizard presses
+  // Seen on the runner (run 45781912591): the first page comes before the progress, so the page is read while Drive-Wizard presses
   // through the window (each new page shown to -OnPage once), never by a separate wait that presses nothing.
   const smokeText = read(SMOKE);
   const reader = between(smokeText, /^function Read-MainPage/m, /^\}$/m, "Read-MainPage");
@@ -1157,7 +1157,7 @@ test("candidate_versions_upgrade_in_order", () => {
 
 test("downgrade_behaviour_is_the_specified_one", () => {
   const check = checkBody("downgrade_behaviour_is_the_specified_one");
-  // Specified (Task 4, from the template and Tauri's default allowDowngrades = true; the page links older versions): a silent
+  // Specified (from the template and Tauri's default allowDowngrades = true; the page links older versions): a silent
   // downgrade installs over and keeps the state; through the window the page says a newer version is installed and offers
   // both ways (Downgrade, and 'Remove ... before installing ...' under 'Other choices'), and the earlier version ends up
   // installed with the state kept (open\ aside: an uninstall-first run cleans it).
@@ -1174,7 +1174,7 @@ test("downgrade_behaviour_is_the_specified_one", () => {
 
 test("uninstall_after_upgrade_is_clean", () => {
   const check = checkBody("uninstall_after_upgrade_is_clean");
-  // Task 1's checks after an upgrade, with the registry sentinel also in the former child key (Task 1 re-check new 8).
+  // The clean uninstall's checks after an upgrade, with the registry sentinel also in the former child key.
   assert.match(check, /Install-Silent \$Upgrade ''[\s\S]*Uninstall-AsWindowsDoes \$DefaultDir/);
   assert.match(check, /HKCU:\\Software\\Petalock\\Petalock/);
   for (const sentence of [
@@ -1188,7 +1188,7 @@ test("uninstall_after_upgrade_is_clean", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Plan 5, Task 4b: an upgrade keeps "start with Windows" (Ariel: "Both fixes (A and B)", 2026-11-26).
+// An upgrade keeps "start with Windows", by two fixes, A and B (2026-11-26).
 //   A: an uninstall-first run from an upgrade or a downgrade ($R0 = 1 or -1) runs the old uninstaller with /UPDATE, which keeps
 //      the Run\Petalock value, the shortcuts and the app data (the same version's "Uninstall Petalock" stays a full uninstall).
 //   B: on an upgrade or a downgrade the reinstall page opens with "Do not uninstall" ticked; the same-version page is Tauri's.
@@ -1201,7 +1201,7 @@ test("uninstall_after_upgrade_is_clean", () => {
 const functionBody = (text, name) => code(text).join("\n").match(new RegExp(`Function ${name}(?: ;[^\\n]*)?\\n([\\s\\S]*?)\\nFunctionEnd`))?.[1] ?? "";
 
 /**
- * What the main page must do for B (Task 4b, kept by Task 9e): an update, a downgrade or an unknown version installs over by
+ * What the main page must do for B: an update, a downgrade or an unknown version installs over by
  * default, and the way that removes first is a box, hidden under "Other choices", never ticked by the page and never set by
  * the page's leave. Problems found in the UI file `uiText` (empty when all hold).
  */
@@ -1229,7 +1229,7 @@ export function reinstallDefaultProblems(uiText) {
 }
 
 /**
- * What the remove-first path must do for A (Task 4b, kept by Task 9e), as problems found in the template `text`, the UI file and
+ * What the remove-first path must do for A, as problems found in the template `text`, the UI file and
  * `hooksText`: the old uninstaller runs with /UPDATE exactly when the installed version is older, newer or unknown, `_?=` stays
  * last, the command is built and checked before it runs, and nothing but the decision writes the case.
  */
@@ -1309,7 +1309,7 @@ test("upgrade_page_defaults_to_install_over", () => {
   assert.match(reader, /GetCheck/);
 });
 
-/** What the uninstaller's confirm page must do for finding 3, as problems found in the template `text`. */
+/** What the uninstaller's confirm page must do, as problems found in the template `text`. */
 export function confirmBoxProblems(text) {
   const problems = [];
   const show = functionBody(text, "un\\.ConfirmShow");
@@ -1342,7 +1342,7 @@ test("the_app_data_box_is_not_offered_when_the_uninstaller_runs_with_update", ()
   assert.ok(confirmBoxProblems(text.replace('w "Delete the application data.', 'w "x')).length >= 1, "a full uninstall that loses the box is refused");
   assert.ok(confirmBoxProblems(text.replace("${AndIf} $UpdateMode <> 1\n    SetShellVarContext", "${AndIf} 1 = 1\n    SetShellVarContext")).length >= 1, "a deletion that no longer needs the update-mode check is refused");
   // The child-dialog smoke check (the uninstall-first choices of interactive_upgrade_keeps_start_with_windows): the old uninstaller an
-  // update runs (/UPDATE) shows neither its confirm page nor its finish page (end-of-plan review finding 3, so it offers no deletion
+  // update runs (/UPDATE) shows neither its confirm page nor its finish page (so it offers no deletion
   // either); and the same-version full uninstall's pages do (the reader finds the box and the finish page, which proves it can see).
   const check = checkBody("interactive_upgrade_keeps_start_with_windows");
   assert.match(check, /\$ConfirmPage = @\{ Seen = 0; Box = 0; Finish = 0 \}/);
@@ -1384,12 +1384,12 @@ test("interactive_upgrade_keeps_start_with_windows", () => {
   assert.ok(oldUninstallerProblems(text.replace(`    ${line}\n`, "").replace("    Call PetalockBeforeOldUninstaller\n", `    ${line}\n    Call PetalockBeforeOldUninstaller\n`), uiText, hooksText).length >= 1, "a line before the command is built is refused");
   // Nothing but the decision writes the case, and a section that no longer waits for the choice is refused.
   assert.ok(oldUninstallerProblems(text, `${uiText}\nStrCpy $PetalockCase "reinstall"\n`, hooksText).length >= 1, "a second writer of the case is refused");
-  // (Task 13f, amended: the section's first check names the step too, so every `If` of it is the mutant.)
+  // (the section's first check names the step too, so every `If` of it is the mutant.)
   assert.ok(oldUninstallerProblems(text.replaceAll("${If} $PetalockRemoveFirst = 1", "${If} 1 = 1"), uiText, hooksText).length >= 1, "a section that always removes first is refused");
   assert.deepEqual(oldUninstallerProblems("", "", ""), ["the remove-first section is not in the template"]);
-  // The smoke check on the runner (the plan's wording): 0.1.1 installed with its Run value, 0.1.2 through the window with the
+  // The smoke check on the runner: 0.1.1 installed with its Run value, 0.1.2 through the window with the
   // page's default and then with the other choice, the value unchanged both times; and the downgrade, and the same version
-  // as the control that still removes it (Task 9e: and now ends Setup, so nothing is installed afterwards).
+  // as the control that still removes it (and now ends Setup, so nothing is installed afterwards).
   const check = checkBody("interactive_upgrade_keeps_start_with_windows");
   assert.match(check, /foreach \(\$uninstallFirst in @\(\$false, \$true\)\)/);
   assert.match(check, /Invoke-WindowOver \$Installer \$Upgrade \$uninstallFirst/);
@@ -1413,14 +1413,14 @@ test("interactive_upgrade_keeps_start_with_windows", () => {
   assert.match(kept, /Assert-Unchanged \$r\.Others\[\$path\]/);
 });
 
-// The numbered list at the template's top names each change, and the two of Task 4b are in it.
+// The numbered list at the template's top names each change, and the two that keep "start with Windows" are in it.
 test("the_template_lists_its_numbered_changes_including_the_reinstall_page_two", () => {
   const header = template().split("\nUnicode true")[0];
   const numbers = [...header.matchAll(/^; {1,3}(\d+)\. /gm)].map((m) => Number(m[1]));
   assert.ok(numbers.length >= 13, `found ${numbers.length} numbered changes`);
   assert.deepEqual(numbers, numbers.map((_, i) => i + 1), "numbered in order, none missing");
   const item = (n) => header.match(new RegExp(`^; {1,3}${n}\\. ([\\s\\S]*?)(?=\\n; {1,3}\\d+\\. |(?![\\s\\S]))`, "m"))?.[1].replace(/\n;\s+/g, " ") ?? "";
-  // Task 9e: item 11 is the one screen (the reinstall page it replaced is named), 12 the remove-first path, 13 the plugin folder
+  // Item 11 is the one screen (the reinstall page it replaced is named), 12 the remove-first path, 13 the plugin folder
   // and the band picture.
   assert.match(item(11), /one custom page/i);
   assert.match(item(11), /reinstall/i);
@@ -1439,7 +1439,7 @@ test("the_template_lists_its_numbered_changes_including_the_reinstall_page_two",
   assert.ok(lines.some((line) => /^\s*; \/UPDATE for an update that removes first/.test(line)), "the /UPDATE line is marked where it is made");
 });
 
-// Task 1 re-check new 6: the uninstall-first upgrade must show that the old uninstaller really ran: an opened copy planted
+// The uninstall-first upgrade must show that the old uninstaller really ran: an opened copy planted
 // in open\ is gone afterwards (only the uninstaller cleans it).
 test("the_uninstall_first_upgrade_proves_the_old_uninstaller_ran", () => {
   const check = checkBody("files_added_after_install_survive_upgrade_and_uninstall");
@@ -1448,7 +1448,7 @@ test("the_uninstall_first_upgrade_proves_the_old_uninstaller_ran", () => {
   assert.match(first, /the old uninstaller did not run \(the opened copy planted in open\\ is still there\)/);
 });
 
-// Plan 5, Task 4: the installer job also builds the same commit as two candidate versions (never published, after the tested
+// The installer job also builds the same commit as two candidate versions (never published, after the tested
 // installer is kept) and runs the two-version checks on them.
 test("build_installer_builds_two_candidate_versions_and_runs_the_upgrade_checks", () => {
   const text = read(BUILD);
@@ -1475,7 +1475,7 @@ test("build_installer_builds_two_candidate_versions_and_runs_the_upgrade_checks"
   assert.ok(clear > 0 && clear < mainBuild, "the bundle folder is cleared before the build");
 });
 
-// Plan 5, Task 3: the open-source licence texts inside the installer. `scripts/licences.test.mjs` tests the file and how it is
+// The open-source licence texts inside the installer. `scripts/licences.test.mjs` tests the file and how it is
 // made; this is the check on the runner that the installed copy is that file.
 test("installed_copy_has_the_notices_file", () => {
   const script = read(SMOKE);
@@ -1492,7 +1492,7 @@ test("installed_copy_has_the_notices_file", () => {
   assert.match(compare, /Petalock: third-party notices/);
   assert.match(compare, /End of third-party notices: /);
   assert.match(compare, /is not there, so the installed copy has nothing to be compared with/);
-  // Fix round, finding 1: an upgrade over a notices file that has become a hard link or a symbolic link to a file outside the
+  // An upgrade over a notices file that has become a hard link or a symbolic link to a file outside the
   // install folder is refused, and that file is left as it was (its SHA-256 before and after).
   for (const kind of ["HardLink", "SymbolicLink"]) {
     assert.match(check, new RegExp(`New-Item -ItemType ${kind} -Path \\$installed -Target \\$outside`), `${kind} case`);
@@ -1516,7 +1516,7 @@ test("installed_copy_has_the_notices_file", () => {
   assert.deepEqual(Object.values(resources), ["THIRD-PARTY-NOTICES.txt"]);
 });
 
-// Fix round, finding 14: the notices file is required before the first real operation, whenever its check is selected. A
+// The notices file is required before the first real operation, whenever its check is selected. A
 // dynamic test would have to start the real checks (which reset the person's own Petalock folders on a PC), so this reads the
 // order in the script; the -DryRun test above still proves a dry run needs no -Notices.
 test("a_run_that_selects_the_notices_check_without_a_notices_file_is_refused_before_it_changes_anything", () => {
@@ -1567,9 +1567,9 @@ test("the smoke script's comparisons fire on a wrong result and on no change at 
   // The installed notices against the build's: the same file passes, and every wrong copy and every unusable build file fails.
   assert.match(out, /selftest: ok: an installed notices file that is the build's passes/);
   assert.match(out, /selftest: ok: a changed, cut, absent or empty installed copy fails, and so does a build file that is empty, cut or missing/);
-  // The status line's texts (second fix round): words with an outcome pass; a window handle, nothing read and no outcome fail.
+  // The status line's texts: words with an outcome pass; a window handle, nothing read and no outcome fail.
   assert.match(out, /selftest: ok: the status line check passes words with an outcome, and fails a handle, nothing read and no outcome/);
-  // Task 13f (amended): who may write the standard folder, and the console line of a refusal.
+  // Who may write the standard folder, and the console line of a refusal.
   assert.match(out, /selftest: ok: a write right given to anyone else is found, and the owner's, SYSTEM's and Administrators' are not/);
   assert.match(out, /selftest: ok: a console line check passes exactly the line it should, and fails nothing said, other words and extra text/);
   assert.match(out, /selftest: ok: file fingerprints see a shortcut that is changed, added or gone, and not one that is the same/);
@@ -1577,7 +1577,7 @@ test("the smoke script's comparisons fire on a wrong result and on no change at 
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Plan 5, Task 9e: the one screen. The smoke checks that drive it run only on the runner; these read their bodies.
+// The one screen. The smoke checks that drive it run only on the runner; these read their bodies.
 // ---------------------------------------------------------------------------------------------------------------------
 
 test("quick_install_default_folder_and_receipt", () => {
@@ -1599,7 +1599,7 @@ test("quick_install_default_folder_and_receipt", () => {
   assert.notEqual("Petalock is installed for this Windows account", "Install Petalock for this Windows account");
 });
 
-// Plan 5, Task 13f (amended): the page has no folder choice. The window is read for what it shows (a reader that saw no page fails),
+// The page has no folder choice. The window is read for what it shows (a reader that saw no page fails),
 // and the install goes to the standard folder and nowhere else.
 test("the_page_offers_no_folder_choice", () => {
   const check = checkBody("the_page_offers_no_folder_choice");
@@ -1620,7 +1620,7 @@ test("install_goes_only_to_its_standard_folder", () => {
   assert.match(check, /Install-Good ''/);
   assert.match(check, /same-version repair/);
   assert.match(check, /Assert-OneInstallation \$DefaultDir \$want/);
-  // (Finding 12: parenthesised; the unparenthesised form is a fourth element, a lone backslash. folder_17 evaluates the list.)
+  // (Parenthesised; the unparenthesised form is a fourth element, a lone backslash. folder_17 evaluates the list.)
   assert.match(check, /@\(\$DefaultDir, \$DefaultDir\.ToUpperInvariant\(\), \(\$DefaultDir \+ '\\'\)\)/);
   assert.match(check, /foreach \(\$flag in @\('\/S', '\/P'\)\)/);
   assert.match(check, /Install-Captured \$Installer @\(\$flag, "\/D=\$destination"\)/);
@@ -1629,7 +1629,7 @@ test("install_goes_only_to_its_standard_folder", () => {
   assert.match(check, /Get-PlacesSnapshot/);
   // The snapshot is proved able to see (it must hold entries), and the comparison counts what it found.
   assert.match(check, /\$placesBefore\.Count -lt 50\) \{ throw/);
-  // Review finding 7: the old placeholder's spelling is a folder like any other: refused, exit 2, nothing changed (not "the standard folder").
+  // The old placeholder's spelling is a folder like any other: refused, exit 2, nothing changed (not "the standard folder").
   assert.match(check, /@\(\$other, 'placeholder\\Petalock'\)/);
   assert.ok(!/placeholder\\Petalock'\)\s*\n\s*if \(\$code -ne 0\)/.test(check), "no success is expected for it");
 });
@@ -1694,7 +1694,7 @@ test("a_refused_registration_keeps_everything_but_the_files_this_attempt_wrote",
 
 test("quick_install_folder_from_d", () => {
   const check = checkBody("quick_install_folder_from_d");
-  // Task 13f (amended): /D naming the standard folder installs through the window as always; /D naming another folder shows the
+  // /D naming the standard folder installs through the window as always; /D naming another folder shows the
   // fixed refusal with Close, ends with exit code 2 and makes nothing.
   assert.match(check, /Start-Tracked \$Installer @\("\/D=\$DefaultDir"\)/);
   assert.match(check, /Start-Tracked \$Installer @\("\/D=\$other"\)/);
@@ -1736,7 +1736,7 @@ test("the running check works through the window: its words, Retry and Cancel on
   assert.match(body, /\[SmokeDlg\]::Press\(\$box\.Handle, \[SmokeDlg\]::Item\(\$box\.Handle, 1\)\)/, "Retry is the window's own default button");
 });
 
-// Task 9e review fix round: the checks' bodies (their findings are pinned further in installer-fix-round.test.mjs).
+// The checks' bodies (the rules they follow are pinned further in installer-fix-round.test.mjs).
 test("a_write_that_is_denied_is_a_failure_not_a_receipt", () => {
   const check = checkBody("a_write_that_is_denied_is_a_failure_not_a_receipt");
   assert.match(check, /Set-Deny \$exe 'W'/);
@@ -1766,7 +1766,7 @@ test("keyboard_tab_order_and_default_buttons_on_the_real_dialog", () => {
   const check = checkBody("keyboard_tab_order_and_default_buttons_on_the_real_dialog");
   assert.match(check, /Send-Key \$d 0x09/);
   assert.match(check, /Send-Key \$d 0x0D/);
-  // Task 13f (amended): a new install tabs Licence, Install, Cancel, and never stops on Options or Browse.
+  // A new install tabs Licence, Install, Cancel, and never stops on Options or Browse.
   assert.match(check, /@\('Licence \(MIT\)', 'Install', 'Cancel'\)/);
   assert.match(check, /foreach \(\$gone in @\('Options', 'Browse'\)\)/);
   assert.match(check, /\$p\.WaitForExit\(60000\)/);

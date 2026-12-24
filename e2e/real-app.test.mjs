@@ -104,7 +104,7 @@ test("shipped_grants_and_config_allow_only_the_listed_commands", { skip: SKIP, t
   const conf = readJson(DESKTOP, "tauri.conf.json");
   assert.deepEqual(Object.keys(conf).sort(), ["app", "build", "bundle", "identifier", "mainBinaryName", "productName"]);
   assert.equal(conf.mainBinaryName, "petalock", "the program name the scripts' PROGRAM expects");
-  // The installer's bundle (Plan 5, Task 1): the NSIS installer for the current user, from this folder's template and hooks.
+  // The installer's bundle: the NSIS installer for the current user, from this folder's template and hooks.
   assert.deepEqual(conf.bundle, {
     active: true,
     targets: ["nsis"],

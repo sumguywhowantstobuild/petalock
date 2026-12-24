@@ -1,4 +1,4 @@
-// Task 12's screens: a key's details (3c, 3d), a note's text (3g), the empty vault and the empty folder (3e), the new-key
+// Tests of these screens: a key's details (3c, 3d), a note's text (3g), the empty vault and the empty folder (3e), the new-key
 // and new-note forms (7a, 7b), and a key copied from a search (4b). Revealing a key is the one way its value reaches the
 // page; a lock or another item takes it away.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -629,7 +629,7 @@ function dropOnto(box: HTMLElement, text: string): boolean {
   return fireEvent.drop(box, { dataTransfer: { getData: () => text } });
 }
 
-// A paste or a drop with a line break inside the value is no longer stopped in the new-key form (Task 10a: `MultiLineValue.test.tsx`
+// A paste or a drop with a line break inside the value is no longer stopped in the new-key form (`MultiLineValue.test.tsx`
 // keeps it exactly as given); the save box's one-line box still stops it (`SaveBox.test.tsx`).
 
 test("a_value_with_no_line_break_still_pastes_into_the_one_line_box", async () => {

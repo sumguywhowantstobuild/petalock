@@ -1,4 +1,4 @@
-// Task 2's carried item R2: a finishing job moves focus only when its own card had it. Two jobs can run side by side (a batch in one vault and
+// A finishing job moves focus only when its own card had it. Two jobs can run side by side (a batch in one vault and
 // a copy in another), and one ending must not take focus out of the other's Cancel.
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";

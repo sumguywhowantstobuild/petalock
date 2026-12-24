@@ -26,7 +26,7 @@ import { typeWord } from "./FileActions";
 import { folderChoices, NO_FOLDER } from "./forms/shared";
 import type { FolderEntry } from "./SideMenu";
 
-// Many files in (Plan 4B Task 10), as drawn in 9a to 9e: one panel from the picked list to the end. The page holds names and sizes (the paths
+// Many files in, as drawn in 9a to 9e: one panel from the picked list to the end. The page holds names and sizes (the paths
 // stay in Rust) and the choice they wait under; what is sent is the choice, a number to leave a file out, and where the batch goes.
 
 /** 9b's line about the laptop, as drawn. */

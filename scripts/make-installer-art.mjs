@@ -1,8 +1,8 @@
-// Draws the band at the top of the installer's one screen (Plan 5, Task 9e, design D, "Plain terms") and writes
+// Draws the band at the top of the installer's one screen (design D, "Plain terms") and writes
 // crates/petalock-desktop/windows/band.bmp, a 952 x 104 bitmap (twice the 476 x 52 the window shows, so the installer scales
 // it down sharply at 100, 125, 150 and 200 %).
 //
-//   node scripts/make-installer-art.mjs            writes the files (band.bmp and, from Task 9h, sidebar.bmp)
+//   node scripts/make-installer-art.mjs            writes the files (band.bmp and sidebar.bmp)
 //   node scripts/make-installer-art.mjs --check    exits 1 when a file differs from what the script draws
 //
 // What it draws, in the design's own units (476 x 52): Petalock's mark (the two crossing lines, 22 px), the engraved logo whole
@@ -163,7 +163,7 @@ export function problem(bytes, wanted = bmp()) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// The sidebar of the uninstaller's finish page (Plan 5, Task 9h). NSIS's stock page shows a blue "computer" picture there. This one
+// The sidebar of the uninstaller's finish page. NSIS's stock page shows a blue "computer" picture there. This one
 // is 164 x 314 design pixels at twice the size (328 x 628): the page stretches it to its control, whose size follows the window's
 // scale. The same engraved artwork as the band: the logo whole, then its twenty-six ribbons unrolled and running down the page,
 // fading in under the logo and off the bottom edge, slate blue on white.

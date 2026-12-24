@@ -336,7 +336,7 @@ test("recover with no journal says nothing to recover and changes nothing, even 
   }));
 
 test("program_name_is_the_built_exe: the scripts look for the program file the build makes", () => {
-  // Plan 5 Task 0c's review: the running-app check was proved only on a copy of Node given the old name. The name it
+  // The running-app check was once proved only on a copy of Node given the old name. The name it
   // looks for is the one Cargo builds (`[[bin]]`) and Tauri bundles (`mainBinaryName`).
   const cargo = readFileSync(new URL("../crates/petalock-desktop/Cargo.toml", import.meta.url), "utf8");
   const bin = /\[\[bin\]\]\s*\nname = "([^"]+)"/.exec(cargo);

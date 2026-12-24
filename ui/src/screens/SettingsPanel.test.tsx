@@ -1,4 +1,4 @@
-// Task 20's screens: Settings (31a, 31b), opened from the side menu and saved at once, Start with Windows, the theme it chooses, and the
+// Tests of these screens: Settings (31a, 31b), opened from the side menu and saved at once, Start with Windows, the theme it chooses, and the
 // recovery key's words that follow the capture setting.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -327,7 +327,7 @@ test("escape_and_cancel_wait_for_a_shortcut_already_sent", async () => {
     expect(commands("set_settings")).toHaveLength(1);
   });
   // Sent: the shell has it, so it cannot be called back from here. The wait goes on until the answer, and Cancel says it is off
-  // (to a screen reader too) rather than doing nothing when pressed (Task 21).
+  // (to a screen reader too) rather than doing nothing when pressed.
   const cancel = await screen.findByRole("button", { name: "Cancel" });
   await vi.waitFor(() => {
     expect(cancel.getAttribute("aria-disabled")).toBe("true");
@@ -584,7 +584,7 @@ test("a_read_only_vault_can_open_settings_and_change_them", async () => {
 
 test("says_which_vault", async () => {
   const { panel, container } = await opened();
-  // Most settings are for the app, so the panel says so; the open vault has one section of its own, "This vault" (Back up, from 4B).
+  // Most settings are for the app, so the panel says so; the open vault has one section of its own, "This vault" (Back up).
   expect(within(panel).getByText("For every vault on this PC.")).toBeTruthy();
   expect(within(panel).queryByRole("heading", { name: "My vault" })).toBeNull();
   // The sections as drawn, in order.
@@ -720,17 +720,17 @@ test("a_read_only_vault_with_older_copies_offers_them_too", async () => {
 
 test("settings_lists_only_the_built_rows_in_order", async () => {
   const { panel } = await opened();
-  // Back up came with 4B's Task 3 (`BackupFlow.test.tsx`), Test a backup with Task 4 (`TestBackup.test.tsx`), Restore a backup with Task 5
-  // (`RestoreFlow.test.tsx`), Older copies with Task 8 (`OlderCopies.test.tsx`, hidden here while none are kept), Open a backup with Task 7
-  // (`OpenBackup.test.tsx`), Change password with 4C's Task 3 (`ChangePassword.test.tsx`), New recovery key with Task 5 (`NewRecoveryKey.test.tsx`) and Export
-  // with 4D's Task 2 (`ExportFlow.test.tsx`); the rest of the vault's rows wait for their own plans.
+  // Back up (`BackupFlow.test.tsx`), Test a backup (`TestBackup.test.tsx`), Restore a backup
+  // (`RestoreFlow.test.tsx`), Older copies (`OlderCopies.test.tsx`, hidden here while none are kept), Open a backup
+  // (`OpenBackup.test.tsx`), Change password (`ChangePassword.test.tsx`), New recovery key (`NewRecoveryKey.test.tsx`) and Export
+  // (`ExportFlow.test.tsx`) have tests of their own; the rest of the vault's rows wait for later work.
   for (const name of [
     /older copies/i,
   ]) {
     expect(within(panel).queryByRole("button", { name }), String(name)).toBeNull();
     expect(within(panel).queryByRole("link", { name }), String(name)).toBeNull();
   }
-  // Only the controls of this plan's settings are in the panel.
+  // Only the controls of the settings built so far are in the panel.
   expect(within(panel).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
     "Close panel",
     "Light",
@@ -744,7 +744,7 @@ test("settings_lists_only_the_built_rows_in_order", async () => {
     "Export",
     "Change password",
     "New recovery key",
-    // 31a's Help, from task 36 (`Help.test.tsx`).
+    // 31a's Help (`Help.test.tsx`).
     "Help",
   ]);
 });

@@ -1,4 +1,4 @@
-// Task 36, Get help: the Help link of the empty vault (21g), Help in Settings (31a), and what the empty vault says to do first. Help asks the shell to
+// Get help: the Help link of the empty vault (21g), Help in Settings (31a), and what the empty vault says to do first. Help asks the shell to
 // open its own fixed address (`open_help`, an empty body): the page never holds, builds or sends an address, so a test can only count the asks and read
 // what each one carried.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -124,7 +124,7 @@ test("help_is_there_in_a_vault_opened_from_a_backup_too", async () => {
   });
 });
 
-// Review Focus 5, the page's half: from both entry points the page sends the one body, `{}`, once for each press.
+// The page's half: from both entry points the page sends the one body, `{}`, once for each press.
 test("help_asks_the_shell_the_same_way_from_both_entry_points", async () => {
   await unlocked([{ id: 7, name: "My vault", items: [] }]);
   fireEvent.click(within(emptyCard()).getByRole("button", { name: "Help" }));
@@ -176,7 +176,7 @@ test("help_screens_have_no_axe_violations", async () => {
   expect(within(panel).getByRole("button", { name: "Help" }).hasAttribute("style")).toBe(false);
 });
 
-// ---- Fix round: what a failed Help says, and to whom ----
+// ---- What a failed Help says, and to whom ----
 
 interface HeldAsk {
   resolve: (answer: unknown) => void;

@@ -3,7 +3,7 @@ import { chooseAnotherFolder, confirmAddFolder, leaveAddFolder, type AddFolder }
 import { CloudQuestion } from "./CloudQuestion";
 
 /**
- * The cloud question of Add existing vault folder, begun from the vault menu (18c, Task 7): the first screens' own question, over the window, when the folder the person
+ * The cloud question of Add existing vault folder, begun from the vault menu (18c): the first screens' own question, over the window, when the folder the person
  * picked is one a cloud service syncs. Nothing was added; Continue anyway sends the token it was given, Choose another opens the picker again, and Cancel leaves the window
  * as it was. Every other end of the add (a closed picker, a refusal, the folder added) is the store's and has no screen of its own.
  */

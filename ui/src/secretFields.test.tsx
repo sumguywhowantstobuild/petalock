@@ -1,7 +1,7 @@
 // Every field where a password or a recovery key is typed turns spellcheck, autocorrect and auto-capitalisation off and says what it is for
 // (`autocomplete`: "off" for a recovery key or a box that takes either, "current-password" or "new-password" for a password). One parameterised test
 // reaches each of them through the real App, as a person would, and fails for a listed screen that draws no field. A second reads the sources, so a
-// field in a file nobody listed fails too. Each later task that adds a field adds its screen to the list here.
+// field in a file nobody listed fails too. A change that adds a field adds its screen to the list here.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";

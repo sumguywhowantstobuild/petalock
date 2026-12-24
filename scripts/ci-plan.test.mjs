@@ -1,4 +1,4 @@
-// CI speed plan, Task 3: the CI plan (scripts/ci-plan.mjs), which decides whether a pull request to main needs the heavy jobs
+// The CI plan (scripts/ci-plan.mjs), which decides whether a pull request to main needs the heavy jobs
 // (the Rust job, the end-to-end job, the installer). It says "light" only when every changed file is on a short list of files no
 // heavy job reads; anything it does not understand is heavy.
 //
@@ -35,7 +35,7 @@ test("the_inert_list_is_exact_names_and_three_folders", () => {
   assert.equal(new Set(INERT.files).size, INERT.files.length, "a name is listed twice");
   for (const name of ["README.md", "SECURITY.md", "ARCHITECTURE.md", "CHANGELOG.md", "CONTRIBUTING.md", "RELEASING.md"]) assert.ok(INERT.files.includes(name), `${name} is inert`);
   for (const name of [".github/workflows/site.yml", ".github/workflows/release.yml"]) assert.ok(INERT.files.includes(name), `${name} is inert`);
-  // the site's scripts, by exact name (plan review M5): no pattern such as scripts/site-*.mjs
+  // the site's scripts, by exact name: no pattern such as scripts/site-*.mjs
   const siteScripts = INERT.files.filter((name) => name.startsWith("scripts/"));
   assert.deepEqual(siteScripts.sort(), ["scripts/site-browser.mjs", "scripts/site-build.mjs", "scripts/site-picture.mjs", "scripts/site-verify.mjs", "scripts/site.test.mjs"]);
   for (const name of INERT.files) {

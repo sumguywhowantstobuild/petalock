@@ -116,7 +116,7 @@ export function RemoveVaultBox({
 }
 
 /**
- * The box an unavailable vault's row of the vault menu opens, in the menu's place (30b's words, the session's box): it says the folder or drive isn't there and offers Cancel,
+ * The box an unavailable vault's row of the vault menu opens, in the menu's place (30b's words; the box itself is not from the design): it says the folder or drive isn't there and offers Cancel,
  * Remove from list (which `onRemove` turns into 18g in the same place) and Try again, where focus starts. Try again reads the list again: back, it closes the box and opens the
  * vault's unlock step; still unavailable, it says so in a status line and the box stays; the row gone, the box closes; a list that can't be read is said in words.
  */

@@ -40,7 +40,7 @@ beforeEach(() => {
   shell = installFakeShell(invoke, listen, [{ id: 7, name: "My vault", items: sampleItems() }]);
 });
 
-/** A row of the vault list as the shell gave it (Task 9): the list's identity and the vault's ID. */
+/** A row of the vault list as the shell gave it: the list's identity and the vault's ID. */
 const ref = (id: number) => ({ list: shell.listIdentity(), id });
 
 /** Starts the store and opens vault 7: its session and generation. */
@@ -443,7 +443,7 @@ test("first_close_notice_sets_and_clears_5b_and_is_never_asked_for_at_launch", a
   expect(debugState().notices.firstClose).toBe(false);
 });
 
-// ---- The save box's choices (Plan 4C Task 10) ----
+// ---- The save box's choices ----
 
 /** A session's record with only what `saveChoices` reads. */
 function open(vaultId: number, name: string, options: { readOnly?: boolean; session?: number } = {}): SessionData {

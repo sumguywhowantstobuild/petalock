@@ -1,6 +1,6 @@
 // jsdom draws nothing, so where a message sits and how its words sit in it are read from the style sheet (found on the real window
-// in Plan 4A's by-eye check: "Saved" sat off-centre in its box, and a message moved with the item panel, so it landed in a different
-// place after each save or delete; Ariel chose one fixed place, the bottom centre of the window).
+// by eye: "Saved" sat off-centre in its box, and a message moved with the item panel, so it landed in a different
+// place after each save or delete; it has one fixed place, the bottom centre of the window).
 import { expect, test } from "vitest";
 import { readBeside } from "../testing/files";
 

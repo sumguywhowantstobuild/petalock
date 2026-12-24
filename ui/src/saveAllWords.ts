@@ -1,4 +1,4 @@
-// The words of saving all of a folder's files (Plan 4B Task 11), in one place, since the panel, the card that keeps the summary when the person has
+// The words of saving all of a folder's files, in one place, since the panel, the card that keeps the summary when the person has
 // gone from the panel, and the spoken line for an end nobody was looking at all say them. Plain functions of what the shell answered.
 import { filesWords } from "./addFilesWords";
 import type { Renamed, SaveAllView, SavedFile, ShellRefusal } from "./api";

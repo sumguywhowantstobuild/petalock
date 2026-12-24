@@ -1,4 +1,4 @@
-// Plan 4B Task 11's screens: Save all files (N) in a folder's menu, Windows' folder picker (the shell's, so never seen here), one bar for the batch
+// Tests of these screens: Save all files (N) in a folder's menu, Windows' folder picker (the shell's, so never seen here), one bar for the batch
 // with a Stop, and the end (saved, renamed, damaged, gone, stopped) with the warning that the copies aren't encrypted. The pretend shell holds the
 // destination, the plan and the summary's handle; the page sees names, sizes and tokens, never a path.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -617,7 +617,7 @@ test("damaged_file_is_named_and_points_to_a_backup", async () => {
   const ended = await screen.findByRole("complementary", { name: "3 of 4 files saved" });
   const alert = within(ended).getByRole("alert");
   expect(alert.textContent).toBe(`${RECORDING.name} is damaged, so it wasn't saved. A backup may have a good copy.`);
-  // The way to the backup is the button beside the sentence (Task 7); Show in Explorer and Done stay.
+  // The way to the backup is the button beside the sentence; Show in Explorer and Done stay.
   expect(within(ended).getByRole("button", { name: "Open a backup" })).toBeTruthy();
   expect(within(ended).getByRole("button", { name: "Show in Explorer" })).toBeTruthy();
   expect(within(ended).getByRole("button", { name: "Done" })).toBeTruthy();

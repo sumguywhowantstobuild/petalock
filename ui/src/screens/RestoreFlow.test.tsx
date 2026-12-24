@@ -1,4 +1,4 @@
-// Plan 4B Task 5's screens: restore a backup (24a to 24e), full-screen and app-level, from Settings and from the lock screen. Every case runs through the
+// Tests of these screens: restore a backup (24a to 24e), full-screen and app-level, from Settings and from the lock screen. Every case runs through the
 // real App against the pretend shell. The picked backup's path and the typed credential stay in the shell: the page holds the file's name and size, a
 // choice, and the text only until it is sent.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -462,8 +462,8 @@ test("a_refusal_that_comes_after_the_job_began_and_one_that_comes_before_are_bot
   expect(onScreen(WRONG_DRIVE)).toBeTruthy();
 });
 
-// Plan 4C Task 12: Close anyway at the close question ends a waiting restore too (spec 7.4), so 24d no longer says "only Windows". An idle lock does
-// not end it, and the words do not say it does. These are Ariel's words, pinned beside the copy the other tests use.
+// Close anyway at the close question ends a waiting restore too (spec 7.4), so 24d no longer says "only Windows". An idle lock does
+// not end it, and the words do not say it does. These words are pinned beside the copy the other tests use.
 test("twenty_four_d_says_what_cancels_it", async () => {
   await onTheLockScreen();
   await restoreFromTheLockScreen();
@@ -610,7 +610,7 @@ test("each_restore_refusal_shows_its_design_message", async () => {
   await within(screen.getByRole("main")).findByText(TOO_MANY);
   expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
   expect(screen.queryByRole("button", { name: "OK" })).toBeNull();
-  // The design's Older copies button is beside Cancel (Task 8): the copy is made and waits, so there is nothing to go back to but Cancel.
+  // The design's Older copies button is beside Cancel: the copy is made and waits, so there is nothing to go back to but Cancel.
   expect(screen.getByRole("button", { name: "Older copies" })).toBeTruthy();
   press("Cancel");
   await screen.findByLabelText(/^Password for /);
@@ -1120,7 +1120,7 @@ test("the_first_step_cancel_lets_the_file_go", async () => {
   expect(shell.restorePicks()).toEqual([]);
 });
 
-// Plan 4C Task 11: the check at 24a is a job the shell tells the page of (`restore_check`, under the request the page sent), and Cancel stops it.
+// The check at 24a is a job the shell tells the page of (`restore_check`, under the request the page sent), and Cancel stops it.
 test("cancel_at_24a_stops_the_running_check_by_its_request", async () => {
   await onTheLockScreen();
   await restoreFromTheLockScreen();

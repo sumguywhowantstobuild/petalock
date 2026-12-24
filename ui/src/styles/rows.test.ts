@@ -13,7 +13,7 @@ function declarationsFor(selector: string): string {
 }
 
 test("a_rows_tile_draws_its_icon_in_the_tiles_colour", () => {
-  // Found at stage 7: the tile's icon took the drawing's default stroke, the vault's green, on every kind.
+  // Found on the real window: the tile's icon took the drawing's default stroke, the vault's green, on every kind.
   expect(declarationsFor(".ktile")).toMatch(/color: color-mix\(in srgb, rgb\(var\(--tc\)\) var\(--icon-mix\), var\(--ink\)\)/);
   expect(declarationsFor(".ktile .ki")).toMatch(/stroke: currentColor/);
 });

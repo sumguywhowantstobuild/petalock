@@ -90,7 +90,7 @@ test("lock_screen_shows_the_app_mark_small", async () => {
   const mark = name?.querySelector("svg.appmark");
   expect(mark?.getAttribute("aria-hidden")).toBe("true");
   expect(mark?.querySelector("path")?.getAttribute("d")).toBe(appMark);
-  // ...and Petalock's engraved logo large behind it (Plan 5 Task 9b), the same for every vault.
+  // ...and Petalock's engraved logo large behind it, the same for every vault.
   expect(drawnIn(field)).toBe(logo);
   expect(field?.querySelectorAll("svg.appmark")).toHaveLength(1);
 });
@@ -200,7 +200,7 @@ test("a_vault_that_is_not_there_cannot_be_chosen", async () => {
     { id: 7, name: "My vault", items: sampleItems() },
     { id: 8, name: "Old laptop", available: false },
   ]);
-  // Not a radio at all (Task 9, 30b): its row says so in 30b's words, and has Try again and Remove from list.
+  // Not a radio at all: its row says so in 30b's words, and has Try again and Remove from list.
   expect(screen.queryByRole("radio", { name: /Old laptop/ })).toBeNull();
   expect(screen.getByText("Unavailable: its folder or drive isn't there")).toBeTruthy();
   expect(screen.queryByText("Not available")).toBeNull();
@@ -370,8 +370,8 @@ test("forgot_password_link_opens_28a", async () => {
     { id: 7, name: "My vault", items: sampleItems() },
     { id: 8, name: "Home", items: sampleItems() },
   ]);
-  // Nothing on the lock screen leads to a screen a later plan builds: no generator. Forgot password? (Task 28) sits beside Unlock; Restore a backup (4B's Task 5), Add existing
-  // vault folder (Task 9) and Open a backup (Task 7) are the links under the form; the rest are the vaults, the password and Unlock.
+  // Nothing on the lock screen leads to a screen that isn't there: no generator. Forgot password? sits beside Unlock; Restore a backup, Add existing
+  // vault folder and Open a backup are the links under the form; the rest are the vaults, the password and Unlock.
   for (const words of [/generate/i]) {
     expect(screen.queryByText(words)).toBeNull();
   }
@@ -403,7 +403,7 @@ test("forgot_password_is_not_offered_while_a_copy_waits_for_its_vault", async ()
 });
 
 test("the_save_steps_vaults_are_a_group_named_vault_on_screen", async () => {
-  // 8b draws a "Vault" label over the choice of vault, as the in-window save box has (4C Task 13b): on the save step the group's name shows, in the field labels'
+  // 8b draws a "Vault" label over the choice of vault, as the in-window save box has: on the save step the group's name shows, in the field labels'
   // look; on the plain lock screen it is still there for a screen reader, and not shown.
   shell = installFakeShell(invoke, listen, [
     { id: 7, name: "My vault", items: sampleItems() },

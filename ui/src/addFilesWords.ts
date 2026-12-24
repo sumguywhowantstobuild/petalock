@@ -1,4 +1,4 @@
-// The words of many files in (Plan 4B Task 10: 9a, 9b, 9c, 9e), in one place, since the panel, the card that keeps the summary when the person
+// The words of many files in (9a, 9b, 9c, 9e), in one place, since the panel, the card that keeps the summary when the person
 // moves on, and the message after a clean batch that finished out of sight all say them. Plain functions of numbers and the page's own words.
 import { formatBytes } from "./format";
 import type { AddFilesView, AddInto, PickedFile, ShellRefusal } from "./api";

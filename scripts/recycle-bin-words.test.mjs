@@ -1,4 +1,4 @@
-// Plan 5, Task 13k: "empty the Recycle Bin" wipes everything in the bin, not just the file Petalock warned about, so the
+// "empty the Recycle Bin" wipes everything in the bin, not just the file Petalock warned about, so the
 // advice names only that file, as the guide's uninstall section already does. This test pins the new document lines and
 // reads the app's source, the guide, SECURITY.md, the README and the site's templates for the old advice. The dated design
 // notes keep it (history). The built site is checked in site.test.mjs, in both of its states.
@@ -56,7 +56,7 @@ test("no_document_or_screen_says_to_empty_the_recycle_bin", () => {
   ];
   // the scan read the app's source and every page template, not an empty list
   assert.ok(files.filter((f) => f.startsWith("ui/src/")).length >= 50, "the app's source was found");
-  // (four page templates since the start page was removed, Plan 5 Task 13y)
+  // (four page templates since the start page was removed)
   assert.ok(files.filter((f) => f.startsWith("site/")).length >= 4, "the site's page templates were found");
   const found = files.flatMap((f) => emptyBinAdvice(read(f)).map((hit) => `${f}: ${hit}`));
   assert.deepEqual(found, []);

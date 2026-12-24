@@ -1,4 +1,4 @@
-// sign_in_in_six_keys_or_clicks (PRD, "Sign-in in few clicks"; design task 2): from the unlocked vault's list, pick the
+// sign_in_in_six_keys_or_clicks (PRD, "Sign-in in few clicks"): from the unlocked vault's list, pick the
 // login, open its site, copy the username and copy the password, counting every key and click a person would make; at most
 // six. Each copy is checked on the clipboard. Opening the site hands a made-up address (a reserved .example name, which
 // never resolves) to the PC's browser. The clipboard and the browser are this PC's: the measured steps run on CI, and on a

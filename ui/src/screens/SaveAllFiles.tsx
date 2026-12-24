@@ -12,7 +12,7 @@ import { closeSaveAll, confirmSaveAll, leaveSaveAllQuestion, showSavedFolder, st
 import { nowGoing } from "./AddFiles";
 import { CloudCopyQuestion, typeWord } from "./FileActions";
 
-// Save all of a folder's files (Plan 4B Task 11), as drawn in Saving, Done, SameName, Damaged and Stopped: one panel from the bar to the summary.
+// Save all of a folder's files, as drawn in Saving, Done, SameName, Damaged and Stopped: one panel from the bar to the summary.
 // The page holds names, sizes and tokens (the folder the files go to stays in Rust; `folder_shown` is only text to say), and what it sends back is
 // the folder's id, the plan's choice and the summary's handle.
 
@@ -39,7 +39,7 @@ function SaveAllSummary({ view, rows, alert }: { view: SaveAllView; rows: boolea
           {`${name} is damaged, so it wasn't saved. A backup may have a good copy.`}
         </p>
       ))}
-      {/* One way to the backup for the damaged files (Task 7): a backup may hold a good copy of each. */}
+      {/* One way to the backup for the damaged files: a backup may hold a good copy of each. */}
       {view.damaged.length === 0 ? null : (
         <div className="fact">
           <Button

@@ -33,7 +33,7 @@ test("move_to_trash_and_the_trash_answers_are_rows_of_a_card", () => {
 });
 
 test("a_picked_choice_is_a_filled_pill_with_an_edge_not_an_accent_ring", () => {
-  // Found at stage 7: the picked choice had a 2px ring in the accent, which reads as keyboard focus. Drawn as a filled pill;
+  // Found on the real window: the picked choice had a 2px ring in the accent, which reads as keyboard focus. Drawn as a filled pill;
   // its thin edge in the quiet text colour keeps the 3 to 1 a state needs against the bar (tokens.contrast.test.ts).
   const picked = declarationsFor(COMPONENTS, '.seg[aria-pressed="true"]');
   expect(picked).toMatch(/background: var\(--card\)/);

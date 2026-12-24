@@ -1,4 +1,4 @@
-// The words for a vault of the list that the vault menu and the vault strip say, beside its name (Plan 4C Task 6). The page's own: the design draws no screen for them.
+// The words for a vault of the list that the vault menu and the vault strip say, beside its name. The page's own: the design draws no screen for them.
 import type { VaultEntry } from "./api";
 
 /** What an open vault says under its name in the vault menu (18a's words). */
@@ -13,10 +13,10 @@ export const NOT_AVAILABLE = "Not available";
 /** What an unavailable vault says under its name on the lock screen (30b's words). */
 export const UNAVAILABLE_LINE = "Unavailable: its folder or drive isn't there";
 
-/** What Try again says when the folder or drive is still not there. The words are the session's, for Ariel to change. */
+/** What Try again says when the folder or drive is still not there. The words are not from the design. */
 export const STILL_UNAVAILABLE = "Still unavailable. Connect its drive or put its folder back, then try again.";
 
-/** The unavailable box's sentence (30b gives the line above; the box is the session's, for Ariel to change). */
+/** The unavailable box's sentence (30b gives the line above; the box's words are not from the design). */
 export function unavailableSentence(name: string): string {
   return `${name} is unavailable: its folder or drive isn't there.`;
 }
@@ -24,7 +24,7 @@ export function unavailableSentence(name: string): string {
 /**
  * 18g's words: the design's own. When removing the vault would leave the first screen (it is the only one listed and no other window stays open), the last sentence points
  * at the first screen's own way back instead, since Add existing vault folder is not there (the design's pointer for the same case, "Vault made but not listed"; the
- * session's call, for Ariel to change).
+ * page's own choice).
  */
 export function removeSentence(name: string, leavesFirstScreen: boolean): string {
   const back = leavesFirstScreen ? `"I already have a vault or a backup" on the first screen` : "Add existing vault folder";

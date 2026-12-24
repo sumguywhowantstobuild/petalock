@@ -1,4 +1,4 @@
-// Found at stage 7 (2026-11-13, the group 1 walk): at the default window, 1280 by 800, the recovery key screens (21c,
+// Found on the real window, 2026-11-13: at the default window, 1280 by 800, the recovery key screens (21c,
 // 21d's wrong pick, 21f) were about 90px taller than the window, so Continue started out of sight. The tighter spacing
 // only began under 700px. Now the right side's space shrinks with the window's height, down to a floor, and the key's
 // rows sit closer under 880px. jsdom draws nothing, so the rules are read from the style sheets; the release build was

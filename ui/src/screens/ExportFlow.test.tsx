@@ -1,4 +1,4 @@
-// Plan 4D Task 2's screens, the page half: export a vault to a readable file (34a the warning and the vault's password, 34b the refusals and the cloud
+// Tests of these screens, the page half: export a vault to a readable file (34a the warning and the vault's password, 34b the refusals and the cloud
 // question, 34c what to do afterwards). Rust writes the file; the page sends the password once and hears only the folder, counts and the titles of
 // items whose values have line breaks. Every case runs through the real App against the pretend shell. Typed passwords are made up (`MU-`); a test of a
 // wipe looks for them in the fields, the page and the store.
@@ -47,7 +47,7 @@ const IN_A_VAULT_FOLDER = "Petalock won't save that inside a vault's folder. Cho
 const IN_THE_STATE_FOLDER = "Petalock won't save that in its own settings folder. Choose another folder.";
 const CLOUD_TITLE = "This folder is synced to the cloud";
 const CLOUD_WORDS = "This file would be uploaded unprotected.";
-// Task 13k: only this file leaves the Recycle Bin; the bin itself is never emptied.
+// Only this file leaves the Recycle Bin; the bin itself is never emptied.
 const DELETE_IT = "This file isn't protected. Delete it once you're done with it, then delete it from the Recycle Bin too.";
 const LINE_BREAKS = "Another app may change the line breaks in the values of these items when it reads the file.";
 const EXPIRED = "That took too long, so nothing was saved. Choose Export again.";

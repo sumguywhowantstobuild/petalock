@@ -1,4 +1,4 @@
-// Task 10's screens: the one search (Ctrl+F and Ctrl+K, 4a to 4c), signing in to a website from it (2a to 2f), and the
+// Tests of these screens: the one search (Ctrl+F and Ctrl+K, 4a to 4c), signing in to a website from it (2a to 2f), and the
 // login's own details with their copy and open buttons (2b, 2c).
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -228,7 +228,7 @@ test("results_cover_every_unlocked_vault", async () => {
   expect(within(note).getAllByRole("button")).toHaveLength(1);
   expect(within(dialog).queryByText(/^Client contract/)).toBeNull();
   expect(within(dialog).queryByRole("button", { name: /Copy key/ })).toBeNull();
-  // New item is at the foot whatever was found (Task 11), and it is a button, not a result.
+  // New item is at the foot whatever was found, and it is a button, not a result.
   expect(within(dialog).getByRole("button", { name: "New item" })).toBeTruthy();
   await expectNoAxe(container);
 
@@ -243,7 +243,7 @@ test("results_cover_every_unlocked_vault", async () => {
 });
 
 test("a_keys_result_shows_its_name_in_mono_as_drawn", async () => {
-  // Found at stage 7: key names were in the body font in search too; the approved results set them in mono.
+  // Found on the real window: key names were in the body font in search too; the approved results set them in mono.
   const withKey: FakeItem = { id: itemId(30), kind: "key", title: "TELEGRAM_BOT_TOKEN", value: "made-up-token", modified_at: "2026-11-04T09:00:00Z" };
   await unlocked([{ ...MINE, items: [...sampleItems(), withKey] }]);
   const { dialog } = await searchFor("telegram");
@@ -307,7 +307,7 @@ test("nothing_found_says_so", async () => {
   const { container } = await unlocked();
   const { dialog } = await searchFor("zzzz");
   expect(await within(dialog).findByText('Nothing for "zzzz"')).toBeTruthy();
-  // 2d's words, with the clause that offers a new login (Task 11), and the button that makes one.
+  // 2d's words, with the clause that offers a new login, and the button that makes one.
   expect(within(dialog).getByText("Try another word, or add a new login.")).toBeTruthy();
   expect(within(dialog).queryByRole("list")).toBeNull();
   expect(within(dialog).getByRole("button", { name: "New item" })).toBeTruthy();
@@ -367,12 +367,12 @@ test("busy_vault_says_results_are_missing", async () => {
   shell.setBusy(8, true);
   fireEvent.change(within(dialog).getByRole("textbox", { name: SEARCH }), { target: { value: "console" } });
   expect(await within(dialog).findByText("My vault and Home are busy, so their results are missing for now.")).toBeTruthy();
-  // Every open vault busy: nothing was searched, so the busy line is said alone (stage 7, 4c).
+  // Every open vault busy: nothing was searched, so the busy line is said alone (4c).
   expect(within(dialog).queryByText(/^Nothing for/)).toBeNull();
   expect(within(dialog).queryByText(/Try another word/)).toBeNull();
 });
 
-// Stage 7 (2026-11-13, the group 2 walk): with the only vault busy, "Nothing for …" read as if the item didn't exist.
+// Found on the real window, 2026-11-13: with the only vault busy, "Nothing for …" read as if the item didn't exist.
 test("the_only_vault_busy_says_so_without_nothing_for", async () => {
   await unlocked();
   shell.setBusy(7, true);
@@ -540,7 +540,7 @@ test("clear_time_shows_after_copy", async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(300);
   });
-  // The settings' own delay, counting down; the copy never shows the value. "Clear now" is offered on every copy message (stage 7).
+  // The settings' own delay, counting down; the copy never shows the value. "Clear now" is offered on every copy message.
   const status = screen.getByRole("status");
   expect(status.textContent).toContain("Username copied");
   expect(status.textContent).toContain("clears in 45 s");
@@ -559,7 +559,7 @@ test("lock_all_at_the_foot", async () => {
   await twoOpen();
   const { dialog } = await searchFor("console");
   await result(dialog, /me@example\.com · Home/);
-  // At the foot, New item (Task 11), then Lock all, and at the other end Close.
+  // At the foot, New item, then Lock all, and at the other end Close.
   const added = within(dialog).getByRole("button", { name: "New item" });
   const lock = within(dialog).getByRole("button", { name: "Lock all" });
   const close = within(dialog).getByRole("button", { name: "Close" });

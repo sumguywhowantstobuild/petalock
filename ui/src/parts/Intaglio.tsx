@@ -1,5 +1,5 @@
-// Petalock's engraved logo, the large picture on the dark side of the lock screen and of every full-screen step (Plan 5
-// Task 9b; the user interface design's 2026-11-27 note under "Name and logo"). It is the download page's picture ("The
+// Petalock's engraved logo, the large picture on the dark side of the lock screen and of every full-screen step (the
+// user interface design's 2026-11-27 note under "Name and logo"). It is the download page's picture ("The
 // opening picture" of the download page design): twenty-six lines of the three-petal rule round (100, 100) in a 200 by
 // 200 box, each a filled ribbon whose width swells with its petal. Line i follows r = 100 (0.62 + a sin(3t + phi)) with
 // a = 0.16 + 0.156 i / 25 and phi = i pi / 26; its full width at angle t is

@@ -1,4 +1,4 @@
-// Plan 5, Task 9h: the installer's pages render as drawn at every scale. The Task 9e pictures (a GitHub runner at 100, 125, 150 and
+// The installer's pages render as drawn at every scale. The first pictures (a GitHub runner at 100, 125, 150 and
 // 175 %) showed six display faults and one stock picture; each test here fails on the files as they were and says which fault it
 // guards. Like `installer-ui.test.mjs` these read the installer's source; the words' sizes are not guessed: the table
 // `scripts/installer-text-measures.json` holds what Windows' own text drawing measured (made by `scripts/installer-measure-text.ps1`,
@@ -220,7 +220,7 @@ function mainSlotStates(text = ui()) {
   const homeMove = [...render.slice(0, start).matchAll(/PETALOCK_MOVE \$PetalockHSlot1 \d+ (\d+) (\d+) (\d+)/g)];
   assert.equal(homeMove.length, 1, "the slot's home rectangle is set once before the states");
   const home = { y: +homeMove[0][1], w: +homeMove[0][2], h: +homeMove[0][3] };
-  // Task 13f (amended): no Options panel, so a new install shows the refusals and the write problem in the slot too.
+  // No Options panel, so a new install shows the refusals and the write problem in the slot too.
   const heads = {
     space: '${If} $PetalockProblem == "space"',
     running: '${ElseIf} $PetalockProblem == "running"',
@@ -512,7 +512,7 @@ test("fault_6_remove_first_rows_follow_the_run_order_with_no_empty_line_and_webv
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Fix round (the retaken pictures): the rows' ink after a refusal
+// The rows' ink after a refusal
 // ---------------------------------------------------------------------------------------------------------------------
 test("fix_round_1_a_rows_colour_is_repainted_after_it_is_set_so_the_plan_is_ink_again_after_a_refusal", () => {
   // SetCtlColors only stores the colours a static is drawn with; nothing repaints it (NSIS, exec.c EW_SETCTLCOLORS stores a pointer in the
@@ -574,7 +574,7 @@ test("fault_7_the_uninstallers_finish_page_has_petalocks_own_sidebar_art_made_by
   // The band's own file is not mistaken for the sidebar's (different size).
   assert.match(sidebarProblem(readFileSync(join(ROOT, "crates/petalock-desktop/windows/band.bmp"))) ?? "", /not 328 x 628/);
   assert.match(bandProblem(bytes) ?? "", /not 952 x 104/);
-  // The uninstaller keeps its layout and words (Task 9e's test pins them); only the picture is new.
+  // The uninstaller keeps its layout and words (installer-ui.test.mjs pins them); only the picture is new.
   assert.ok(template().includes("Your vaults stay where they are."));
 });
 

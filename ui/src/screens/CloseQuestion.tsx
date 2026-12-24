@@ -4,7 +4,7 @@ import type { CloseAskedEvent, JobKind } from "../api";
 import { Button } from "../parts/Button";
 import { Dialog } from "../parts/Dialog";
 
-/** What a job is called in the question's title, by the shell's fixed names (33b draws the backup's; the others are the session's words). */
+/** What a job is called in the question's title, by the shell's fixed names (33b draws the backup's; the others are not from the design). */
 const TITLE: Record<JobKind, string> = {
   import: "Files are being added",
   save_copy: "A copy is being saved",
@@ -49,7 +49,7 @@ function wordsFor(asked: CloseAskedEvent): { title: string; text: string; keep: 
 }
 
 /**
- * 33b, Ask 15 and Task 13d: the window was closed, or Petalock quit, while a job runs or a restore waits for its yes, and the shell is waiting for the
+ * 33b and Ask 15: the window was closed, or Petalock quit, while a job runs or a restore waits for its yes, and the shell is waiting for the
  * answer. It is over whichever screen is up. Focus starts on Keep it running (Keep it open for a waiting restore), so a stray Enter cancels nothing,
  * and so do Escape and a click outside: all of them are that answer.
  * It goes when the answer is accepted (or the shell has no question left), or when the shell drops the question (a lock); an answer that fails leaves it

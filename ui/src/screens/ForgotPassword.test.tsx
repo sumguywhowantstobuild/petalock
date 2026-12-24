@@ -1,4 +1,4 @@
-// Plan 4C Task 4's screens: Forgot password in two steps (28a to 28e). Every case runs through the real App against the pretend shell, as a person would
+// Tests of these screens: Forgot password in two steps (28a to 28e). Every case runs through the real App against the pretend shell, as a person would
 // reach it: the lock screen's "Forgot password?", the recovery key, the new password, the offer of a fresh backup. Recovery keys are the pretend shell's own
 // (`fakeKey`); typed passwords are made up (`MU-`), and a test of a wipe looks for them in the fields, the page and the store.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -157,7 +157,7 @@ function alerts(): string[] {
 test("forgot_password_link_opens_28a", async () => {
   const list = mine();
   await forgot(list);
-  // 28a: the recovery key's box, for the vault chosen, as drawn: several lines, the words shown as typed (Ariel's call, Task 13c), named by its label and
+  // 28a: the recovery key's box, for the vault chosen, as drawn: several lines, the words shown as typed, named by its label and
   // described by the line under it. Nothing is sent by opening it.
   expect(screen.getByText("Type the recovery key you saved for My vault.")).toBeTruthy();
   const box = keyBox();
@@ -209,7 +209,7 @@ test("a_typo_says_so", async () => {
   const typo = withWord(shell.recoveryKeyOf(7), 3, "amber");
   expect(typo).not.toBe(shell.recoveryKeyOf(7));
   sendKey(typo);
-  // The spec's words (5.2), word for word, on the box; the key stays in it to be corrected (Task 13c), and the box has the focus.
+  // The spec's words (5.2), word for word, on the box; the key stays in it to be corrected, and the box has the focus.
   await waitFor(() => {
     expect(alerts()).toEqual([TYPO]);
   });
@@ -359,7 +359,7 @@ test("new_password_twice_with_the_count", async () => {
       expect(hint()?.classList.contains("ok")).toBe(true);
     }
   }
-  // Nothing is sent before Set new password; then once, with the choice the check gave and the password, in the contract's snake_case.
+  // Nothing is sent before Set new password; then once, with the choice the check gave and the password, in snake_case.
   expect(sent("recover_finish")).toEqual([]);
   const [choice] = shell.recoveryChoiceTokens();
   expect(choice).toMatch(/^[0-9a-f]{32}$/);
@@ -600,7 +600,7 @@ test("a_check_pending_when_the_flow_is_opened_again_does_not_keep_the_old_choice
 });
 
 test("forgot_password_wipes_the_typed_secrets_pending_refused_back_and_locked", async () => {
-  // Pending: the key stays in its box, read-only, until the answer (Task 13c: a refused key is kept to be mended), and nowhere else; the box is clear the
+  // Pending: the key stays in its box, read-only, until the answer (a refused key is kept to be mended), and nowhere else; the box is clear the
   // moment the key is accepted.
   await forgot();
   const key = shell.recoveryKeyOf(7);
@@ -978,7 +978,7 @@ test("forgot_password_screens_have_no_axe_violations", async () => {
   expect(container.querySelectorAll("style, [style]")).toHaveLength(0);
 });
 
-// ---- Plan 4C Task 13b ----
+// ---- The dark side's line, and the form's alignment ----
 
 test("the_side_line_stops_saying_the_key_can_open_the_vault_once_it_is_open", async () => {
   await forgot();
@@ -989,7 +989,7 @@ test("the_side_line_stops_saying_the_key_can_open_the_vault_once_it_is_open", as
   expect(document.querySelector(".say")?.textContent).toBe(promise);
   typeNew(NEW);
   setPassword();
-  // 28e: the vault is open, so the side no longer promises to open it; it says where things stand (the session's words).
+  // 28e: the vault is open, so the side no longer promises to open it; it says where things stand.
   await screen.findByRole("heading", { level: 1, name: OFFER_TITLE });
   expect(screen.queryByText(promise)).toBeNull();
   expect(document.querySelector(".say")?.textContent).toBe("Your new password is set.");

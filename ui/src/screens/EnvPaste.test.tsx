@@ -1,4 +1,4 @@
-// Task 17's screens, in: a pasted `.env` (15a to 15c). The text goes from the paste to Rust once and the box stays empty; what comes
+// Tests of a `.env` coming in: a pasted `.env` (15a to 15c). The text goes from the paste to Rust once and the box stays empty; what comes
 // back is names only (rows, bad line numbers, and which names clash in which folder), and the values wait in Rust under a token that
 // Cancel, a lock or a late answer lets go of. A value never reaches the page, so most of these tests also look for one.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -138,7 +138,7 @@ function rowOf(panel: HTMLElement, name: string): HTMLElement {
 
 /**
  * The bad-line sentence when rows were found: the results heading's description, read with the heading as it takes focus.
- * It is not an alert as well, or a screen reader says it twice (heard in NVDA, stage 7).
+ * It is not an alert as well, or a screen reader says it twice (heard in NVDA).
  */
 async function badLineNote(panel: HTMLElement): Promise<HTMLElement> {
   const heading = within(panel).getByRole("heading", { level: 3 });

@@ -35,7 +35,7 @@
   opacity: 0.5;
 }
 
-/* Petalock's engraved logo (Plan 5 Task 9b): filled ribbons, not lines, in the dark side's white at the strength above. */
+/* Petalock's engraved logo: filled ribbons, not lines, in the dark side's white at the strength above. */
 .rose path {
   fill: var(--field-ink);
   stroke: none;
@@ -81,8 +81,8 @@
 }
 
 /* The dark side's words, the name and the sentence, sit on one soft patch of its own colour (the box filled with it, its
-   edge faded by a 28px blur), so no line of the engraved logo crosses a letter at any window or text size (Plan 5 Task 9b;
-   the name since Task 9d, after the lines crossed it at 960 by 460). */
+   edge faded by a 28px blur), so no line of the engraved logo crosses a letter at any window or text size (the
+   name too, since the lines once crossed it at 960 by 460). */
 .field :is(.mark, .say) {
   background: var(--field);
   box-shadow: 0 0 28px 22px var(--field);
@@ -113,7 +113,7 @@
   text-wrap: balance;
 }
 
-/* An unlock heading starts with the chosen vault's small mark (Plan 5 Task 9b), centred on the words' lines; a long name
+/* An unlock heading starts with the chosen vault's small mark, centred on the words' lines; a long name
    wraps beside it rather than push past the plate. */
 .plate h1.vh {
   display: flex;
@@ -3060,7 +3060,7 @@
   margin-top: 8px;
 }
 
-/* ---- The Trash and the folders (Task 14) ---- */
+/* ---- The Trash and the folders ---- */
 
 /* A question's dangerous answer (Delete for good, Delete, Open anyway): filled red, as drawn (13d, 10b, 14d). Cancel, the quiet
    pill beside it, still has the focus when the question opens. */
@@ -3184,7 +3184,7 @@
   padding: 0 3px 3px;
 }
 
-/* Remove from list (18g) and the unavailable vault's box (Task 9): the same small box in the vault menu's place and width. The sentence is padded as the rename box's block is;
+/* Remove from list (18g) and the unavailable vault's box: the same small box in the vault menu's place and width. The sentence is padded as the rename box's block is;
    the line under it says how Try again went (a status, quiet) or why a Remove was refused (the error colour); the buttons sit at the foot, at the right, and wrap in a
    narrow window. */
 .mbox {
@@ -3327,7 +3327,7 @@
   transform: scale(0.97);
 }
 
-/* ---- Paste a .env (Task 17) ---- */
+/* ---- Paste a .env ---- */
 
 /* The main pill of a panel while there is nothing to do with it (Save before any key is read, or once every one is left out): the
    same grey as the main button's off state, still reachable by keyboard and said as off to a screen reader (`aria-disabled`). */
@@ -3445,7 +3445,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- The save box: a key copied with the shortcut (Task 18) ---- */
+/* ---- The save box: a key copied with the shortcut ---- */
 
 /* The copied value: a field that shows its dots, or the value itself once Show is pressed; it wraps, since a key can be long. */
 .cval {
@@ -3507,7 +3507,7 @@
   color: var(--ink2);
 }
 
-/* ---- Settings (Task 20, 31a and 31b) ---- */
+/* ---- Settings (31a and 31b) ---- */
 
 /* A row of a group: its words (and a hint under them) on the left, its control on the right. A refusal takes the line under both. */
 .srow {

@@ -66,7 +66,7 @@ export function SideMenu({
   // 18d: the small box Rename becomes, in the vault menu's place. It is this vault's own: a switch or a lock takes the side menu, and the box with it.
   const [renaming, setRenaming] = useState(false);
   const vaultButton = useRef<HTMLButtonElement>(null);
-  // Task 9's two boxes, in the vault menu's place like Rename's: the one an unavailable vault's row opens (its Try again and Remove from list), and 18g, which asks before a
+  // The two boxes, in the vault menu's place like Rename's: the one an unavailable vault's row opens (its Try again and Remove from list), and 18g, which asks before a
   // vault leaves the list (for the vault on screen, or for the unavailable one the first box was about). They are this window's own: a lock takes the side menu, and them with it.
   const [box, setBox] = useState<{ kind: "unavailable" | "remove"; id: number; name: string } | null>(null);
   // Every vault of the list is one row of the vault menu, in the list's order (each once): an open one brings its window to the front, a locked one opens its own unlock

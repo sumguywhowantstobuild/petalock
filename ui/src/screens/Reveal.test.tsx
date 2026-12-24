@@ -156,7 +156,7 @@ for (const kind of KINDS) {
     nowhereOnThePage(kind.value);
   });
 
-  // Finding 1, first sequence: Reveal pressed twice while the answer is delayed. Each press accepts only its own answer (the
+  // First sequence: Reveal pressed twice while the answer is delayed. Each press accepts only its own answer (the
   // latest press wins), so the first answer is dropped and the second shows the value; Hide takes it away, and an answer that
   // comes after must not put it back.
   test(`${kind.what}_a_second_reveal_answer_after_hide_does_not_show_the_value`, async () => {
@@ -220,7 +220,7 @@ for (const kind of KINDS) {
     nowhereOnThePage(kind.value);
   });
 
-  // Finding 1, second sequence: Reveal, then the panel is closed and the same item opened again; the answer that comes now
+  // Second sequence: Reveal, then the panel is closed and the same item opened again; the answer that comes now
   // belongs to the earlier opening and must not show on the new one.
   test(`${kind.what}_an_answer_after_close_and_reopen_of_the_same_item_does_not_show_the_value`, async () => {
     await unlocked();

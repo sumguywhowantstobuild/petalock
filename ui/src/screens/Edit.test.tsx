@@ -1,4 +1,4 @@
-// Task 13's screens: Edit on a login, a key, a note and a file (11a, 7a, 7b, 10f), a login's earlier passwords (11b), the
+// Tests of these screens: Edit on a login, a key, a note and a file (11a, 7a, 7b, 10f), a login's earlier passwords (11b), the
 // vault opened read-only (11c), and what Cancel, a lock and a changed item do to an edit in progress. The password and a
 // key's value an edit needs are asked of Rust when Edit opens and live only in the form; the form sends a field only when
 // it was changed.
@@ -189,7 +189,7 @@ test("until_shows_the_replaced_day", async () => {
   for (const old of [OLD_ONE, OLD_TWO, OLD_THREE, NOW_PW]) nowhereOnThePage(old);
   expect(labelsAndTitles()).not.toContain("demo-");
   expect(shell.revealed).toEqual([]);
-  // After the details the group is below the website, as drawn, and above the attached files (Task 19) and "Move to trash".
+  // After the details the group is below the website, as drawn, and above the attached files and "Move to trash".
   expect(Array.from(panel.querySelectorAll("h3")).map((heading) => heading.textContent)).toEqual(["Earlier passwords", "Attached files"]);
 
   // A login with none has no group, and a key or a note neither.
@@ -207,7 +207,7 @@ test("until_shows_the_replaced_day", async () => {
 });
 
 test("earlier_passwords_of_one_day_are_told_apart_by_number", async () => {
-  // Task 21's screen-reader pass: two passwords replaced on the same day both read "Until today", so a screen reader heard two rows
+  // Found with a screen reader: two passwords replaced on the same day both read "Until today", so a screen reader heard two rows
   // with one name. Their buttons now carry the row's number too; a day said once keeps its plain name.
   stored = items().map(
     (item): FakeItem =>
@@ -403,7 +403,7 @@ test("password_shows_while_editing", async () => {
   expect(labelsAndTitles()).not.toContain(NOW_PW);
   expect([...container.querySelectorAll("[style]")].filter((element) => element.closest(".tb .sortw") === null)).toEqual([]);
   expect(container.querySelector("style")).toBeNull();
-  // The form has no Folder (moving is another task's), and the details were not asked for again.
+  // The form has no Folder (moving has its own screen, 12a), and the details were not asked for again.
   expect(within(form).queryByText("Folder")).toBeNull();
   await expectNoAxe(container);
 });
@@ -646,7 +646,7 @@ test("a_key_with_a_line_break_in_its_value_keeps_it_when_only_the_name_changes",
   await waitFor(() => {
     expect(shell.revealed).toHaveLength(1);
   });
-  // The value is held, hidden, in the box for lines (Task 10a): no one-line box, no words that it can't be shown, no line on the page.
+  // The value is held, hidden, in the box for lines: no one-line box, no words that it can't be shown, no line on the page.
   const lines = await within(form).findByRole("textbox", { name: "Value" });
   expect(lines.getAttribute("aria-readonly")).toBe("true");
   expect(within(form).queryByText(MORE_THAN_ONE_LINE)).toBeNull();
@@ -1205,7 +1205,7 @@ test("the_latest_reveal_press_wins_whatever_order_the_answers_arrive_in", async 
   nowhereOnThePage(OLD_TWO);
 });
 
-// Task 13's re-check left one thing for Task 14: text could be dragged out of a readable box, which a person can do on purpose
+// Text could be dragged out of a readable box, which a person can do on purpose
 // and which skips the clipboard's marks, timer and clearing. A drag out of the readable Password box, or out of the key's Value
 // box while its value is shown, is stopped, as a native copy and cut already are.
 

@@ -42,7 +42,7 @@ function said(message: Message): string {
 }
 
 /**
- * An unlock heading: the chosen vault's small mark in its colour, then the words (Plan 5 Task 9b). Every vault shows the same
+ * An unlock heading: the chosen vault's small mark in its colour, then the words. Every vault shows the same
  * large picture, so the heading carries the vault's own look; the mark is for the eye only, so the heading's name is its words.
  */
 function UnlockHeading({ words, position, mode }: { words: string; position: number | null; mode: string }) {
@@ -157,7 +157,7 @@ export function UnlockStep({ step }: { step: UnlockStepOf }) {
             <button type="submit" className="prim" disabled={busy || password === ""}>
               Unlock
             </button>
-            {/* Design task 1: "Forgot password?" goes to task 28, here as on the lock screen, for this vault. The flow takes the window; its Back gives this step back.
+            {/* "Forgot password?" goes to the forgot-password steps (28a), here as on the lock screen, for this vault. The flow takes the window; its Back gives this step back.
                 Not on Copy to a vault's step (`stay`), whose way out is the copy's window, as the lock screen has none while a copy waits; not while an unlock is out. */}
             {step.stay ? null : (
               <button
@@ -194,7 +194,7 @@ export function UnlockStep({ step }: { step: UnlockStepOf }) {
 
 /**
  * The lock screen: the vaults to pick from (with one, it is already chosen), the password, Unlock, and Forgot password? (28a, for the vault chosen). Nothing here
- * leads to a screen a later plan builds. A wrong password says so and keeps what was typed, so a typo can be mended; once a vault
+ * leads to a screen not built yet. A wrong password says so and keeps what was typed, so a typo can be mended; once a vault
  * opens the field is emptied, and if the vault locked again before the answer came there is nothing to say.
  *
  * While a copy from the save shortcut waits (8b), it is the same screen with the save step's words: the heading says what the unlock is for,
