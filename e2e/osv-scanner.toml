@@ -1,20 +1,52 @@
 # Known vulnerabilities in the end-to-end tests' npm dependencies we accept for now, each with a reason and an expiry
 # date. osv-scanner reads this file for e2e/package-lock.json (the root osv-scanner.toml covers Cargo.lock,
 # ui/osv-scanner.toml the UI's). These packages drive the tests only and never ship in the app or on the site. When a
-# date passes, the scan fails again: re-check the advisory (and whether webdriverio's cheerio has moved to css-what 8),
-# then fix it or renew the entry with a new date. See docs/SETUP.md "Security scan".
+# date passes, the scan fails again: re-check the advisory, and whether a cheerio release takes css-what 8 and domutils
+# 4.1.0 or later (when one does, the parse5 override in e2e/package.json goes too), then fix it or renew the entry with
+# a new date. The reasons below rest on e2e/wdio.conf.mjs forcing WebDriver Classic: they end if that setting goes. See
+# docs/SETUP.md "Security scan".
 
 [[IgnoredVulns]]
 id = "GHSA-2xp8-p559-r942"
 ignoreUntil = 2027-01-25
-reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio loads cheerio only for getHTML, which no e2e test calls, and nothing that ships uses it"
+reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
 
 [[IgnoredVulns]]
 id = "GHSA-4x64-245j-54h4"
 ignoreUntil = 2027-01-25
-reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio loads cheerio only for getHTML, which no e2e test calls, and nothing that ships uses it"
+reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
 
 [[IgnoredVulns]]
 id = "GHSA-9j36-46c5-8qff"
 ignoreUntil = 2027-01-25
-reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio loads cheerio only for getHTML, which no e2e test calls, and nothing that ships uses it"
+reason = "css-what 6.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 -> cheerio-select 2.1.0 / css-select 5.2.2, which require css-what ^6; the fix (8.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+ignoreUntil = 2027-01-25
+reason = "domutils 3.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 (itself and through htmlparser2 10.1.0, cheerio-select 2.1.0 and css-select 5.2.2), which require domutils ^3; the fix (4.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+ignoreUntil = 2027-01-25
+reason = "domutils 3.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 (itself and through htmlparser2 10.1.0, cheerio-select 2.1.0 and css-select 5.2.2), which require domutils ^3; the fix (4.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+ignoreUntil = 2027-01-25
+reason = "domutils 3.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 (itself and through htmlparser2 10.1.0, cheerio-select 2.1.0 and css-select 5.2.2), which require domutils ^3; the fix (4.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+ignoreUntil = 2027-01-25
+reason = "domutils 3.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 (itself and through htmlparser2 10.1.0, cheerio-select 2.1.0 and css-select 5.2.2), which require domutils ^3; the fix (4.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+ignoreUntil = 2027-01-25
+reason = "domutils 3.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 (itself and through htmlparser2 10.1.0, cheerio-select 2.1.0 and css-select 5.2.2), which require domutils ^3; the fix (4.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+ignoreUntil = 2027-01-25
+reason = "domutils 3.2.2 only via webdriverio 10.2.0 -> cheerio 1.2.0 (itself and through htmlparser2 10.1.0, cheerio-select 2.1.0 and css-select 5.2.2), which require domutils ^3; the fix (4.1.0) is a new major version they cannot use. Test-only: webdriverio 10.2.0 imports cheerio only inside getHTML, and only on a WebDriver BiDi session, while e2e/wdio.conf.mjs forces WebDriver Classic (wdio:enforceWebDriverClassic); nothing that ships uses it"
