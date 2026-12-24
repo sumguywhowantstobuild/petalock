@@ -44,8 +44,8 @@ used as published; Petalock does not modify it.
 ## nsis_tauri_utils (inside the installer)
 
 - File: `nsis_tauri_utils.dll` 0.5.3, an installer plugin built into Setup itself (unpacked to a temporary folder while
-  Setup runs; not installed). The installer's build tool (`tauri-cli` 2.12.5, through `tauri-bundler` 2.10.5) fetches
-  that exact release and checks its digest.
+  Setup runs; not installed). The installer's build (`.github/workflows/build-installer.yml`) downloads that
+  exact release and checks its SHA-256 before the build tool uses it.
 - Source: https://github.com/tauri-apps/nsis-tauri-utils (tag `nsis_tauri_utils-v0.5.3`)
 - Licence: MIT or Apache-2.0, at the user's choice; Petalock uses it under MIT. The notice that must stay with it:
 
@@ -87,6 +87,7 @@ two word lists' notices and the installer plugin's notice above.
 | `windows-core`, `windows-sys` | 0.62.2, 0.61.2 | MIT or Apache-2.0 | Windows calls |
 | `getrandom` | 0.4.3 | MIT or Apache-2.0 | A clipboard copy's random tag |
 | `serde`, `serde_json` | 1.0.229, 1.0.157 | MIT or Apache-2.0 | Requests, answers and state files |
+| `png` | 0.18.1 | MIT or Apache-2.0 | Reading the app's own icon pictures |
 | `zeroize` | 1.9.1 | Apache-2.0 or MIT | Wiping typed passwords |
 | `react`, `react-dom` | 19.3.1 | MIT | The page |
 | `@tauri-apps/api` | 2.12.4 | Apache-2.0 or MIT | The page's bridge to Rust |

@@ -282,8 +282,8 @@ repository's history (the commit before the removal).
   and the template gains a by-hand try of the landing page's button in Edge, Chrome and Firefox;
   the header comments of `scripts/site-build.mjs` ("Only the three templates …") and `site/styles.css` say the four pages
   and the images.
-- **No old links break:** no release has been published, so nothing outside this repository points at the download page
-  except the address itself, which now opens the landing page, one click from the download page. No redirect file is
+- **No old links break:** no release had been published on that date, so nothing outside this repository pointed at the
+  download page except the address itself, which now opens the landing page, one click from the download page. No redirect file is
   added (the deploy check refuses routing files).
 
 ## Build and files
@@ -461,4 +461,4 @@ pixels measure `#5D7DA9`, the slate blue (anti-aliased); with the dark one `#BBC
 `<style>` applies although the policy is `style-src 'self'` (the favicon is not a page of the site, and its inline style is
 not blocked). Where a browser or version does block it, the mark still shows in slate blue, which is what the colour on
 the path is for. Firefox and Chrome are for the by-hand try after the deploy (the browser line of `docs/releases/TEMPLATE.md`, section 9, which
-records whether the tab shows the mark and, on a dark tab, which colour); the Firefox result is written here after the deploy.
+records whether the tab shows the mark and, on a dark tab, which colour); the Firefox result is written here once it has been tried (not yet, as of 2026-12-24).

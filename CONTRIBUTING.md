@@ -26,7 +26,8 @@ Found a security problem? Don't open a public issue; follow [SECURITY.md](SECURI
 - **`main` changes only through a reviewed pull request** with every CI check green.
 
 ## Before you push
-Run the same checks CI runs, in one command that runs them side by side where it can and reports each one (logs in
+Run the checks CI runs, except the end-to-end tests, the installer, the site in a real browser and the Rust checks on
+Linux, in one command that runs them side by side where it can and reports each one (logs in
 `target/check-logs/`; add `--no-scan` to leave out the security scan):
 
 ```
@@ -55,20 +56,22 @@ The same checks one by one:
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo clippy -p petalock-core --locked --all-targets --features test-internals -- -D warnings
+node scripts/test-cost-guard.mjs
 cargo test --locked
 cargo test -p petalock-core --locked --features test-internals --test '*'
 npm --prefix ui run lint
 npm --prefix ui run build
 npm --prefix ui test
 cargo test -p petalock-desktop --locked --features custom-protocol --test ipc
+cargo build -p petalock-desktop --release --locked --features custom-protocol
 node --test "scripts/*.test.mjs"
 node scripts/shipped-page-check.mjs
 node scripts/scan.mjs
 ```
 
 Install the UI's dependencies once with `npm ci --ignore-scripts` in `ui/`. The UI's tests come after `npm run build`,
-because one of them reads the built style sheet (it fails, saying to build first, when there is none). The
-`custom-protocol` test run comes after it too, because the app embeds the built UI.
+because some of them read the built page and style sheet (they fail, saying to build first, when there is none). The
+`custom-protocol` test run and the release build come after it too, because the app embeds the built UI.
 
 `node scripts/scan.mjs` runs the security scanners (secrets, risky code, vulnerable dependencies); see
 [docs/SETUP.md](docs/SETUP.md#security-scan) for what it reports and how to handle a finding.
@@ -92,7 +95,7 @@ running `petalock.exe`, so it cannot tell a run that is between its swap and the
 of AppData, which is the copy the app under test opens too, and `status` names it. The swap's journal and lock sit
 beside the default vault folder in your profile, which every terminal sees alike; a terminal that cannot see that
 private copy refuses to recover and says to run recover from a terminal inside the app. Recovery only renames folders
-back and deletes only its own sentinel and journal files. Its tests
+back and deletes only its own sentinel, journal and lock files. Its tests
 (`scripts/state-swap.test.mjs`) run on temporary folders only and are part of `node --test "scripts/*.test.mjs"`.
 
 ## End-to-end tests on the real app
@@ -114,9 +117,10 @@ test state swapped in as above. It refuses to start while any `petalock.exe` run
 The specs in `e2e/specs` are the design's end-to-end paths: `thin-path` (first-time setup, lock, unlock, add a login,
 copy, auto-lock), `save-copied-key` (a copied key saved through the real save shortcut with every vault locked),
 `back-up-then-restore` (a backup made through Windows' Save box, restored over the vault and read back) and `sign-in`
-(the PRD's measure: pick a login, open its site, copy the username and the password in six keys or clicks or fewer).
+(the PRD's measure without its search: pick a login, open its site, copy the username and the password in six keys or clicks or fewer).
 Each spec runs on a fresh test state of its own, as on a new PC, with its own vault folder and files folder in the run's
-temp folder (never the default vault folder), and the run stops at the first spec that fails. Shared steps are in
+temp folder (never the default vault folder), and a spec that fails doesn't stop the rest. The run does
+end early when the app-level tests before the specs fail, or a fresh state can't be made. Shared steps are in
 `e2e/lib/steps.mjs`; Windows' file and folder boxes are answered by window messages, off the screen
 (`e2e/lib/folderbox.mjs`).
 
@@ -125,7 +129,7 @@ The run keeps the app's window off your screen and puts the real folders back wh
 (the run prints where; nothing it parked is ever deleted, since someone may have opened Petalock meanwhile), so delete
 those by hand when you are done. Look inside each one first: if you opened Petalock while a run had its test state in
 place and made a real vault, that vault is in there. Only the run's own folder in the temp folder is deleted. A second run started while one
-is going is refused and leaves the first alone. The run sends one mouse event that moves nothing, because Petalock's idle
+is going is refused and leaves the first alone. The run sends a few mouse events that move nothing, because Petalock's idle
 lock counts the session's input and would otherwise lock a vault that nobody has touched for minutes. The steps that use
 the clipboard, the keyboard (the save shortcut is pressed as real keys) or the browser (`sign-in` opens a made-up
 `.example` address) run on the GitHub job (which sets `PETALOCK_E2E_CI=1`; the generic `CI=true` changes nothing here)
@@ -133,7 +137,8 @@ and, on a PC, only with `PETALOCK_E2E_PC_FREE=1` (they replace what is on your c
 tab); the run says which steps it skipped. The auto-lock step needs a minute with no
 input at the PC and waits up to about four and a half minutes for it; if the PC was in use throughout, that step is
 skipped and says so, and if the PC was quiet for over a minute and the vault did not lock, it fails. On the GitHub job
-a skipped step fails the run and the lock must come within a minute plus 25 seconds. The job (`End-to-end: the real app`)
-is not a required check.
+a skipped step fails the run and the lock must come within a minute plus 25 seconds. The job (`End-to-end: the real
+app (windows)`) has to pass before a merge: the required check, `CI gate`, waits for it, except on a pull request that
+changes only files on the skip list, which doesn't run it.
 `scripts/e2e.test.mjs` tests the runner on temporary folders (part of `node --test "scripts/*.test.mjs"`);
 `e2e/real-app.test.mjs`, run by the script, checks the built app itself.

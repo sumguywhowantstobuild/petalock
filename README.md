@@ -1,9 +1,9 @@
 # Petalock
 
 Petalock is a password manager and encrypted file vault for Windows that keeps everything on your own PC: no server, no
-cloud. Besides passwords and notes, it is meant to store real files such as client contracts, design files and project
-archives, grouped by client or project. It is an open-source portfolio project, aiming for production standards: tested,
-documented and honest about its limits.
+cloud. Besides passwords, keys and notes, it stores real files such as client contracts, design files and project archives,
+grouped by client or project. It is an open-source portfolio project, aiming for production standards: tested, documented
+and honest about its limits.
 
 > **Status: early preview. Unsigned. Not independently audited.**
 >
@@ -32,6 +32,42 @@ https://github.com/user-attachments/assets/de72756e-53e5-47a8-861b-3637d9d69ca2
 |---|---|
 | ![A login open, its password hidden](docs/images/item.png) | ![A login with its attached files](docs/images/files.png) |
 | ![Settings: back up, test a backup, restore, export](docs/images/backup.png) | The client names, client addresses and demo keys in the video and these pictures are made up. |
+
+## What Petalock can do
+
+**Keep everything for a client or project together**
+
+- Vaults, each with its own password. Several can be open at once, and you switch between them. Rename one, or take it
+  off the list and add it back later.
+- Logins, keys (such as `OPENAI_API_KEY`), notes and files, in folders. Logins, keys and notes can have files attached, and
+  one file can be up to 256 GiB.
+- Search across your open vaults with Ctrl+K or Ctrl+F.
+- Paste a whole `.env` to save one key per line, and copy or save a folder's keys as a `.env` again.
+- Press Ctrl+Shift+L (you can change it) in any app to save the key you just copied.
+- Add many files at once, or save all of a folder's files, with progress and a Stop or Cancel.
+- Generate passwords and passphrases.
+
+**Keep it private on your own PC**
+
+- Vaults lock after 5 minutes with no keyboard or mouse use (you can change this), when Windows locks or sleeps, when the
+  window closes, and when a vault's drive goes away.
+- A copied password is cleared from the clipboard after 30 seconds and kept out of Windows clipboard history.
+- Petalock asks Windows to leave its window out of screenshots, recordings and screen sharing. Windows doesn't guarantee
+  it.
+
+**Get it back when something goes wrong**
+
+- Every vault has a recovery key, 24 words shown once, that opens it if you forget the password. You can change the
+  password or make a new recovery key.
+- Back up a vault to one encrypted file, test that backup, restore it, or open it read-only and copy single items out.
+- A restore keeps the vault it replaced as an older copy, which you can open or delete. Deleted items wait in the trash
+  until you empty it.
+- Move your vaults to a new PC, or export logins, keys and notes to a CSV file other password managers import. That file
+  isn't encrypted, and Petalock warns you first.
+
+**Not in it:** browser autofill, sync, a phone app, sharing between people, and importing from other password managers.
+The [guide](https://petalock.arielmaningas.com/guide/) walks through the first steps, and [SECURITY.md](SECURITY.md) says
+what Petalock can't protect against.
 
 ## Download
 
@@ -80,54 +116,44 @@ If a check fails, don't open the file: delete it.
 
 What changed in each release is in [CHANGELOG.md](CHANGELOG.md).
 
-## What exists today
+## How it is built
 
-The first four of five planned stages are built. The fourth, the screens, came in four parts: daily use (4A), files and
-long jobs (4B), vaults and passwords (4C), and the rest (4D). You can build and run the desktop app, set up a vault with its recovery key, and keep
-logins, keys, notes, files and `.env`s in it: search, reveal and copy, add and edit, move, trash and restore, folders, a
-folder's `.env` in and out, a shortcut that saves a copied key, and settings. You can also back up a vault, test a
-backup, restore one (the vault it replaces is kept as an older copy you can open or delete), open a backup read-only and
-copy single items out of it, bring vaults onto a new computer, add many files at once and save all of a folder's files,
-each with progress and a Stop or Cancel, and closing during a long job asks first. You can change a vault's password, get back in with the recovery key if you forget
-it, make a new recovery key, keep several vaults open and switch between them, make a new vault from inside the app,
-rename a vault, take one off the list and add it back, and see a vault's folder in Explorer. You can export a vault to a
-CSV file another password manager imports, empty the trash, and open the [guide](https://petalock.arielmaningas.com/guide/)
-from Help; if Petalock can't start, it says so in plain words. End-to-end tests drive the real app through the main
-paths.
+| Part | What it does |
+|---|---|
+| Core engine, `crates/petalock-core` | A library written in Rust (the programming language) that does all the encryption and file handling, backups included |
+| Desktop shell, `crates/petalock-desktop` | The Windows app around it, built with Tauri (a toolkit for desktop apps): sessions, auto-lock, clipboard, dialogs, opening and saving files |
+| Screens, `ui` | What you see and click. They reach the engine only through the shell |
 
-The fifth stage, the release, is in progress. Built so far: a per-user installer that writes only its own folder,
-uninstall entry and shortcuts, and whose uninstall removes the program and the opened-file copies but never a vault or
-the list of vaults; upgrades that keep vaults, settings and
-"start with Windows"; the open-source licence texts inside the installer; a release workflow that builds only from a
-protected tag on `main` after every CI job passed, then signs a build record and makes a draft; and the download page
-and guide. The first release candidates, 0.1.1 and 0.1.2, came out as pre-releases, and 0.1.2 was promoted to the
-release on 2026-12-03 without its own walk-through as a stranger, by the owner's choice (its record, section 11).
-Together
-the five plans make up Phase 1, the Windows app (see the [phases](docs/PRD.md#phases)).
-
-| Plan | What it delivers | State |
-|---|---|---|
-| 1 | **Core engine:** a library written in Rust (the programming language), `crates/petalock-core`, that does all the encryption and file handling | Built |
-| 2 | Backup, restore, and opening a backup read-only, all in the same core library | Built |
-| 3 | Desktop shell (built with Tauri, a toolkit for desktop apps), `crates/petalock-desktop`: sessions, auto-lock, clipboard, dialogs, "Open" and "Save a copy" | Built |
-| 4 | The user interface, from clickable design mockups, in four parts: 4A daily use, 4B files and long jobs (backup and restore among them), 4C vaults and passwords, 4D the rest | Built |
-| 5 | Release: the installer, the release workflow, the download page and guide, the release documents, and the written walk-through of SECURITY.md against the code for each release | In progress |
-
-The core can already create and unlock vaults (with the password, or with the recovery key: a long code shown once that
-opens the vault if you forget the password), change the password, make a new recovery key, keep logins, notes, files and
-collections as encrypted items, store files in encrypted chunks (the limit is 256 GiB; the largest file tested is just
-over 4 GiB), tidy up after a crash, search items in memory and generate passwords and passphrases. It can also write
-an encrypted backup of a vault (one file, with a list of its contents that is checked on the way back), test a backup
-without restoring it, restore one (into a hidden folder first, with a record that lets a crash be finished or undone;
-the vault it replaces is kept as a `.before-restore` folder), open a backup or a `.before-restore` folder read-only,
-and copy single items out of it.
+The core creates and unlocks vaults (with the password, or with the recovery key: a long code shown once that
+opens the vault if you forget the password), changes the password, makes a new recovery key, keeps logins, keys, notes,
+files and folders as encrypted items, stores files in encrypted chunks (the limit is 256 GiB; the largest file tested is
+just over 4 GiB), tidies up after a crash, searches items in memory and generates passwords and passphrases. It also
+writes an encrypted backup of a vault (one file, with a list of its contents that is checked on the way back), tests a
+backup without restoring it, restores one (into a hidden folder first, with a record that lets a crash be finished or
+undone; the vault it replaces is kept as a `.before-restore` folder), opens a backup or a `.before-restore` folder
+read-only, and copies single items out of it.
 
 The desktop shell puts all of that behind a locked-down bridge: every command needs an explicit permission and is
-checked in Rust, the screens never see encryption keys or file contents, and they cannot hand Rust a file path. It locks vaults after 5 minutes idle (you can
+checked in Rust, the screens never see a vault's or a file's encryption keys, or file contents, and they cannot hand Rust a file path. It locks vaults after 5 minutes idle (you can
 change this), when Windows locks or sleeps, when the app closes, and when a vault's drive goes away. It clears copied
 passwords from the clipboard after 30 seconds and keeps them out of Windows clipboard history. It saves and opens
 decrypted files only after checking them in full, and deletes leftovers at the next launch. It refuses unsupported
 vault locations and finishes or undoes a restore that a crash cut short.
+
+End-to-end tests drive the real app through its main paths. GitHub builds each release's installer from a protected tag on
+`main`, only after every CI job (the automatic checks GitHub runs) has passed, and signs a record of the build. The
+installer writes only its own folder, uninstall entry and shortcuts. [ARCHITECTURE.md](ARCHITECTURE.md) has the full
+picture, and [RELEASING.md](RELEASING.md) how a release is made.
+
+## What is planned
+
+None of this has a date:
+
+- a code-signed installer and automatic updates;
+- a way to replace a vault's main key, a password health check, two-factor codes, and unlocking with Windows Hello;
+- later, an Android app, and sync between devices without a server.
+
+The [requirements](docs/PRD.md#phases) list every phase, and what is left out on purpose.
 
 ## Build and test
 
@@ -146,7 +172,7 @@ cargo test -p petalock-core --locked --features test-internals   # every engine 
 To run the app, use `cargo tauri dev` from `crates/petalock-desktop` (the Tauri command-line tool is
 in [docs/SETUP.md](docs/SETUP.md#desktop-app-tauri)).
 
-The same checks that CI runs on every push to `main` and on pull requests (one that changes only files on the skip list in `scripts/ci-plan.mjs`, such as docs and the site, skips the Rust, installer and end-to-end jobs), all in one command that runs them side by side where it can:
+The checks that CI runs on every push to `main` and on pull requests (one that changes only files on the skip list in `scripts/ci-plan.mjs`, such as docs and the site, skips the Rust, installer and end-to-end jobs), except the end-to-end tests, the installer, the site in a real browser and the Rust checks on Linux, all in one command that runs them side by side where it can:
 
 ```
 node scripts/check.mjs       # add --no-scan to leave out the security scan
@@ -158,14 +184,16 @@ Or one by one:
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo clippy -p petalock-core --locked --all-targets --features test-internals -- -D warnings
+node scripts/test-cost-guard.mjs   # no build that ships can carry the cheap key-derivation cost test vaults use
 cargo test --locked
 cargo test -p petalock-core --locked --features test-internals --test '*'   # the engine's internal-only tests
 npm --prefix ui run lint
 npm --prefix ui run build    # before the UI tests: some of them read the built page and style sheet
 npm --prefix ui test
 cargo test -p petalock-desktop --locked --features custom-protocol --test ipc   # after the UI build, which it embeds
+cargo build -p petalock-desktop --release --locked --features custom-protocol   # the app as shipped
 node --test "scripts/*.test.mjs"   # the scripts' own tests
-node scripts/shipped-page-check.mjs   # the shipped page holds no code from the build tools whose advisories the scan accepts
+node scripts/shipped-page-check.mjs   # the shipped page holds no code from the build tools whose advisories the scan once accepted
 node scripts/scan.mjs        # security scan; needs gitleaks, semgrep and osv-scanner, see docs/SETUP.md
 ```
 
@@ -174,7 +202,7 @@ Three checks are slow, so they only run when asked (always in release mode, the 
 ```
 # 5 000 items: unlock and search must stay fast
 cargo test --release --locked -p petalock-core --test search -- --ignored --nocapture
-# a file of 4 GiB + 1 byte goes in and out unchanged while memory stays flat
+# a file of 4 GiB + 1 byte goes in and out unchanged while memory stays flat; a 3 GiB one can be stopped part way
 cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test large_file -- --ignored --nocapture
 # the same file goes through backup, test, restore and export, and comes out unchanged
 cargo test --release --locked -p petalock-core --features test-internals --config profile.release.debug-assertions=true --test backup_large -- --ignored --nocapture
@@ -184,7 +212,8 @@ The two engine checks carry `--config profile.release.debug-assertions=true` bec
 `test-internals` feature in a release build, so no build that ships can hold the test-only code. The setting keeps the
 optimised build and turns debug assertions on for it.
 
-The large-file check writes about 12 GiB of temporary files and can take minutes. The backup check needs about 9 GiB
+The large-file check is two tests that run at the same time unless you add `--test-threads=1`: allow about 20 GiB of
+free disk space and some minutes. The backup check needs about 9 GiB
 of free disk space at its peak (it deletes what it no longer needs as it goes) and took about a minute on a fast SSD.
 Their memory limits are only checked on Windows.
 
@@ -227,8 +256,8 @@ Where each condition stands for the code on `main` today:
 
 | # | Condition | Today |
 |---|---|---|
-| 1 | All tests pass in CI, the security tests included | Every push to `main` runs them, and every pull request that changes more than the skip list in `scripts/ci-plan.mjs` (docs, the site and a few top-level documents). For a release, its record names the CI run on its exact commit and every job's result. |
-| 2 | The security scan (gitleaks, semgrep, osv-scanner) is clean, or each finding is triaged in writing | Every pull request and every push to `main` runs it. Each accepted finding is written down with its reason and an expiry date (`osv-scanner.toml`); a release's record lists each one's disposition. |
+| 1 | All tests pass in CI, the security tests included | Every push to `main` runs them, and every pull request that changes more than the skip list in `scripts/ci-plan.mjs` (such as docs and the site). For a release, its record names the CI run on its exact commit and every job's result. |
+| 2 | The security scan (gitleaks, semgrep, osv-scanner) is clean, or each finding is triaged in writing | Every pull request and every push to `main` runs it. Each accepted finding is written down with its reason, and each accepted advisory in a dependency with an expiry date too, in the `osv-scanner.toml` beside its lockfile (the repo root, `ui/` and `e2e/`); a release's record lists each one's disposition. |
 | 3 | Every change merged through a pull request, with a Greptile review (an automated code reviewer) and the owner's approval | `main` takes changes only through pull requests with the required checks green. For a release, its record lists each pull request since the last record, with its review and approval, and any exception. |
 | 4 | A written walk-through of `SECURITY.md` against the code, checking R1 to R7, signed off before each release | Done for each release candidate, against its exact commit, in its record: for 0.1.1 at `dbb7d00`, signed 2026-12-02, and 0.1.2 at `c6707c2`, signed 2026-12-03 (each record, section 6). |
 | 5 | This README states plainly that Petalock has not been independently audited | Holds: see the status at the top. |

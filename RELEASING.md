@@ -47,7 +47,7 @@ Change `version` under `[workspace.package]` in `Cargo.toml` to the candidate's 
 `cargo update --workspace`), and give `CHANGELOG.md` a section for it. Open a pull request, get its review, merge it.
 
 - **Pass mark:** the pull request is merged to `main`, and CI's push run on `main` for the merge commit passed every job:
-  both Rust legs, UI, the security scan, end-to-end and the installer.
+  the CI plan, both Rust legs, UI, the security scan, the site, end-to-end, the installer and the CI gate.
 - **Way back:** a failing job is fixed in another reviewed pull request, which becomes the new version commit. Nothing
   outside the repository has changed yet. A job that failed for a flaky reason is re-run with **"Re-run all jobs"**,
   never "Re-run failed jobs": the release checks every job on the run's latest attempt, and a partial re-run leaves the
@@ -152,7 +152,6 @@ WebView2's crash reports, in that account, with no tools beyond Windows and Edge
    & "$env:LOCALAPPDATA\Programs\Petalock\petalock.exe"
    ```
 
-   (Use the install folder setup chose, if not that one.)
 2. Type a made-up password into the unlock screen, such as `MU-crash-check-7Qx4`, and don't press Enter.
 3. In Edge, open `edge://inspect`, choose **Configure**, add `127.0.0.1:9333`, and choose **inspect** under Petalock's
    page. In the DevTools window, turn on Settings → Experiments → "Protocol Monitor", reopen DevTools, open the Protocol
@@ -179,8 +178,8 @@ WebView2's crash reports, in that account, with no tools beyond Windows and Edge
    beside the file list, after reading the file list for anything else that looks like a crash report (search any such
    file the same way).
 
-- **Pass mark:** each check's result written in the record's section 6 hands-on rows; any check that can't be run has
-  the owner's written exception there. For the crash reports, the row holds what the window showed after `Page.crash`,
+- **Pass mark:** each check's result written in the record's section 6 hands-on rows, or carried forward from an earlier
+  record under the template's rule for that; any check that can't be run has the owner's written exception there. For the crash reports, the row holds what the window showed after `Page.crash`,
   the file list, and each report's search result. A report that holds the password stops the release (the way back
   below), unless the owner writes an accepted exception in that row.
 - **Way back:** a finding is fixed in a reviewed pull request and becomes the next candidate (step 1). The draft is
@@ -205,7 +204,7 @@ don't match, and then the last good page stays live.
 
 - **Pass mark:** the live checks in the record, section 9, on the landing page (`/`), the download page (`/download/`),
   the guide and a missing page: headers exact, no cookie, no script, every page resource (style sheet, fonts, icons,
-  screenshots) from the site's own address on all four pages, and no page requests another site by itself (the installer
+  screenshots) from the site's own address on all four pages (the landing page's video and its cover too), and no page requests another site by itself (the installer
   is fetched from GitHub only when someone presses the download page's button); `http://` sends to `https://`, the
   landing page's Download button opens the download page, the download page's fingerprint equals the SHA-256 of the file
   downloaded through its button (tried by hand in Edge, Chrome and Firefox), a missing page answers 404 (an old
@@ -255,7 +254,11 @@ or deleted.
 3. **Unpublish only when the file itself is harmful** (for example, it isn't what the build made, or it damages data):
    set the release back to a draft (`gh api -X PATCH repos/sumguywhowantstobuild/petalock/releases/<release id> -F
    draft=true`), so its files can't be downloaded. Do step 1 first: the page's build refuses a draft, so the page would
-   otherwise keep a broken link.
+   otherwise keep a broken link. Published releases here are immutable (their files can't be changed or deleted), and
+   GitHub's documentation doesn't say whether one can go back to a draft. If GitHub refuses, delete the release and
+   leave its tag (`gh release delete v<version>`, without `--cleanup-tag`): that version number is then never used again. This can't be
+   undone, and the release's page and notes go too: save its files and notes with the record first, and in step 4 give
+   the reason in `CHANGELOG.md` and the security advisory instead of the notes.
    *Pass mark:* the release's files no longer download signed out.
 4. **Tell users** where they look: the release's own notes (step 2); `CHANGELOG.md`, with a "Withdrawn" line under that
    version and the reason; the download page, which already offers the earlier release; and, for a security problem, a
@@ -268,4 +271,5 @@ or deleted.
 The guide already tells people that a withdrawn release's notes say why and that the page goes back to the last good one.
 
 - **Way back from a withdrawal:** none is needed for the files (they are unchanged). A release withdrawn by mistake is
-  put back by reversing steps 1 to 3, in reviewed changes, and the record says so.
+  put back by reversing steps 1 to 3, in reviewed changes, and the record says so. A release deleted in step 3 can't be
+  put back: make a new version instead.

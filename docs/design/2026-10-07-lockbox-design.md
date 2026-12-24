@@ -2,7 +2,7 @@
 
 > 2026-11-25: the product is now Petalock; decisions below keep their original wording. The vault and backup format labels (`lockbox/header` and the others) keep the old name on purpose, so every existing vault and backup still opens.
 
-**Date:** 2026-10-07 · **Author:** Ariel Maningas · **Status:** Accepted; revision 7 (2026-11-05, the [user interface design](2026-11-05-user-interface-design.md); revision 6 was the desktop shell's decisions, 2026-10-27). What revision 7 adds is designed, and comes with the user interface's build; 7.2 and 7.3 carry the results of that build's first checks (2026-11-06). 5.2 shows the recovery secret as 24 words (2026-11-06; the derivation and the vault format are unchanged).
+**Date:** 2026-10-07 · **Author:** Ariel Maningas · **Status:** Accepted; revision 7 (2026-11-05, the [user interface design](2026-11-05-user-interface-design.md); revision 6 was the desktop shell's decisions, 2026-10-27). What revision 7 adds has since been built with the user interface; 7.2 and 7.3 carry the results of that build's first checks (2026-11-06). 5.2 shows the recovery secret as 24 words (2026-11-06; the derivation and the vault format are unchanged).
 
 ## 1. Purpose
 
@@ -155,8 +155,8 @@ Recovery secret ─► HKDF-SHA256 ────► recovery key ──┘  ─�
     the list. Exactly 24 words are needed. A token that matches no word is reported with its position ("Word 7 isn't a
     recovery key word"), a wrong count says how many were found, and a checksum mismatch is "That recovery key has a
     typo" (a wrong but listed word is caught 255 times in 256), all before any unwrap attempt.
-  - **Only this form:** the earlier 52-character form isn't accepted. No release has shipped, so no one holds such a key,
-    and accepting both would make reading riskier (a group like `0000` looks like numbering) (my call, 2026-11-06; if a
+  - **Only this form:** the earlier 52-character form isn't accepted. No release had shipped by then, so no one held such a
+    key, and accepting both would make reading riskier (a group like `0000` looks like numbering) (my call, 2026-11-06; if a
     vault made with a development build holds real data, keep its password, or make a new key from the open vault).
   - **The list:** the file stored is Trezor's `python-mnemonic` copy of the BIP39 English list
     (`src/mnemonic/wordlist/english.txt`, MIT, whose notice is the one kept), the same list `bitcoin/bips` publishes;

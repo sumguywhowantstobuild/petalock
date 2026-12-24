@@ -2,7 +2,9 @@
 
 **Date:** 2026-11-26, the picture changed 2026-11-27 · **Author:** Ariel Maningas · **Status:** Accepted,
 2026-11-27. Amended 2026-11-28 (the file check made optional,
-[amendment](2026-11-28-optional-file-check-amendment.md))
+[amendment](2026-11-28-optional-file-check-amendment.md)), and 2026-12-01 and 2026-12-03 by the
+[landing page design](2026-12-01-landing-page-design.md), which moved this page from `/` to `/download/` and wins where the two
+differ
 
 This is the look and the words of Petalock's public site: the download page, the guide and the not-found page, at
 `https://petalock.arielmaningas.com/`. The site is built from this document, and its tests pin the words below
@@ -411,7 +413,7 @@ The drawings carried draft words and a few gaps; this document changes them as f
   it too. **standard**.
 - **Updating and "not offered yet":** no automatic updates, signatures or package managers, said on the
   page; and what happens when a release is withdrawn. **standard**.
-- **Going back:** worded as untested (no test installs an older version over a newer one) with a backup first.
+- **Going back:** worded as untested (no test installs an older release's own file over a newer one) with a backup first.
   **standard**.
 - **No absolute claims:** "keeps everything on your PC" and "never goes online" became what is true (opened files are
   decrypted copies; Help opens the website). **standard**.

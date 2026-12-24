@@ -38,7 +38,7 @@ them. Not defended, by design: anyone outside that assumption, which is an admin
 the person, the person themselves, or an account someone deliberately gave rights inside the profile. Such a party can
 replace programs the person runs, so Setup does not judge the permissions of the folders above the standard one, the
 history of an existing installation's files (a file's own permissions, or a handle opened before), or whether an earlier
-uninstaller's bytes were changed. No release has been published before this amendment (the repository has no release
+uninstaller's bytes were changed. No release had been published before this amendment (the repository had no release
 and no tag), so no copy installed by a release can be in another folder. Setup never runs, deletes or changes a copy
 registered in another folder (below); what that copy's own uninstaller and its shortcuts do is outside Setup.
 

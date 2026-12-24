@@ -13,6 +13,11 @@ release is made is in
 
 ## [Unreleased]
 
+### Added
+
+- **A video on the landing page and in the README:** "A day of client work", 45 seconds, music and no voice, with what
+  happens in it written out underneath.
+
 ### Changed
 
 - **The website's tab shows Petalock's mark, and its Download button goes to the download page:** the browser tab (and a

@@ -1,8 +1,8 @@
 # Architecture
 
 This describes what is built today: the Rust core, `crates/petalock-core` (the vault engine, backup,
-restore and read-only vaults), and the desktop shell, `crates/petalock-desktop` ([below](#the-desktop-shell)).
-The real screens are built too, in four parts: daily use, files and long jobs, vaults and passwords, and the rest. `ui/` has the bridge to Rust, first-time
+restore and read-only vaults), the desktop shell, `crates/petalock-desktop` ([below](#the-desktop-shell)), the screens,
+`ui/`, and the installer ([below](#the-installer)). `ui/` has the bridge to Rust, first-time
 setup with the recovery key, the lock screen, and the main window with search, the item panel, the forms, the Trash, folders,
 `.env` in and out, the save shortcut's box and settings ([the UI design](docs/design/2026-11-05-user-interface-design.md)),
 and the backup, restore, older-copy, open-a-backup, move-in, add-files and Save all screens with progress and a Stop, changing the password, forgot password, a new
@@ -10,7 +10,7 @@ recovery key, a second vault unlocked and switched to in the window, a new vault
 export to a readable CSV, emptying the trash, Help, the notice shown when Petalock can't start, and end-to-end tests
 that drive the real app ([below](#export-empty-the-trash-help-and-a-failed-start)). The target design and the
 reasons behind it are in the [design spec](docs/design/2026-10-07-lockbox-design.md); this file cites its sections as
-"spec 5.2" and so on.
+"spec 5.2" and so on. "Ask 14" and screen numbers such as 24d are the [UI design](docs/design/2026-11-05-user-interface-design.md#context)'s.
 
 The core is a library with no UI. It does all the encryption and holds every key. Its Rust API is internal to the app:
 the place where keys and file contents must not cross is the IPC boundary (the bridge between the shell and the UI;
@@ -20,7 +20,8 @@ The public surface is what the shell uses, and nothing more:
 
 - from the crate root: `Vault`, `ReadOnlyVault`, `CoreError`, `Result`, `BackupReport`, `BackupSummary`,
   `BackupPlan` (a backup that `Vault::backup_check` passed and nothing has begun to write; its `write` makes it, and
-  `Vault::backup` is the two together), `CleanupReport`, `CreatedVault`, `Credential`, `JournalStep`, `JournalView`,
+  `Vault::backup` is the two together), `ExpectedBackup` (which backup a caller looked at before it asked for the copy,
+  so another file in its place is refused), `CleanupReport`, `CreatedVault`, `Credential`, `JournalStep`, `JournalView`,
   `PreparedRestore`, `Recovery`, `RecoveryCheck` (what `Vault::check_recovery_key` found: the opening header's name,
   both header files' bytes and whether its stamp failed), `NewExportError`, `header_is_damaged` (whether neither header
   copy can be read, for a vault whose details are lost),
@@ -95,7 +96,8 @@ Tests: unit tests sit beside the code. `tests/` uses the public API, and `intern
 the API keeps private (those tests need `--features test-internals`): `vault_lifecycle.rs`, `files.rs`,
 `properties.rs` (random and corrupted input), and two checks run on purpose, `large_file.rs` (4 GiB) and
 `backup_large.rs` (a 4 GiB file through backup, test, restore and export). A third check run on purpose,
-`search.rs` (5 000 items), uses the public API only. The parsers for backup input (the archive, the manifest, the
+`search.rs` (5 000 items), uses the public API only. `real_calibration.rs` holds one test: a new vault's password slot
+is still calibrated for the machine when no test turns the cheap test cost on. The parsers for backup input (the archive, the manifest, the
 restore journal) have property tests beside their code, because they are crate-private: random and damaged bytes
 must give an error with fixed wording, never a panic.
 
@@ -323,6 +325,7 @@ Everything in this table is in `crates/petalock-desktop/src/`.
 
 | Module | Its one job |
 |---|---|
+| `main.rs` | The program's start: turns Windows' own error reporting off for this process first, then hands over to `lib.rs` |
 | `lib.rs` | Builds the app: the launch order, the signal and tick threads, locking on every way out |
 | `launch.rs` | Starting the app, and Ask 14: setup's one error, `Failed`, carries nothing, a failed build is dropped unread, and both end in one Windows notice with fixed words |
 | `export_csv.rs` | A vault's export rows in Bitwarden's CSV layout (design decision B): no I/O, one buffer made at its exact size and wiped when dropped |
@@ -331,6 +334,9 @@ Everything in this table is in `crates/petalock-desktop/src/`.
 | `autolock.rs` | The idle timer, the table of long operations (jobs) that pauses it, Windows signals, and the shutdown with its 2 s bound |
 | `jobs.rs` | A job as the page sees it: its operation ID, its scope (a session and generation, or a launch's lock epoch), its own cancel token, and the throttled `petalock://job-started`, `petalock://progress` and `petalock://lock-epoch` events; also the shape of `petalock://close-asked` |
 | `clipboard.rs` | A copy's life: write, its timer, and clearing only if the copy's own tag is still there |
+| `capture.rs` | The save shortcut's one slot: the copied text waits here, wiped when it empties, and the page gets only its id and state |
+| `tray.rs` | The icon by the clock and its menu: Open Petalock, Lock all, Quit |
+| `app_icon.rs` | Which of the two icons shows by the clock, on the taskbar and in the title bar, following Windows' light or dark taskbar |
 | `outputs.rs` | The output journal (`pending-outputs.json`), the gate every decrypted file is published through, and the launch sweep |
 | `open.rs` | "Open": the file name allowlist, executable types, the user-only folder, the internet mark, removal and retries; also `save_name`, the lighter name rule for a folder's saved files (only what Windows refuses, what could leave the folder, or a direction control that makes an executable read as a document is changed) |
 | `restore.rs` | One restore at a time: the five steps (pick, password check, folder, copy, swap), its state machine, launch recovery, pre-restore copies and their checks |
@@ -351,9 +357,10 @@ Everything in this table is in `crates/petalock-desktop/src/`.
 | `commands/add_files.rs` | Many files in: the picker and its held list (paths stay in Rust), and `add_files`, one job for the batch (one bar over every file's bytes) where each file is its own change of the vault, the vault is let go between two files, a file that cannot be read, or is no longer the size measured, is named and skipped, and a Stop or a refusal names what was not added |
 | `commands/batch.rs` | What the two batch jobs share: the bar over every file's bytes together, the 30 ms the vault is let go between two files, the wait while another command has the vault (tried every 50 ms for 30 s by the shell's clock), and what a cancelled job's token means |
 | `commands/save_all.rs` | Saving all of a folder's files: `save_all_files` (the picker, the shared destination checks, the batch's space, the plan), `save_all_files_confirm` (the cloud question's yes), `save_all_start` (the checks again, then one job over every file, each its own read of the vault, never replacing; a damaged file, one that went, a full drive and a Stop each named in the summary) and the summary's handle, Save all's and an export's (`show_output_in_explorer`, which opens only a folder that is not a link, and `close_output`) |
-| `os/mod.rs` | The traits (`Dialogs`, `Launcher` (a link, an opened copy, a folder in Explorer), `IdleSource`, `Power`, `Clock` (monotonic time, the wall clock, the PC's local date and its offset from UTC, which turns a backup's UTC date into the day the person calls it), `Timer`, `ClipboardBackend`, `Volumes`, `Env`, `MainWindow`, `Hotkey`, `StartupEntry`, `StartupNotice` (Ask 14's notice when Petalock can't start)) and the shared clipboard steps |
+| `os/mod.rs` | The traits (`Dialogs`, `Launcher` (a link, an opened copy, a folder in Explorer), `IdleSource`, `Power`, `Clock` (monotonic time, the wall clock, the PC's local date and its offset from UTC, which turns a backup's UTC date into the day the person calls it), `Timer`, `ClipboardBackend`, `Volumes`, `Env`, `MainWindow`, `Hotkey`, `Printer` (to a PDF or a printer), `StartupEntry`, `StartupNotice` (Ask 14's notice when Petalock can't start)) and the shared clipboard steps |
 | `os/win.rs` | The real Windows calls (the real clocks included), the hidden signal window and the one-copy mutex. The only place the shell allows `unsafe` (with its `os/win/` submodules) |
 | `os/win/environment.rs` | WebView2's environment, made by Petalock instead of wry so that custom crash reporting is on: the options (wry's own, kept the same) and the call that makes the environment in Tauri's app-local data folder |
+| `os/win/icons.rs` | The window's icons at the size Windows asks for, and the watch for its light or dark setting and scaling changing |
 | `os/signals.rs` | Turns a window message into an `OsSignal` |
 | `testing.rs` | The fakes (test builds only) |
 
@@ -656,7 +663,7 @@ the shipped app: the driver reaches it through WebView2's own debugging setting,
 
 ### Rules the shell must keep
 
-Each rule names the tests that pin it. Spec 9 and the spec-to-test map behind this list are the fuller record.
+Each rule names the tests that pin it. Spec 9 lists the tests the design asks for.
 
 1. **Vault keys, file keys and file contents never cross to the page; a stored password only on "Reveal" or edit.** Core
    `Item`s cannot be serialised, and the views hold no key, nonce or unrevealed password: `item_is_not_serialize`,
@@ -674,8 +681,8 @@ Each rule names the tests that pin it. Spec 9 and the spec-to-test map behind th
    `remote_origin_is_refused`, `plugin_commands_are_refused`. Spec 4.2.
 4. **A malformed request gets a fixed error, never the parser's text.** `malformed_request_answers_fixed_error`.
 5. **The window goes nowhere and takes nothing in.** Navigation, new windows, downloads, drops, the policy:
-   `navigation_allows_only_the_app`, `dev_server_refused_in_release`, `security_config_is_pinned`, and the window probes
-   in the hands-on list (no test runtime runs WebView2's callback).
+   `navigation_allows_only_the_app`, `dev_server_refused_in_release`, `security_config_is_pinned`, and checks by hand in
+   the real window (no test runtime runs WebView2's callback).
 6. **An answer from before a lock is never delivered.** The backend checks the generation at the start and before it
    returns; the bridge drops an answer with an old tag: `stale_generation_refused`, `result_after_lock_is_never_returned`,
    `lock_during_search_and_reveal`, `search_all_skips_locked_sessions`, `ui/src/bridge.test.ts`. Spec 7.4.
@@ -699,7 +706,7 @@ Each rule names the tests that pin it. Spec 9 and the spec-to-test map behind th
     the helper thread refused, in the Lock flow above, can wait longer). A vault not yet revoked by then ends with the
     process. `shutdown_locks_and_runs_hooks`, `closing_refuses_new_work`, `shutdown_bound_holds_under_operation_contention`,
     `shutdown_without_helper_revokes_inline`, `shutdown_clears_our_copy`, `shutdown_removes_all_opened_files`. That Tauri's
-    exit events reach this code needs a real window, so the hands-on list covers it. With a job running, a close or Quit
+    exit events reach this code needs a real window, so it is checked by hand. With a job running, a close or Quit
     asks first and nothing is locked or cancelled until the answer; Windows ending the session never asks:
     `close_with_a_job_running_asks_first`, `close_anyway_cancels_the_jobs_then_hides_and_locks`, `keep_it_running_changes_nothing`,
     `quit_with_a_job_running_asks_first`, `close_past_the_swap_says_it_finishes_next_time`, `a_lock_epoch_change_clears_the_question`,
@@ -735,7 +742,7 @@ Each rule names the tests that pin it. Spec 9 and the spec-to-test map behind th
     `create_inside_a_vault_folder_refused`, `same_vault_restore_inside_a_vault_folder_refused`). Spec 6.10.
 19. **Launch work comes before any command, and one copy of the app runs it.** `launch_runs_recovery_before_anything`,
     `instance_claim_is_refused_while_another_holds_it`. No test fails if the order inside `.setup` changes, since that
-    needs a real window; the hands-on list checks the result (a leftover "Open" folder is gone by the time the window shows).
+    needs a real window; the result is checked by hand (a leftover "Open" folder is gone by the time the window shows).
 20. **A restore's own lock of its destination goes on; any other cancels it until the swap starts.**
     `own_destination_lock_does_not_cancel`, `user_lock_of_destination_cancels_before_commit`,
     `destination_lock_with_its_hook_still_queued_cancels`, `a_lock_just_before_the_swap_cancels_it`,
