@@ -185,8 +185,7 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo clippy -p petalock-core --locked --all-targets --features test-internals -- -D warnings
 node scripts/test-cost-guard.mjs   # no build that ships can carry the cheap key-derivation cost test vaults use
-cargo test --locked
-cargo test -p petalock-core --locked --features test-internals --test '*'   # the engine's internal-only tests
+cargo test --locked   # the engine's internal-only tests included
 npm --prefix ui run lint
 npm --prefix ui run build    # before the UI tests: some of them read the built page and style sheet
 npm --prefix ui test

@@ -108,7 +108,6 @@ const firstPhase = [
 ];
 const fullSecondPhase = [
   "cargo test --locked --no-fail-fast",
-  "cargo test -p petalock-core --locked --no-fail-fast --features test-internals --test *",
   "cargo test -p petalock-desktop --locked --features custom-protocol --test ipc",
   "cargo build -p petalock-desktop --release --locked --features custom-protocol",
 ];
@@ -162,6 +161,24 @@ test("short_with_no_area_or_all_is_the_full_set", () => {
   assert.deepEqual(phaseLines(full, 1), fullSecondPhase);
   assert.deepEqual(planFor("--short"), full);
   assert.deepEqual(planFor("--short", "all"), full);
+});
+
+test("the full set's one Rust run builds the engine with its internal tests", () => {
+  // Cargo leaves out a test whose `required-features` are off and says nothing. The whole-workspace run has the engine's
+  // feature on only because the desktop crate's dev-dependency asks for it, so that line keeps those tests running.
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const words = (list) => list.match(/[\w-]+/g) ?? [];
+  const section = read("crates/petalock-desktop/Cargo.toml").split(/^\[dev-dependencies\]$/m)[1]?.split(/^\[/m)[0];
+  assert.ok(section, "the desktop crate has no [dev-dependencies] section");
+  const engine = section.split("\n").filter((l) => /^petalock-core\s*=/.test(l));
+  assert.equal(engine.length, 1, "the desktop crate's tests no longer name the engine on one line");
+  const on = words(engine[0].match(/features\s*=\s*\[([^\]]*)\]/)?.[1] ?? "");
+  const needed = [...read("crates/petalock-core/Cargo.toml").matchAll(/^required-features\s*=\s*\[([^\]]*)\]/gm)]
+    .flatMap((m) => words(m[1]));
+  assert.ok(needed.length > 0, "no engine test needs a feature: this check compares nothing");
+  for (const name of needed) assert.ok(on.includes(name), `the full run would skip the engine tests that need ${name}`);
+  // A `default-members` list could leave either crate out of the run.
+  assert.doesNotMatch(read("Cargo.toml"), /^default-members/m);
 });
 
 test("the desktop bridge step is CI's bridge step exactly", () => {

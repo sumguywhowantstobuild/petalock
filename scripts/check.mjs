@@ -1,4 +1,6 @@
-// Runs every check CI runs, side by side where they don't depend on each other, and reports each one.
+// Runs the checks CI runs, side by side where they don't depend on each other, and reports each one. In
+// the full check, the engine's internal-only tests run once, in the whole-workspace run; CI also runs them in a step of
+// their own.
 //
 //   node scripts/check.mjs           every check, the security scan included
 //   node scripts/check.mjs --no-scan every check but the scan (it needs gitleaks, semgrep and osv-scanner)
@@ -122,7 +124,9 @@ export function checks({ scan, areas = null }) {
   const cargo = (name, ...args) => ({ name, cmd: "cargo", args });
   const ui = (name, ...args) => ({ name, cmd: "npm", args, cwd: join(root, "ui"), shell: true });
   // `--no-fail-fast`: one failing test program doesn't hide the others' results.
-  // The engine's internal-only tests, as CI runs them (its unit tests run in `rust-tests` or `engine-tests`).
+  // The engine's internal-only tests, for the short engine check: `engine-tests` builds the engine alone, without the
+  // feature they need. `rust-tests` builds the whole workspace, where the desktop's tests turn that feature on, so it
+  // runs them already.
   const engineInternal = cargo("engine-internal", "test", "-p", "petalock-core", "--locked", "--no-fail-fast",
     "--features", "test-internals", "--test", "*");
   // CI's "Bridge tests (release configuration)": the checks only the shipped configuration compiles.
@@ -131,7 +135,6 @@ export function checks({ scan, areas = null }) {
   const rustTests = areas === null
     ? [
       cargo("rust-tests", "test", "--locked", "--no-fail-fast"),
-      engineInternal,
       ipc,
       // The app as shipped, the built UI embedded, as CI builds it.
       cargo("release-build", "build", "-p", "petalock-desktop", "--release", "--locked", "--features",
