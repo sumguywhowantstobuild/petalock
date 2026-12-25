@@ -58,7 +58,6 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo clippy -p petalock-core --locked --all-targets --features test-internals -- -D warnings
 node scripts/test-cost-guard.mjs
 cargo test --locked
-cargo test -p petalock-core --locked --features test-internals --test '*'
 npm --prefix ui run lint
 npm --prefix ui run build
 npm --prefix ui test
